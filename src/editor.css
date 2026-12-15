@@ -188,7 +188,24 @@ header strong {
 .tab.focused {
   background: var(--bg);
   color: var(--ink);
-  font-weight: 550;
+}
+/* One hover, selection and focus surface per tab, not per inner button. */
+.tab > button:first-child:hover:not(:disabled) {
+  background: none;
+}
+.tab:not(.lit, .focused):hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.tab .tool {
+  border-radius: 3px;
+}
+.tab > button:first-child:focus-visible {
+  outline: none;
+}
+.tab:has(> button:first-child:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .pane-viewport {
   flex: 1;
@@ -215,7 +232,6 @@ header strong {
 .slot + .slot {
   outline: 1px solid var(--line);
 }
-.tab > button[data-tab],
 .finder > button {
   cursor: grab;
 }
@@ -859,8 +875,17 @@ select {
   color: var(--quiet);
 }
 .editor .views {
-  padding-block: 3px;
+  padding-block: 3px 0;
+  align-items: stretch;
   border-bottom: 1px solid var(--divider);
+}
+/* Let the selected view's underline sit on the divider below it. */
+.editor .views > * {
+  align-self: center;
+}
+.editor .views > .modes {
+  align-self: stretch;
+  align-items: stretch;
 }
 .editor .modes [role="tab"] {
   color: var(--sub);
@@ -1123,6 +1148,9 @@ nav p {
 .editor .tab.lit {
   background: var(--bg);
   color: var(--secondary);
+}
+.editor .tab.lit:hover {
+  color: var(--ink);
 }
 .editor .active .tab.lit {
   color: #f2f4f7;
