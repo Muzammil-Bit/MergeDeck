@@ -127,7 +127,7 @@ export function openWorkspace(state, ids) {
 export function geometry(root) {
   const panes = [],
     handles = [];
-  function visit(node, x, y, w, h, stacked) {
+  function visit(node, x, y, w, h) {
     const style = {
       left: x + "%",
       top: y + "%",
@@ -135,7 +135,7 @@ export function geometry(root) {
       height: h + "%",
     };
     if (node.tabs) {
-      panes.push({ ...node, style, stacked });
+      panes.push({ ...node, style });
       return;
     }
     const vertical = node.axis === 1;
@@ -150,9 +150,9 @@ export function geometry(root) {
       start: vertical ? x : y,
       size: vertical ? w : h,
     });
-    visit(node.first, x, y, dx || w, dy || h, stacked || !vertical);
-    visit(node.second, x + dx, y + dy, w - dx, h - dy, stacked || !vertical);
+    visit(node.first, x, y, dx || w, dy || h);
+    visit(node.second, x + dx, y + dy, w - dx, h - dy);
   }
-  visit(root, 0, 0, 100, 100, false);
+  visit(root, 0, 0, 100, 100);
   return { panes, handles };
 }

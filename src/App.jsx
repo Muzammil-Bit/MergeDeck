@@ -615,7 +615,7 @@ export default function App() {
               ref={area}
               className={"panes l" + layout + (moving ? " dragging" : "")}
             >
-              {panes.map(({ key, active: id, tabs: ids, style, stacked }) => (
+              {panes.map(({ key, active: id, tabs: ids, style }) => (
                 <Dnd
                   key={key}
                   drop={{
@@ -626,11 +626,7 @@ export default function App() {
                   {({ ref }) => (
                     <div
                       ref={ref}
-                      className={
-                        "slot" +
-                        (key === side ? " active" : "") +
-                        (stacked ? " stacked" : "")
-                      }
+                      className={"slot" + (key === side ? " active" : "")}
                       style={style}
                     >
                       {strip(ids, key)}

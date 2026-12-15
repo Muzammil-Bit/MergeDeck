@@ -147,11 +147,10 @@ export function Pane({
           <button
             className="all"
             onClick={() => toggle(-1)}
+            aria-label="Toggle all files"
             title="Toggle all files"
           >
             <CheckCheck />
-            {count} of {files.length}
-            <span className="long"> selected</span>
           </button>
         )}
       </div>
