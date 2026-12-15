@@ -844,7 +844,10 @@ export default function App({
             </>
           )}
           <main>
-            <header data-tauri-drag-region="">
+            <header
+              data-tauri-drag-region=""
+              data-sidebar={drawer ? "open" : "closed"}
+            >
               {!drawer && (
                 <>
                   <Tool

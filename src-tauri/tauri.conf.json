@@ -15,7 +15,7 @@
         "title": "Relay",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 13, "y": 14 },
+        "trafficLightPosition": { "x": 12, "y": 23 },
         "backgroundColor": "#14171b",
         "width": 1240,
         "height": 800,

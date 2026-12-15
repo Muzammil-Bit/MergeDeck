@@ -35,13 +35,23 @@
   overflow-wrap: anywhere;
 }
 
-/* The native macOS traffic lights occupy the first 80 logical pixels. */
+/* Reserve space for the traffic lights only in the leftmost toolbar. */
 .mac-titlebar .editor :is(.brand, header) {
   height: 42px;
   user-select: none;
 }
-.mac-titlebar .editor :is(.brand, main:first-child > header) {
-  padding-left: 84px;
+.mac-titlebar .editor header[data-sidebar="open"] {
+  padding-left: 18px;
+}
+.mac-titlebar .editor :is(.brand, header[data-sidebar="closed"]) {
+  padding-left: 86px;
+}
+.mac-titlebar .editor :is(.brand, header) > .tool {
+  margin-right: 4px;
+}
+.mac-titlebar .editor :is(.brand, header) > strong:not(.current-repo) {
+  font-size: 14px;
+  font-weight: 600;
 }
 .mac-titlebar :is(.brand, header) > :not(button) {
   pointer-events: none;

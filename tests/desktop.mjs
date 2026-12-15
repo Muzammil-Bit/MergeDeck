@@ -61,6 +61,16 @@ await until(() => $(".welcome button"));
 $(".welcome button").click();
 await until(() => $(".native-code")?.textContent.includes("+file-0"));
 assert.equal($(".repo-branch").textContent, "trunk");
+window.document.documentElement.classList.add("mac-titlebar");
+for (let i = 0; i < 2; i++) {
+  $('[aria-label="Hide sidebar"]').click();
+  await until(() => $('header[data-sidebar="closed"]'));
+  assert.equal(window.getComputedStyle($("header")).paddingLeft, "86px");
+  $('[aria-label="Show sidebar"]').click();
+  await until(() => $('header[data-sidebar="open"]'));
+  assert.equal(window.getComputedStyle($("header")).paddingLeft, "18px");
+  assert.equal(window.getComputedStyle($(".brand")).paddingLeft, "86px");
+}
 branch = "external-change";
 events.onmessage();
 await until(() => $(".repo-branch").textContent === branch);
