@@ -31,7 +31,7 @@ function Rows({ items, height, className, children }) {
   );
 }
 
-function Preview({ id, file, hash, staged }) {
+function Preview({ id, file, hash, staged, revision }) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     let active = true;
@@ -48,7 +48,7 @@ function Preview({ id, file, hash, staged }) {
     return () => {
       active = false;
     };
-  }, [id, file, hash, staged]);
+  }, [id, file, hash, staged, revision]);
   return (
     <div className="diff">
       <div className="filebar">
@@ -86,8 +86,19 @@ export default function RepositoryView({
   notify,
 }) {
   const { id, mode } = repo;
-  const [writes, setWrites] = useState(0);
-  const revision = manual + writes;
+  const [version, bump] = useState(0);
+  const revision = manual + version;
+  useEffect(() => {
+    const refresh = () => bump((n) => n + 1);
+    const stop = client.watch(id, refresh, () =>
+      notify("Live refresh unavailable for " + repo.name),
+    );
+    window.addEventListener("focus", refresh);
+    return () => {
+      stop();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [id]);
   async function write(action, next) {
     if (repo.pending) return;
     update({ pending: true, failure: null });
@@ -98,7 +109,7 @@ export default function RepositoryView({
     } catch (e) {
       update({ failure: String(e), pending: false });
     } finally {
-      setWrites((n) => n + 1);
+      bump((n) => n + 1);
     }
   }
   const changes = mode === "Changes";
@@ -133,7 +144,11 @@ export default function RepositoryView({
       active = false;
     };
   }, [changes, id, revision, snapshot?.unborn]);
-  const error = changes ? snapshot?.error : snapshot?.unborn ? null : log?.error;
+  const error = changes
+    ? snapshot?.error
+    : snapshot?.unborn
+      ? null
+      : log?.error;
   const items = changes
     ? snapshot?.files
     : snapshot?.unborn
@@ -216,7 +231,6 @@ export default function RepositoryView({
       <Preview
         key={JSON.stringify([
           mode,
-          revision,
           selected.name,
           selected.hash,
           selected.staged,
@@ -224,6 +238,7 @@ export default function RepositoryView({
         id={id}
         file={selected.name}
         hash={selected.hash}
+        revision={revision}
         staged={selected.staged}
       />
       {changes && (

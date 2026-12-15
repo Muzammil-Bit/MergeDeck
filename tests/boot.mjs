@@ -18,7 +18,7 @@ export function boot(saved, invoke) {
     beforeParse(w) {
       if (invoke) {
         w.isTauri = true;
-        w.__TAURI_INTERNALS__ = { invoke };
+        w.__TAURI_INTERNALS__ = { invoke, transformCallback: () => 1 };
       }
       if (saved) w.localStorage.setItem("relay.workspace-layouts.v1", saved);
       w.innerWidth = 728;

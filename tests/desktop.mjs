@@ -4,6 +4,8 @@ import { boot } from "./boot.mjs";
 const paths = [];
 const calls = [];
 let staged = false;
+let events;
+let branch = "trunk";
 const { window } = boot(null, async (cmd, args) => {
   calls.push(cmd);
   switch (cmd) {
@@ -11,6 +13,11 @@ const { window } = boot(null, async (cmd, args) => {
       return [...paths];
     case "open_repository":
       return paths.push(paths.length ? "/src/Two" : "/src/One") - 1;
+    case "watch":
+      events = args.events;
+      return;
+    case "unwatch":
+      return;
     case "stage":
       assert.equal(args.file, "file-1");
       staged = args.staged;
@@ -22,7 +29,7 @@ const { window } = boot(null, async (cmd, args) => {
       return;
     case "status":
       return {
-        branch: "trunk",
+        branch,
         count: 1000,
         files: Array.from({ length: 1000 }, (_, i) => ({
           name: "file-" + i,
@@ -54,6 +61,9 @@ await until(() => $(".welcome button"));
 $(".welcome button").click();
 await until(() => $(".native-code")?.textContent.includes("+file-0"));
 assert.equal($(".repo-branch").textContent, "trunk");
+branch = "external-change";
+events.onmessage();
+await until(() => $(".repo-branch").textContent === branch);
 assert.ok($(".commit button").disabled);
 assert.ok(window.document.querySelectorAll(".line").length < 50);
 assert.ok(window.document.querySelectorAll(".file").length < 50);
@@ -83,5 +93,6 @@ await until(() => $(".open-folder"));
 $(".open-folder").click();
 await until(() => $(".repohead h2")?.textContent === "Two");
 assert.equal(window.document.querySelectorAll(".repo").length, 2);
+await until(() => calls.includes("unwatch"));
 window.close();
 console.log("Desktop interactions passed");

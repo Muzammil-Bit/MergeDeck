@@ -81,6 +81,12 @@ pub fn root(folder: &Path) -> Result<PathBuf, String> {
     Ok(PathBuf::from(path.trim_end_matches(['\r', '\n'])))
 }
 
+pub fn git_dir(root: &Path) -> Result<PathBuf, String> {
+    Ok(PathBuf::from(
+        run(root, &["rev-parse", "--absolute-git-dir"])?.trim_end(),
+    ))
+}
+
 pub fn status(root: &Path) -> Result<Snapshot, String> {
     let output = run(
         root,

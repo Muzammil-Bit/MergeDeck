@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 // Only repository IDs cross back into Git commands. Rust owns the paths.
 export const client = {
@@ -8,6 +8,15 @@ export const client = {
     if (id === null) return null;
     const paths = await client.repositories();
     return repository(paths[id], id);
+  },
+  watch(id, refresh, onError) {
+    const events = new Channel(refresh);
+    const started = invoke("watch", { id, events });
+    started.catch(onError);
+    return () => {
+      events.onmessage = () => {};
+      started.then(() => invoke("unwatch", { key: events.id })).catch(() => {});
+    };
   },
   status: (id) => invoke("status", { id }),
   history: (id) => invoke("history", { id }),

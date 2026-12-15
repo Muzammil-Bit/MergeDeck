@@ -37,7 +37,7 @@ impl Repositories {
         Ok(roots.len() - 1)
     }
 
-    fn get(&self, id: usize) -> Result<PathBuf, String> {
+    pub(crate) fn get(&self, id: usize) -> Result<PathBuf, String> {
         self.roots
             .lock()
             .unwrap()

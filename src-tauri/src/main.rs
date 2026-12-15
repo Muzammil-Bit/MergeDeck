@@ -2,10 +2,12 @@
 
 mod git;
 mod repositories;
+mod watch;
 use tauri::Manager;
 
 fn main() {
     tauri::Builder::default()
+        .manage(watch::Watches::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let path = app.path().app_data_dir()?.join("repositories.json");
@@ -20,6 +22,8 @@ fn main() {
             repositories::preview,
             repositories::stage,
             repositories::commit,
+            watch::watch,
+            watch::unwatch,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Relay");
