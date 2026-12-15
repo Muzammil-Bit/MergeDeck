@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import { Check, FileText, GitCommitHorizontal } from "lucide-react";
+import { cache } from "./cache";
 import { client } from "./client";
 
 // Keep only the visible rows plus a small scroll buffer in the DOM.
@@ -32,18 +33,30 @@ function Rows({ items, height, className, children }) {
 }
 
 function Preview({ id, file, hash, staged, revision }) {
-  const [result, setResult] = useState(null);
+  const key = id + ":" + JSON.stringify([file, hash, staged]);
+  const [raw, setRaw] = useState(() => cache.get(key));
+  const [error, setError] = useState(null);
+  const lines = useMemo(() => {
+    if (!raw) return null;
+    const rows = raw.split("\n");
+    if (rows.at(-1) === "") rows.pop();
+    return rows;
+  }, [raw]);
   useEffect(() => {
     let active = true;
     client.preview(id, file, hash, staged).then(
       (raw) => {
         if (!active) return;
-        if (!raw) return setResult({ message: "No net changes to display" });
-        const lines = raw.split("\n");
-        if (lines.at(-1) === "") lines.pop();
-        setResult({ lines });
+        cache.put(key, raw);
+        setRaw(raw);
+        setError(null);
       },
-      (e) => active && setResult({ message: String(e) }),
+      (e) => {
+        if (!active) return;
+        cache.delete(key);
+        setRaw(undefined);
+        setError(String(e));
+      },
     );
     return () => {
       active = false;
@@ -55,8 +68,8 @@ function Preview({ id, file, hash, staged, revision }) {
         {file && <span>{staged ? "Staged" : "Unstaged"}</span>}
         <strong>{file ?? hash.slice(0, 12)}</strong>
       </div>
-      {result?.lines ? (
-        <Rows items={result.lines} className="code native-code" height={21}>
+      {lines ? (
+        <Rows items={lines} className="code native-code" height={21}>
           {(line, i) => {
             const style = /^(diff --git |@@|--- |\+\+\+ )/.test(line)
               ? "meta"
@@ -73,7 +86,10 @@ function Preview({ id, file, hash, staged, revision }) {
           }}
         </Rows>
       ) : (
-        <div className="empty">{result?.message ?? "Loading diff…"}</div>
+        <div className="empty">
+          {error ??
+            (raw === "" ? "No net changes to display" : "Loading diff…")}
+        </div>
       )}
     </div>
   );
@@ -89,7 +105,10 @@ export default function RepositoryView({
   const [version, bump] = useState(0);
   const revision = manual + version;
   useEffect(() => {
-    const refresh = () => bump((n) => n + 1);
+    const refresh = () => {
+      cache.invalidate(id);
+      bump((n) => n + 1);
+    };
     const stop = client.watch(id, refresh, () =>
       notify("Live refresh unavailable for " + repo.name),
     );
@@ -109,22 +128,28 @@ export default function RepositoryView({
     } catch (e) {
       update({ failure: String(e), pending: false });
     } finally {
+      cache.invalidate(id);
       bump((n) => n + 1);
     }
   }
   const changes = mode === "Changes";
-  const [snapshot, setSnapshot] = useState(null);
+  const key = id + ":status";
+  const [snapshot, setSnapshot] = useState(() => cache.get(key));
+  const [verified, setVerified] = useState(null);
   const [log, setLog] = useState(null);
   useEffect(() => {
     let active = true;
     client.status(id).then(
       (value) => {
         if (!active) return;
+        cache.put(key, value);
         setSnapshot(value);
+        setVerified(revision);
         update({ branch: value.branch, changeCount: value.count });
       },
       (error) => {
         if (!active) return;
+        cache.delete(key);
         setSnapshot({ error: String(error) });
         update({ branch: "—", changeCount: null });
       },
@@ -177,6 +202,7 @@ export default function RepositoryView({
     ? items.filter((item) => item.staged).map((item) => item.name)
     : [];
   const ready =
+    verified === revision &&
     staged.length > 0 &&
     !!repo.draft?.trim() &&
     !repo.pending &&
@@ -194,7 +220,11 @@ export default function RepositoryView({
                 type="button"
                 className={item.staged ? "tick yes" : "tick"}
                 aria-label={(item.staged ? "Unstage " : "Stage ") + item.name}
-                disabled={repo.pending || item.status === "Conflict"}
+                disabled={
+                  verified !== revision ||
+                  repo.pending ||
+                  item.status === "Conflict"
+                }
                 onClick={() =>
                   write(() => client.stage(id, item.name, !item.staged), {
                     file: item.name,
