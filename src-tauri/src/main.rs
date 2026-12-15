@@ -38,6 +38,7 @@ fn main() {
             repositories::sync_remote,
             repositories::branches,
             repositories::switch_branch,
+            repositories::apply_hunk,
             repositories::stage,
             repositories::commit,
             watch::watch,

@@ -34,7 +34,16 @@ function Rows({ items, height, className, children }) {
   );
 }
 
-function Preview({ id, file, hash, staged, revision, update }) {
+function Preview({
+  id,
+  file,
+  hash,
+  staged,
+  revision,
+  update,
+  applyHunk,
+  disabled,
+}) {
   const key = id + ":" + JSON.stringify([file, hash, staged]);
   const [raw, setRaw] = useState(() => cache.get(key));
   const [error, setError] = useState(null);
@@ -81,6 +90,16 @@ function Preview({ id, file, hash, staged, revision, update }) {
                   : "";
             return (
               <div key={i} className={"line " + style}>
+                {applyHunk && line.startsWith("@@ ") && (
+                  <button
+                    className="hunk-action"
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => applyHunk(lines.hunkAt(i))}
+                  >
+                    {staged ? "Unstage hunk" : "Stage hunk"}
+                  </button>
+                )}
                 {line}
               </div>
             );
@@ -223,7 +242,7 @@ export default function RepositoryView({
     !conflict;
   return (
     <>
-      <Rows key={mode} items={items} className="list" height={27}>
+      <Rows key={mode} items={items} className="list" height={25}>
         {(item) => (
           <div
             key={item.hash ?? String(item.staged) + item.name}
@@ -285,6 +304,22 @@ export default function RepositoryView({
         revision={revision}
         update={update}
         staged={selected.staged}
+        disabled={verified !== revision || repo.pending}
+        applyHunk={
+          changes && selected.status === "M"
+            ? (expected) =>
+                write(
+                  () =>
+                    client.applyHunk(
+                      id,
+                      selected.name,
+                      selected.staged,
+                      expected,
+                    ),
+                  { file: selected.name, staged: selected.staged },
+                )
+            : null
+        }
       />
       {changes && (
         <form

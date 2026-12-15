@@ -27,6 +27,8 @@ export const client = {
   history: (id) => invoke("history", { id }),
   preview: (id, file, hash, staged = false) =>
     invoke("preview", { id, file, hash, staged }),
+  applyHunk: (id, file, staged, expected) =>
+    invoke("apply_hunk", { id, file, staged, expected }),
   stage: (id, file, staged) => invoke("stage", { id, file, staged }),
   commit: (id, message, expected) =>
     invoke("commit", { id, message, expected }),

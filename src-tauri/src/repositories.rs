@@ -158,6 +158,18 @@ pub async fn sync_remote(
     background(move || git::sync_remote(&root, &action, &remote, &branch)).await
 }
 
+#[tauri::command]
+pub async fn apply_hunk(
+    state: State<'_, Repositories>,
+    id: usize,
+    file: String,
+    staged: bool,
+    expected: String,
+) -> Result<(), String> {
+    let root = state.get(id)?;
+    background(move || git::apply_hunk(&root, &file, staged, &expected)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

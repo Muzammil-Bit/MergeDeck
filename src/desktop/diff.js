@@ -8,6 +8,12 @@ export function diffRows(raw) {
     starts[i] = raw.indexOf("\n", starts[i - 1]) + 1;
   return {
     length: count,
+    hunkAt(line) {
+      const start = starts[line];
+      if (start === undefined || !raw.startsWith("@@ ", start)) return null;
+      const next = raw.indexOf("\n@@ ", start);
+      return raw.slice(start, next < 0 ? raw.length : next + 1);
+    },
     slice(from, to) {
       const result = [];
       for (let i = from; i < Math.min(to, count); i++) {

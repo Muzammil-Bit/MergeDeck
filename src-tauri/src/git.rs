@@ -23,6 +23,10 @@ pub struct Snapshot {
 const LIMIT: u64 = 2 * 1024 * 1024;
 
 fn run(root: &Path, args: &[&str]) -> Result<String, String> {
+    run_input(root, args, Stdio::null())
+}
+
+fn run_input(root: &Path, args: &[&str], input: Stdio) -> Result<String, String> {
     let mut command = Command::new("git");
     #[cfg(windows)]
     {
@@ -31,7 +35,7 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
     }
     let writing = matches!(
         args[0],
-        "add" | "reset" | "commit" | "switch" | "fetch" | "pull" | "push"
+        "add" | "reset" | "commit" | "switch" | "fetch" | "pull" | "push" | "apply"
     );
     let errors = writing
         .then(tempfile::tempfile)
@@ -47,7 +51,7 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         .args(args)
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .stdin(Stdio::null())
+        .stdin(input)
         .stdout(Stdio::piped())
         .stderr(stderr)
         .spawn()
@@ -357,6 +361,9 @@ pub fn preview(
             }
             let mut args = vec![
                 "diff",
+                "--src-prefix=a/",
+                "--dst-prefix=b/",
+                "--unified=3",
                 "--no-color",
                 "--no-ext-diff",
                 "--no-textconv",
@@ -370,6 +377,54 @@ pub fn preview(
         }
         _ => Err("Choose a file or commit".into()),
     }
+}
+
+// Rebuild the patch from Git. The renderer only identifies a displayed hunk.
+pub fn apply_hunk(root: &Path, file: &str, staged: bool, expected: &str) -> Result<(), String> {
+    use std::io::{Seek, Write};
+    let current = status(root)?;
+    if !current
+        .files
+        .iter()
+        .any(|f| f.name == file && f.staged == staged && f.status == "M")
+    {
+        return Err("This file changed. Review its current diff.".into());
+    }
+    let patch = preview(root, Some(file.into()), None, staged)?;
+    let stale = "This hunk changed. Review its current diff.";
+    if patch.contains("\ndiff --git ") {
+        return Err(stale.into());
+    }
+    let first = patch.find("\n@@ ").ok_or(stale)? + 1;
+    let header = &patch[..first];
+    let names = header.find("\n--- ").ok_or(stale)? + 1;
+    if !header[names..].contains("\n+++ ") {
+        return Err(stale.into());
+    }
+    let start = patch[first..]
+        .match_indices("@@ ")
+        .map(|(i, _)| first + i)
+        .filter(|&i| patch.as_bytes()[i - 1] == b'\n')
+        .find(|&i| {
+            let rest = &patch[i..];
+            let end = rest.find("\n@@ ").map_or(rest.len(), |j| j + 1);
+            &rest[..end] == expected
+        })
+        .ok_or(stale)?;
+    // Omit index and mode headers so a mode change remains independent.
+    let mut input = tempfile::tempfile().map_err(|e| e.to_string())?;
+    input
+        .write_all(&header.as_bytes()[names..])
+        .and_then(|_| input.write_all(&patch.as_bytes()[start..start + expected.len()]))
+        .and_then(|_| input.rewind())
+        .map_err(|e| e.to_string())?;
+    let mut args = vec!["apply", "--cached", "--whitespace=nowarn"];
+    if staged {
+        args.push("--reverse");
+    }
+    args.push("-");
+    run_input(root, &args, input.into())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -508,6 +563,40 @@ mod tests {
         assert!(sync_remote(repo, "push", "test", &name).is_err());
         assert_eq!(history(repo).unwrap()[0].title, "diverged");
         assert_eq!(history(remote.path()).unwrap()[0].title, "upstream");
+    }
+
+    #[test]
+    fn applies_only_the_selected_hunk_and_rejects_outdated_text() {
+        let temp = fixture();
+        let root = temp.path();
+        let file = "two changes.txt";
+        let original = (0..30).map(|i| format!("row {i}\n")).collect::<String>();
+        fs::write(root.join(file), &original).unwrap();
+        stage(root, file, true).unwrap();
+        commit(root, "base", &[file.into()]).unwrap();
+        let modified = original
+            .replace("row 1\n", "first\n")
+            .replace("row 27\n", "last\n");
+        fs::write(root.join(file), &modified).unwrap();
+        let diff = |staged| preview(root, Some(file.into()), None, staged).unwrap();
+        let patch = diff(false);
+        let second = &patch[patch.rfind("\n@@ ").unwrap() + 1..];
+        assert!(apply_hunk(root, file, false, &second.replace("+last", "+changed")).is_err());
+        apply_hunk(root, file, false, second).unwrap();
+        assert!(diff(true).contains("+last"));
+        assert!(!diff(true).contains("+first"));
+        assert!(diff(false).contains("+first"));
+        assert!(apply_hunk(root, file, false, second).is_err());
+        let staged = diff(true);
+        apply_hunk(
+            root,
+            file,
+            true,
+            &staged[staged.find("\n@@ ").unwrap() + 1..],
+        )
+        .unwrap();
+        assert!(diff(true).is_empty());
+        assert_eq!(fs::read_to_string(root.join(file)).unwrap(), modified);
     }
 
     #[test]

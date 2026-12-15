@@ -30,6 +30,11 @@ const { window } = boot(null, async (cmd, args) => {
       return;
     case "unwatch":
       return;
+    case "apply_hunk":
+      assert.equal(args.file, "file-1");
+      assert.equal(args.expected, "@@ -1 +1 @@\n-old\n+file-1\n");
+      staged = !args.staged;
+      return;
     case "stage":
       assert.equal(args.file, "file-1");
       staged = args.staged;
@@ -52,7 +57,10 @@ const { window } = boot(null, async (cmd, args) => {
     case "preview":
       return args.hash
         ? "+committed"
-        : "+" + args.file + "\n" + " line\n".repeat(10000);
+        : "@@ -1 +1 @@\n-old\n+" +
+            args.file +
+            "\n@@ -10 +10 @@\n" +
+            " line\n".repeat(10000);
     case "history":
       return [
         { hash: "a".repeat(40), title: "First commit", time: "yesterday" },
@@ -114,6 +122,18 @@ assert.equal(previews(), before);
 events.onmessage();
 await until(
   () => previews() > before && !$('[aria-label="Stage file-1"]').disabled,
+);
+$(".hunk-action").click();
+await until(
+  () =>
+    $(".hunk-action")?.textContent === "Unstage hunk" &&
+    !$(".hunk-action").disabled,
+);
+$(".hunk-action").click();
+await until(
+  () =>
+    $(".hunk-action")?.textContent === "Stage hunk" &&
+    !$(".hunk-action").disabled,
 );
 $('[aria-label="Stage file-1"]').click();
 await until(() => $('[aria-label="Unstage file-1"]'));
