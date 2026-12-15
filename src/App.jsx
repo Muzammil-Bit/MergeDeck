@@ -494,6 +494,7 @@ export default function App() {
                     {...listeners}
                     aria-describedby={describedBy}
                     className="groupName"
+                    aria-current={i === group ? "true" : undefined}
                     title={"Drag to open " + name + " workspace"}
                     aria-expanded={!folded}
                     onClick={() =>
@@ -661,6 +662,7 @@ export default function App() {
               {!drawer && finder}
             </header>
             <div
+              key={group}
               ref={area}
               className={"panes l" + layout + (moving ? " dragging" : "")}
             >

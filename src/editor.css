@@ -337,9 +337,23 @@ header strong {
   }
   .dropzone,
   .drop-remainder,
-  .drop-guides,
-  .slot {
+  .drop-guides {
     animation: reveal-pane 130ms ease-out;
+  }
+  .slot {
+    animation: settle-pane 120ms ease-out;
+  }
+  .groupName,
+  .groupName svg {
+    transition: color 120ms ease-out;
+  }
+}
+@keyframes settle-pane {
+  from {
+    opacity: 0.84;
+  }
+  to {
+    opacity: 1;
   }
 }
 @keyframes reveal-pane {
@@ -964,6 +978,12 @@ nav p {
 }
 .groupName svg {
   width: 13px;
+}
+.groupName[aria-current="true"] {
+  color: var(--ink);
+}
+.groupName[aria-current="true"] svg {
+  color: var(--accent);
 }
 .repo {
   position: relative;

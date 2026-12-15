@@ -307,7 +307,11 @@ await wait();
 assert.deepEqual(panes(), ["Marketplace", "Dealer portal"]);
 assert.ok($('[data-tab="7"]'));
 // A plain click on a row still opens it rather than starting a drag.
+const easyPanes = $(".panes");
+const activeGroup = () => $('.groupName[aria-current="true"]').textContent;
+assert.equal(activeGroup(), "EasyMT");
 await click(row(7));
+assert.equal($(".panes"), easyPanes);
 assert.deepEqual(panes(), ["Docs", "Dealer portal"]);
 await click(row(5));
 // Keyboard: M picks up, arrows jump between pane spots, Enter drops.
@@ -344,6 +348,8 @@ assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
 
 // Returning to a workspace restores its arrangement and focuses the chosen tab.
 await click(row(2));
+assert.equal(activeGroup(), "HalalScanner");
+assert.notEqual($(".panes"), easyPanes);
 assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
 assert.ok($(".l2"));
 assert.equal(tab(5), null);
