@@ -18,6 +18,16 @@ import {
   PanelLeftClose,
 } from "lucide-react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
+import {
+  initialWorkspace,
+  activate,
+  move,
+  openWorkspace,
+  closeTab,
+  zoom,
+  geometry,
+  replace,
+} from "./workspace";
 import { Pane } from "./pane";
 import {
   Dnd,
@@ -120,27 +130,33 @@ function Commit({ r, count, commit, update }) {
 }
 const components = { Tool, Branch, ViewSwitch, Commit, Include, RepoAvatar };
 export default function App() {
-  const [owners, assign] = useState({ 0: 0, 1: 1, 2: 0, 3: 1 }),
+  const [workspace, setWorkspace] = useState(() =>
+      innerWidth <= 540
+        ? { ...initialWorkspace, root: { ...initialWorkspace.root, axis: 2 } }
+        : initialWorkspace,
+    ),
+    [undo, setUndo] = useState(null),
     [data, setData] = useState(() => repos.map(initial)),
-    [tabs, setTabs] = useState([0, 1, 2, 3]),
-    [pair, setPair] = useState([0, 1]),
-    [side, focus] = useState(0),
-    [layout, setLayout] = useState(1),
     [drawer, toggle] = useState(innerWidth >= 676),
     [fold, collapse] = useState([2]),
     [search, find] = useState(false),
     [q, query] = useState(""),
     [msg, say] = useState(""),
-    [ratio, resize] = useState(50),
     [filter, setFilter] = useState("All"),
     [width, setWidth] = useState(innerWidth < 920 ? 184 : 208),
     [hint, setHint] = useState(null);
-  const current = pair[side],
+  const { panes, handles } = geometry(workspace.root);
+  const side = workspace.focus,
+    tabs = panes.flatMap((p) => p.tabs),
+    visible = panes.map((p) => p.active),
+    current = panes.find((p) => p.key === side).active,
     active = data[current],
-    visible = layout ? pair : [current];
+    layout = workspace.root.axis ?? 0;
   const timer = useRef(),
     area = useRef(),
-    last = useRef(1);
+    source = useRef();
+  const preview = hint && geometry(hint.next.root).panes;
+  const destination = preview?.find((p) => p.key === hint.next.focus);
   const sensors = useRelaySensors(),
     [moving, setMoving] = useState(null);
   const results = data
@@ -156,66 +172,53 @@ export default function App() {
         .toLowerCase()
         .includes(q.toLowerCase()),
     );
-  function notify(s) {
+  function notify(s, previous = null) {
     clearTimeout(timer.current);
+    setUndo(previous);
     say(s);
-    timer.current = setTimeout(() => say(""), 1700);
+    timer.current = setTimeout(
+      () => {
+        say("");
+        setUndo(null);
+      },
+      previous ? 6000 : 1700,
+    );
   }
-  function arrange(n) {
-    if (n) last.current = n;
-    setLayout(n);
-    resize(50);
+  function change(next) {
+    setWorkspace(next);
+    if (undo) notify("");
   }
-  function open(id, target = side, force = false) {
-    if (!tabs.includes(id)) setTabs([...tabs, id]);
-    if (pair.includes(id) && !force) focus(pair.indexOf(id));
-    else {
-      setPair(
-        pair[1 - target] === id
-          ? [pair[1], pair[0]]
-          : pair.map((p, i) => (i === target ? id : p)),
-      );
-      focus(target);
-    }
+  function focus(key) {
+    if (key !== side) setWorkspace((state) => ({ ...state, focus: key }));
+  }
+  function open(id, target = side) {
+    change(activate(workspace, id, target));
     find(false);
     query("");
     if (innerWidth < 676) toggle(false);
   }
   function beside(id) {
-    if (current !== id) open(id, 1 - side, true);
-    arrange(last.current);
+    if (layout && visible.includes(id)) return open(id);
+    const restored = workspace.restore;
+    const next =
+      restored &&
+      id !== current &&
+      geometry(restored.root).panes.some((p) => p.active === id)
+        ? activate(restored, id, restored.focus)
+        : move(workspace, id, side, "right");
+    if (next) change(next);
     find(false);
     query("");
   }
   function select(e, id, target = side) {
     e.shiftKey ? beside(id) : open(id, target);
   }
-  useEffect(() => {
-    assign((prev) => ({ ...prev, [pair[0]]: 0, [pair[1]]: 1 }));
-  }, [pair]);
   function close(id) {
-    const next = tabs.filter((t) => t !== id);
-    if (!next.length) {
-      setFilter("All");
-      return find(true);
-    }
-    setTabs(next);
-    if (!pair.includes(id)) return;
-    const replacement =
-      next.find((t) => !pair.includes(t) && owners[t] === pair.indexOf(id)) ??
-      next.find((t) => !pair.includes(t));
-    if (replacement !== undefined)
-      setPair(pair.map((t) => (t === id ? replacement : t)));
-    else {
-      setPair([next[0], data.find((r) => r.id !== id && r.id !== next[0]).id]);
-      focus(0);
-      setLayout(0);
-    }
+    const next = closeTab(workspace, id);
+    if (next) return change(next);
+    setFilter("All");
+    find(true);
   }
-  useEffect(() => {
-    if (layout && !tabs.includes(pair[1 - side]))
-      setTabs([...tabs, pair[1 - side]]);
-  }, [layout, side, tabs, pair]);
   useEffect(() => {
     function key(e) {
       if (!e.metaKey && !e.ctrlKey) return;
@@ -242,147 +245,167 @@ export default function App() {
       .querySelector(".tab.focused")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [current, layout]);
-  function place(v, anchor, zone) {
-    const before = zone === "left" || zone === "top";
-    setTabs((t) => (t.includes(v) ? t : [...t, v]));
-    setPair(before ? [v, anchor] : [anchor, v]);
-    focus(before ? 0 : 1);
-    arrange(zone === "left" || zone === "right" ? 1 : 2);
-    notify("Opened " + data[v].name + " beside " + data[anchor].name);
-  }
-  function openGroup(g, orientation) {
-    const ids = data.filter((r) => r.group === g).map((r) => r.id);
-    if (ids.length === 1) return open(ids[0], side, true);
-    setTabs((t) => [...t, ...ids.filter((id) => !t.includes(id))]);
-    assign((prev) => ({
-      ...prev,
-      ...Object.fromEntries(ids.map((id, i) => [id, i % 2])),
-    }));
-    setPair([ids[0], ids[1]]);
-    focus(0);
-    arrange(orientation);
-    notify("Opened " + groups[g] + " workspace");
-  }
-  // What a drop right now would do, worked out from the dragged item and the target under it.
   function plan(e) {
-    const a = e.active.data.current,
+    const a = source.current ?? e.active.data.current,
       o = e.over?.data.current;
     if (!a || !o) return null;
-    if (a.kind === "group") return { group: true };
-    if (o.type === "tab") return { tab: o.id, target: o.target };
-    if (a.id === o.anchor) return null;
-    return { ...o, zone: zoneAt(dragPoint(e), e.over.rect) };
+    if (a.kind === "group") {
+      const ids = data.filter((r) => r.group === a.id).map((r) => r.id);
+      return { group: true, next: openWorkspace(workspace, ids) };
+    }
+    const point = dragPoint(e),
+      rect = e.over.rect;
+    const target = panes.find((p) => p.key === o.target);
+    if (!target) return null;
+    let zone, index;
+    if (o.type === "pane") {
+      const stripHeight =
+        area.current.querySelector(`[data-strip="${o.target}"]`)
+          ?.offsetHeight ?? 0;
+      zone = zoneAt(point, {
+        left: rect.left,
+        width: rect.width,
+        top: rect.top + stripHeight,
+        height: rect.height - stripHeight,
+      });
+      if (a.id === target.active && a.from !== "tab") return null;
+    } else {
+      zone = "insert";
+      index =
+        o.type === "strip"
+          ? target.tabs.length
+          : target.tabs.indexOf(o.id) +
+            Number(point.x >= rect.left + rect.width / 2);
+    }
+    const next = move(workspace, a.id, o.target, zone, index);
+    return next && { zone, target: o.target, index, next };
   }
   function track(e) {
     const next = plan(e);
-    const show = next?.group
-      ? { group: true }
-      : next?.zone
-        ? { slot: next.slot, zone: next.zone }
-        : null;
-    if (
-      show?.group !== hint?.group ||
-      show?.slot !== hint?.slot ||
-      show?.zone !== hint?.zone
-    )
-      setHint(show);
+    setHint((prev) =>
+      prev?.zone === next?.zone &&
+      prev?.target === next?.target &&
+      prev?.index === next?.index &&
+      prev?.group === next?.group
+        ? prev
+        : next,
+    );
   }
-  function dropOnTab(v, id, target) {
-    if (layout) {
-      assign((prev) => ({ ...prev, [v]: target }));
-      if (pair.includes(v) && pair[target] !== v) open(v, target, true);
-    }
-    if (!tabs.includes(v)) return open(v, target, true);
-    const next = tabs.filter((t) => t !== v);
-    next.splice(tabs.indexOf(id), 0, v);
-    setTabs(next);
-  }
-  function finish(e) {
-    const a = e.active.data.current,
-      next = plan(e);
+  function stopDrag() {
+    if (source.current?.from === "finder") find(true);
     setMoving(null);
     setHint(null);
-    if (!next) return;
-    if (next.group) return openGroup(a.id, layout === 2 ? 2 : 1);
-    if (!data[a.id]) return;
-    if (next.tab != null) return dropOnTab(a.id, next.tab, next.target);
-    next.zone === "center"
-      ? open(a.id, next.target, true)
-      : place(a.id, next.anchor, next.zone);
   }
-  const named = (a) =>
-    a?.kind === "group" ? groups[a.id] + " workspace" : data[a?.id]?.name;
+  function finish(e) {
+    const next = plan(e);
+    if (!next) return stopDrag();
+    if (source.current.from === "finder") query("");
+    setMoving(null);
+    setHint(null);
+    setWorkspace(next.next);
+    notify(
+      (source.current.from === "tab" ? "Moved " : "Opened ") +
+        named(source.current),
+      workspace,
+    );
+  }
+  function named(item) {
+    const a = item?.kind ? item : source.current;
+    return a?.kind === "group"
+      ? groups[a.id] + " workspace"
+      : data[a?.id]?.name;
+  }
   const announcements = {
     onDragStart: ({ active }) =>
       "Picked up " +
       named(active.data.current) +
       ". Use the arrow keys to choose a pane edge, Enter to drop, Escape to cancel.",
-    onDragOver: ({ active, over }) =>
-      over?.data.current?.type === "pane"
-        ? named(active.data.current) +
-          " is over " +
-          data[over.data.current.anchor].name
-        : named(active.data.current) + " is not over a pane",
-    onDragEnd: ({ active }) => "Dropped " + named(active.data.current),
+    onDragOver: (e) => {
+      const drop = plan(e);
+      if (!drop) return "No drop target";
+      if (drop.group) return "Open " + named(e.active.data.current);
+      const pane = panes.find((p) => p.key === drop.target);
+      return hintText[drop.zone] + " · " + data[pane.active].name;
+    },
+    onDragEnd: (e) =>
+      (plan(e) ? "Dropped " : "Cancelled moving ") +
+      named(e.active.data.current),
     onDragCancel: ({ active }) =>
       "Cancelled moving " + named(active.data.current),
   };
   const hintText = {
+    insert: "Move to tab bar",
     center: "Open here",
     left: "Open to the left",
     right: "Open to the right",
     top: "Open above",
     bottom: "Open below",
   };
-  function strip(ids, target = side) {
+  function strip(ids, target) {
+    const insert =
+      hint?.zone === "insert" && hint.target === target ? hint.index : -1;
     return (
-      <div className="strip">
-        {ids.map((id) => (
-          <Dnd
-            key={id}
-            drag={{ id: "tab:" + id, data: { kind: "repo", id } }}
-            drop={{ id: "tab-drop:" + id, data: { type: "tab", id, target } }}
-          >
-            {({ ref, listeners, describedBy, dragging }) => (
-              <div
-                ref={ref}
-                {...listeners}
-                className={
-                  "tab " +
-                  (visible.includes(id) ? "lit " : "") +
-                  (id === current ? "focused " : "") +
-                  (dragging ? "lifted" : "")
-                }
+      <Dnd drop={{ id: "strip:" + target, data: { type: "strip", target } }}>
+        {({ ref }) => (
+          <div className="strip" data-strip={target} ref={ref}>
+            {ids.map((id, index) => (
+              <Dnd
+                key={id}
+                drag={{
+                  id: "tab:" + id,
+                  data: { kind: "repo", id, from: "tab" },
+                }}
+                drop={{
+                  id: "tab-drop:" + id,
+                  data: { type: "tab", id, target },
+                }}
               >
-                <button
-                  data-tab={id}
-                  aria-describedby={describedBy}
-                  onClick={(e) => select(e, id, target)}
-                >
-                  <RepoAvatar r={data[id]} />
-                  {data[id].name}
-                </button>
-                {tabs.length > 1 && (
-                  <Tool
-                    icon={X}
-                    label={"Close " + data[id].name}
-                    onClick={() => close(id)}
-                  />
+                {({ ref, listeners, describedBy, dragging }) => (
+                  <div
+                    ref={ref}
+                    {...listeners}
+                    className={
+                      "tab " +
+                      (visible.includes(id) ? "lit " : "") +
+                      (id === current ? "focused " : "") +
+                      (index === insert ? "insert-before " : "") +
+                      (insert === ids.length && index === insert - 1
+                        ? "insert-after "
+                        : "") +
+                      (dragging ? "lifted" : "")
+                    }
+                  >
+                    <button
+                      data-tab={id}
+                      aria-describedby={describedBy}
+                      onClick={(e) => select(e, id, target)}
+                    >
+                      <RepoAvatar r={data[id]} />
+                      {data[id].name}
+                    </button>
+                    {tabs.length > 1 && (
+                      <Tool
+                        icon={X}
+                        label={"Close " + data[id].name}
+                        onClick={() => close(id)}
+                      />
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-          </Dnd>
-        ))}
-        <Tool
-          label="Open repository"
-          icon={Plus}
-          onClick={() => {
-            focus(target);
-            setFilter("All");
-            find(true);
-          }}
-        />
-      </div>
+              </Dnd>
+            ))}
+            <Tool
+              label="Open repository"
+              icon={Plus}
+              onClick={() => {
+                focus(target);
+                setFilter("All");
+                find(true);
+              }}
+            />
+          </div>
+        )}
+      </Dnd>
     );
   }
   const finder = (
@@ -424,7 +447,7 @@ export default function App() {
                     {...listeners}
                     aria-describedby={describedBy}
                     className="groupName"
-                    title={"Drag to open " + name + " side by side"}
+                    title={"Drag to open " + name + " workspace"}
                     aria-expanded={!folded}
                     onClick={() =>
                       collapse(
@@ -546,20 +569,17 @@ export default function App() {
       }}
       onDragStart={(e) => {
         resetKeyPoint();
-        setMoving(e.active.data.current);
+        source.current = e.active.data.current;
+        setMoving(source.current);
         // Close search once a result is picked up so the panes can take the drop.
         if (e.active.data.current?.from === "finder") {
           find(false);
-          query("");
         }
       }}
       onDragMove={track}
       onDragOver={track}
       onDragEnd={finish}
-      onDragCancel={() => {
-        setMoving(null);
-        setHint(null);
-      }}
+      onDragCancel={stopDrag}
     >
       <div className="study editor">
         <div className={"window " + (layout ? "multi" : "solo")}>
@@ -591,102 +611,132 @@ export default function App() {
               <span className="grow" />
               {!drawer && finder}
             </header>
-            <div ref={area} className={"panes l" + layout}>
-              {visible.map((id, i) => {
-                const target = layout ? i : side;
-                return (
-                  <Dnd
-                    key={id}
-                    drop={{
-                      id: "slot:" + i,
-                      data: { type: "pane", slot: i, target, anchor: id },
-                    }}
-                  >
-                    {({ ref }) => (
-                      <div
-                        ref={ref}
-                        className={"slot " + (target === side ? "active" : "")}
-                        style={{ flex: i ? 100 - ratio : ratio }}
-                      >
-                        {strip(
-                          layout
-                            ? tabs.filter(
-                                (t, j) =>
-                                  t === id ||
-                                  (!pair.includes(t) &&
-                                    (owners[t] ?? j % 2) === i),
-                              )
-                            : tabs,
-                          target,
-                        )}
-                        <Pane
-                          components={components}
-                          r={data[id]}
-                          active={target === side}
-                          focus={() => focus(target)}
-                          zoomed={!layout}
-                          zoom={() => arrange(layout ? 0 : last.current)}
-                          update={(changes) =>
-                            setData((prev) =>
-                              prev.map((r) =>
-                                r.id === id ? { ...r, ...changes } : r,
-                              ),
-                            )
-                          }
-                          notify={notify}
-                        />
-                        {hint?.slot === i && (
-                          <div
-                            className={"dropzone " + hint.zone}
-                            aria-hidden="true"
-                          >
-                            <span>{hintText[hint.zone]}</span>
+            <div
+              ref={area}
+              className={"panes l" + layout + (moving ? " dragging" : "")}
+            >
+              {panes.map(({ key, active: id, tabs: ids, style, stacked }) => (
+                <Dnd
+                  key={key}
+                  drop={{
+                    id: "slot:" + key,
+                    data: { type: "pane", target: key, anchor: id },
+                  }}
+                >
+                  {({ ref }) => (
+                    <div
+                      ref={ref}
+                      className={
+                        "slot" +
+                        (key === side ? " active" : "") +
+                        (stacked ? " stacked" : "")
+                      }
+                      style={style}
+                    >
+                      {strip(ids, key)}
+                      <Pane
+                        components={components}
+                        r={data[id]}
+                        active={key === side}
+                        focus={() => focus(key)}
+                        zoomed={!layout}
+                        canZoom={!!layout || !!workspace.restore}
+                        zoom={() => change(zoom(workspace, key))}
+                        update={(changes) =>
+                          setData((prev) =>
+                            prev.map((r) =>
+                              r.id === id ? { ...r, ...changes } : r,
+                            ),
+                          )
+                        }
+                        notify={notify}
+                      />
+                      {moving?.kind === "repo" &&
+                        (moving.id !== id ||
+                          (moving.from === "tab" && ids.length > 1)) && (
+                          <div className="drop-guides" aria-hidden="true">
+                            <i />
+                            <i />
+                            <i />
+                            <i />
                           </div>
                         )}
-                      </div>
-                    )}
-                  </Dnd>
-                );
-              })}
-              {hint?.group && (
+                    </div>
+                  )}
+                </Dnd>
+              ))}
+              {handles.map(({ node, style, start, size }, i) => (
                 <div
-                  className={"dropzone group l" + (layout === 2 ? 2 : 1)}
-                  aria-hidden="true"
-                >
-                  <i />
-                  <i />
-                  <span>Open workspace side by side</span>
-                </div>
-              )}
-              {!!layout && (
-                <div
-                  className="resize"
+                  key={i}
+                  className={"resize" + (node.axis === 2 ? " horizontal" : "")}
                   role="separator"
-                  style={
-                    layout === 1 ? { left: ratio + "%" } : { top: ratio + "%" }
-                  }
+                  aria-label="Resize panes"
+                  aria-orientation={node.axis === 1 ? "vertical" : "horizontal"}
+                  style={style}
                   onPointerDown={(e) =>
                     e.currentTarget.setPointerCapture(e.pointerId)
                   }
                   onPointerMove={(e) => {
                     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
                     const b = area.current.getBoundingClientRect();
-                    resize(
-                      Math.min(
-                        67,
-                        Math.max(
-                          33,
-                          100 *
-                            (layout === 1
-                              ? (e.clientX - b.left) / b.width
-                              : (e.clientY - b.top) / b.height),
-                        ),
-                      ),
+                    const position =
+                      node.axis === 1
+                        ? (e.clientX - b.left) / b.width
+                        : (e.clientY - b.top) / b.height;
+                    const ratio = Math.min(
+                      78,
+                      Math.max(22, ((100 * position - start) * 100) / size),
                     );
+                    change({
+                      ...workspace,
+                      root: replace(workspace.root, node, { ...node, ratio }),
+                    });
                   }}
-                  onDoubleClick={() => resize(50)}
+                  onDoubleClick={() =>
+                    change({
+                      ...workspace,
+                      root: replace(workspace.root, node, {
+                        ...node,
+                        ratio: 50,
+                      }),
+                    })
+                  }
                 />
-              )}
+              ))}
+              {hint &&
+                (hint.zone !== "insert" || preview.length !== panes.length) &&
+                preview.map((p) => {
+                  const previous = panes.find((old) => old.key === p.key);
+                  const primary = hint.group || p === destination;
+                  if (
+                    !primary &&
+                    previous?.active === p.active &&
+                    Object.keys(p.style).every(
+                      (k) => p.style[k] === previous.style[k],
+                    )
+                  )
+                    return null;
+                  return (
+                    <div
+                      key={"preview:" + p.key}
+                      style={p.style}
+                      aria-hidden="true"
+                      className={
+                        primary
+                          ? "dropzone " + (hint.group ? "group" : hint.zone)
+                          : "drop-remainder"
+                      }
+                    >
+                      <span>
+                        <RepoAvatar r={data[p.active]} />
+                        {data[p.active].name}
+                        {primary && !hint.group && (
+                          <small>{hintText[hint.zone]}</small>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
             </div>
             <footer>
               <GitBranch />
@@ -759,7 +809,12 @@ export default function App() {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
-          {msg && <div role="status">{msg}</div>}
+          {msg && (
+            <div role="status">
+              {msg}
+              {undo && <button onClick={() => change(undo)}>Undo</button>}
+            </div>
+          )}
         </div>
       </div>
       <DragOverlay dropAnimation={null}>

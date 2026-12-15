@@ -50,7 +50,7 @@ export function zoneAt(point, rect) {
     top: y,
     bottom: 1 - y,
   }).sort((a, b) => a[1] - b[1])[0];
-  return d < 0.28 ? zone : "center";
+  return d < 0.18 ? zone : "center";
 }
 
 const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -79,12 +79,19 @@ export function underPoint({
   droppableContainers,
 }) {
   const p = pointerCoordinates ?? keyPoint ?? center(collisionRect);
+  const contains = (r) =>
+    r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   return droppableContainers
     .map((c) => ({ c, r: droppableRects.get(c.id) }))
-    .filter(
-      ({ r }) =>
-        r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom,
-    )
+    .filter(({ c, r }) => {
+      if (!contains(r)) return false;
+      // A scrolled tab can extend over its neighbor in the measured rectangles.
+      const data = c.data.current;
+      return (
+        data?.type !== "tab" ||
+        contains(droppableRects.get("strip:" + data.target))
+      );
+    })
     .sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height)
     .map(({ c, r }) => ({
       id: c.id,
@@ -120,8 +127,10 @@ function snapToSpots(event, { context }) {
     const r = droppableRects.get(c.id);
     if (!r) continue;
     for (const [fx, fy] of spots) {
+      const strip = droppableRects.get("strip:" + c.data.current.target);
+      const top = strip?.bottom ?? r.top;
       const dx = r.left + r.width * fx - from.x,
-        dy = r.top + r.height * fy - from.y,
+        dy = top + (r.bottom - top) * fy - from.y,
         along = dx * dir[0] + dy * dir[1],
         across = Math.abs(dx * dir[1] - dy * dir[0]);
       if (along > 4 && along + across * 2 < score) {

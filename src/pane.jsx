@@ -76,6 +76,7 @@ export function Pane({
   active,
   zoom,
   zoomed,
+  canZoom,
   notify,
 }) {
   const { mode, files, history, draft } = r,
@@ -127,11 +128,13 @@ export function Pane({
           icon={RefreshCw}
           onClick={() => notify(r.name + " · Up to date (demo)")}
         />
-        <Tool
-          icon={zoomed ? Minimize2 : Maximize2}
-          label={zoomed ? "Restore split" : "Focus repository"}
-          onClick={zoom}
-        />
+        {canZoom && (
+          <Tool
+            icon={zoomed ? Minimize2 : Maximize2}
+            label={zoomed ? "Restore split" : "Focus repository"}
+            onClick={zoom}
+          />
+        )}
       </div>
       <div className="views">
         <ViewSwitch
