@@ -19,10 +19,10 @@ import {
 } from "lucide-react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import {
-  initialWorkspace,
+  createWorkspace,
+  validWorkspace,
   activate,
   move,
-  openWorkspace,
   closeTab,
   zoom,
   geometry,
@@ -129,22 +129,47 @@ function Commit({ r, count, commit, update }) {
   );
 }
 const components = { Tool, Branch, ViewSwitch, Commit, Include, RepoAvatar };
+const layoutKey = "relay.workspace-layouts.v1";
+function loadSession() {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(layoutKey));
+  } catch {
+    // Storage may be unavailable in a private window.
+  }
+  const layouts = groups.map((_, group) => {
+    const ids = repos.filter((r) => r.group === group).map((r) => r.id);
+    const previous = saved?.layouts?.[group];
+    return validWorkspace(previous, ids)
+      ? previous
+      : createWorkspace(ids.slice(0, 4), innerWidth <= 540 ? 2 : 1);
+  });
+  const group =
+    Number.isInteger(saved?.group) && layouts[saved.group] ? saved.group : 0;
+  return { group, layouts };
+}
+
 export default function App() {
-  const [workspace, setWorkspace] = useState(() =>
-      innerWidth <= 540
-        ? { ...initialWorkspace, root: { ...initialWorkspace.root, axis: 2 } }
-        : initialWorkspace,
-    ),
+  const [session, setSession] = useState(loadSession),
     [undo, setUndo] = useState(null),
     [data, setData] = useState(() => repos.map(initial)),
     [drawer, toggle] = useState(innerWidth >= 676),
-    [fold, collapse] = useState([2]),
+    [fold, collapse] = useState(() => (session.group === 2 ? [] : [2])),
     [search, find] = useState(false),
     [q, query] = useState(""),
     [msg, say] = useState(""),
     [filter, setFilter] = useState("All"),
     [width, setWidth] = useState(innerWidth < 920 ? 184 : 208),
     [hint, setHint] = useState(null);
+  const { group, layouts } = session;
+  const workspace = layouts[group];
+  useEffect(() => {
+    try {
+      localStorage.setItem(layoutKey, JSON.stringify(session));
+    } catch {
+      // Keep layouts in memory when browser storage is unavailable.
+    }
+  }, [session]);
   const { panes, handles } = geometry(workspace.root);
   const side = workspace.focus,
     tabs = panes.flatMap((p) => p.tabs),
@@ -184,21 +209,36 @@ export default function App() {
       previous ? 6000 : 1700,
     );
   }
-  function change(next) {
-    setWorkspace(next);
-    if (undo) notify("");
+  function change(next, destination = group) {
+    setSession((prev) => ({
+      group: destination,
+      layouts: prev.layouts.map((layout, i) =>
+        i === destination ? next : layout,
+      ),
+    }));
+    if (destination !== group) {
+      collapse((folded) => folded.filter((i) => i !== destination));
+      if (innerWidth < 676) toggle(false);
+    }
+    if (undo || destination !== group) notify("");
   }
   function focus(key) {
-    if (key !== side) setWorkspace((state) => ({ ...state, focus: key }));
+    if (key !== side) change({ ...workspace, focus: key });
+  }
+  function selectedLayout(id, target) {
+    const destination = data[id].group;
+    const saved = layouts[destination];
+    return activate(saved, id, destination === group ? target : saved.focus);
   }
   function open(id, target = side) {
-    change(activate(workspace, id, target));
+    change(selectedLayout(id, target), data[id].group);
     find(false);
     query("");
     if (innerWidth < 676) toggle(false);
   }
   function beside(id) {
-    if (layout && visible.includes(id)) return open(id);
+    if (data[id].group !== group || (layout && visible.includes(id)))
+      return open(id);
     const restored = workspace.restore;
     const next =
       restored &&
@@ -249,9 +289,16 @@ export default function App() {
     const a = source.current ?? e.active.data.current,
       o = e.over?.data.current;
     if (!a || !o) return null;
-    if (a.kind === "group") {
-      const ids = data.filter((r) => r.group === a.id).map((r) => r.id);
-      return { group: true, next: openWorkspace(workspace, ids) };
+    if (a.kind === "group" || data[a.id].group !== group) {
+      const destination = a.kind === "group" ? a.id : data[a.id].group;
+      return {
+        group: true,
+        destination,
+        next:
+          a.kind === "group"
+            ? layouts[destination]
+            : selectedLayout(a.id, side),
+      };
     }
     const point = dragPoint(e),
       rect = e.over.rect;
@@ -302,11 +349,11 @@ export default function App() {
     if (source.current.from === "finder") query("");
     setMoving(null);
     setHint(null);
-    setWorkspace(next.next);
+    change(next.next, next.destination);
     notify(
       (source.current.from === "tab" ? "Moved " : "Opened ") +
         named(source.current),
-      workspace,
+      session,
     );
   }
   function named(item) {
@@ -518,11 +565,13 @@ export default function App() {
                             </span>
                             <span className="repo-branch">{r.branch}</span>
                           </button>
-                          <Tool
-                            label={"Open " + r.name + " beside"}
-                            icon={Columns2}
-                            onClick={() => beside(r.id)}
-                          />
+                          {i === group && (
+                            <Tool
+                              label={"Open " + r.name + " beside"}
+                              icon={Columns2}
+                              onClick={() => beside(r.id)}
+                            />
+                          )}
                         </div>
                       )}
                     </Dnd>
@@ -648,6 +697,7 @@ export default function App() {
                         notify={notify}
                       />
                       {moving?.kind === "repo" &&
+                        data[moving.id].group === group &&
                         (moving.id !== id ||
                           (moving.from === "tab" && ids.length > 1)) && (
                           <div className="drop-guides" aria-hidden="true">
@@ -726,6 +776,9 @@ export default function App() {
                       <span>
                         <RepoAvatar r={data[p.active]} />
                         {data[p.active].name}
+                        {hint.group && p === destination && (
+                          <small>{groups[hint.destination]}</small>
+                        )}
                         {primary && !hint.group && (
                           <small>{hintText[hint.zone]}</small>
                         )}
@@ -808,7 +861,16 @@ export default function App() {
           {msg && (
             <div role="status">
               {msg}
-              {undo && <button onClick={() => change(undo)}>Undo</button>}
+              {undo && (
+                <button
+                  onClick={() => {
+                    setSession(undo);
+                    notify("");
+                  }}
+                >
+                  Undo
+                </button>
+              )}
             </div>
           )}
         </div>

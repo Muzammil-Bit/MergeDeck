@@ -1,10 +1,53 @@
 // Only leaves own tabs. Removing a last tab collapses its split.
 const pane = (key, tabs, active = tabs[0]) => ({ key, tabs, active });
 const split = (axis, first, second) => ({ axis, first, second, ratio: 50 });
-export const initialWorkspace = {
-  root: split(1, pane(0, [0, 2]), pane(1, [1, 3])),
-  focus: 0,
-};
+export function createWorkspace(ids, axis) {
+  const group = (i) =>
+    pane(
+      i,
+      ids.filter((_, j) => j % 2 === i),
+    );
+  return {
+    root: ids.length === 1 ? group(0) : split(axis, group(0), group(1)),
+    focus: 0,
+  };
+}
+
+export function validWorkspace(state, ids) {
+  const tabs = new Set(),
+    keys = new Set();
+  function valid(node) {
+    if (!node) return false;
+    if (!Array.isArray(node.tabs))
+      return (
+        [1, 2].includes(node.axis) &&
+        node.ratio > 0 &&
+        node.ratio < 100 &&
+        valid(node.first) &&
+        valid(node.second)
+      );
+    if (
+      !Number.isInteger(node.key) ||
+      keys.has(node.key) ||
+      !node.tabs.includes(node.active)
+    )
+      return false;
+    keys.add(node.key);
+    for (const id of node.tabs) {
+      if (!ids.includes(id) || tabs.has(id)) return false;
+      tabs.add(id);
+    }
+    return true;
+  }
+  return (
+    valid(state?.root) &&
+    keys.has(state.focus) &&
+    (!state.restore ||
+      (keys.size === 1 &&
+        validWorkspace(state.restore, [...tabs]) &&
+        leaves(state.restore.root).flatMap((p) => p.tabs).length === tabs.size))
+  );
+}
 
 export function leaves(node) {
   return node.tabs ? [node] : [...leaves(node.first), ...leaves(node.second)];
@@ -108,19 +151,6 @@ export function move(state, id, key, zone, index) {
     ? split(axis, added, remaining)
     : split(axis, remaining, added);
   return { root: replace(root, target, branch), focus };
-}
-
-export function openWorkspace(state, ids) {
-  const others = leaves(state.root)
-    .flatMap((p) => p.tabs)
-    .filter((id) => !ids.includes(id));
-  const tabs = [...ids, ...others];
-  const group = (i) =>
-    pane(
-      i,
-      tabs.filter((_, j) => j % 2 === i),
-    );
-  return { root: split(state.root.axis ?? 1, group(0), group(1)), focus: 0 };
 }
 
 // Percentages keep the preview, panes and resize handles in the same coordinate system.

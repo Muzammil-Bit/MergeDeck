@@ -10,27 +10,31 @@ assert.ok(script, "Expected an inline application bundle");
 const page = html
   .replace(script[0], "")
   .replace("</body>", () => `<script>${script[1]}</script></body>`);
-const dom = new JSDOM(page, {
-  url: "https://relay.local/",
-  runScripts: "dangerously",
-  pretendToBeVisual: true,
-  beforeParse(w) {
-    w.innerWidth = 728;
-    w.ResizeObserver = class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    };
-    w.Element.prototype.scrollIntoView = () => {};
-    w.matchMedia = () => ({
-      matches: false,
-      addEventListener() {},
-      removeEventListener() {},
-      addListener() {},
-      removeListener() {},
-    });
-  },
-});
+function boot(saved) {
+  return new JSDOM(page, {
+    url: "https://relay.local/",
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    beforeParse(w) {
+      if (saved) w.localStorage.setItem("relay.workspace-layouts.v1", saved);
+      w.innerWidth = 728;
+      w.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      };
+      w.Element.prototype.scrollIntoView = () => {};
+      w.matchMedia = () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+        addListener() {},
+        removeListener() {},
+      });
+    },
+  });
+}
+const dom = boot();
 const w = dom.window,
   d = w.document,
   $ = (s) => d.querySelector(s),
@@ -187,6 +191,12 @@ w.Element.prototype.getBoundingClientRect = function () {
     bottom: r.top + r.height,
   };
 };
+Object.defineProperty(w.HTMLElement.prototype, "offsetHeight", {
+  configurable: true,
+  get() {
+    return this.getBoundingClientRect().height;
+  },
+});
 function mouse(type, el, x, y) {
   el.dispatchEvent(
     new w.MouseEvent(type, {
@@ -313,23 +323,82 @@ async function key(code, el = d.body) {
   await wait();
 }
 assert.deepEqual(panes(), ["Marketplace", "Dealer portal"]);
-assert.ok($(".l2"), "The workspace kept the stacked layout");
-row(0).focus();
-await key("KeyM", row(0));
+assert.ok($(".l1"), "EasyMT has its own layout");
+assert.equal(tab(0), null);
+row(7).focus();
+await key("KeyM", row(7));
 assert.ok($(".dragchip"));
 await key("ArrowRight");
-assert.equal($(".dropzone")?.className, "dropzone left");
+assert.equal($(".dropzone")?.className, "dropzone top");
 await key("ArrowDown");
-await key("ArrowRight");
 assert.equal($(".dropzone")?.className, "dropzone center");
 await key("ArrowRight");
 assert.equal($(".dropzone")?.className, "dropzone right");
 await key("Enter");
-assert.deepEqual(panes(), ["Marketplace", "Dealer portal", "Mobile"]);
+assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
 assert.equal(slots()[2].style.width, "50%");
 await key("KeyM", row(3));
 await key("Escape");
 assert.equal($(".dragchip"), null);
-assert.deepEqual(panes(), ["Marketplace", "Dealer portal", "Mobile"]);
+assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
+
+// Returning to a workspace restores its arrangement and focuses the chosen tab.
+await click(row(2));
+assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
+assert.ok($(".l2"));
+assert.equal(tab(5), null);
+assert.ok(tab(2).closest(".slot.active"));
+await click(row(6));
+assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
+assert.ok(tab(6).closest(".slot.active"));
+assert.equal(slots()[0].style.width, "25%");
+const divider = $(".resize");
+divider.hasPointerCapture = () => true;
+$(".panes").getBoundingClientRect = () => ({
+  left: 1000,
+  top: 1000,
+  width: 400,
+  height: 400,
+});
+mouse("pointermove", divider, 1240, 1200);
+await wait();
+assert.equal(slots()[2].style.width, "40%");
+await click($('.slot.active [aria-label="Focus repository"]'));
+await click(row(0));
+assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
+await click($(".lookup"));
+await click(
+  [...d.querySelectorAll(".finder > button")].find((el) =>
+    el.textContent.includes("Marketplace"),
+  ),
+);
+assert.deepEqual(panes(), ["Marketplace"]);
+await click($('[aria-label="Restore split"]'));
+assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
+assert.equal(await dragTo(row(2), 1100, 1100), "dropzone group");
+assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
+await undo();
+assert.deepEqual(panes(), ["Marketplace", "Docs", "Dealer portal"]);
+await click(d.querySelectorAll(".groupName")[2]);
+await click(row(9));
+assert.deepEqual(panes(), ["Dotfiles", "Playground"]);
+assert.ok(tab(9).closest(".slot.active"));
+await click(row(7));
+const reloaded = boot(w.localStorage.getItem("relay.workspace-layouts.v1"));
+await wait();
+const doc = reloaded.window.document;
+assert.deepEqual(
+  [...doc.querySelectorAll(".slot h2")].map((el) => el.textContent),
+  ["Marketplace", "Docs", "Dealer portal"],
+);
+assert.ok(doc.querySelector('.slot.active [data-tab="7"]'));
+assert.equal(doc.querySelectorAll(".slot")[2].style.width, "40%");
+await click(doc.querySelector('[data-repo="4"]'));
+assert.deepEqual(
+  [...doc.querySelectorAll(".slot h2")].map((el) => el.textContent),
+  ["Infrastructure", "Dashboard"],
+);
+assert.equal(doc.querySelector('[data-tab="7"]'), null);
+reloaded.window.close();
 console.log("Editor interactions passed");
 w.close();
