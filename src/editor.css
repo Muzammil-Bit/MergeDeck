@@ -222,8 +222,6 @@ header strong {
 .dragging,
 .dragging * {
   cursor: grabbing;
-.repo > button:first-child,
-.groupName,
 }
 .tab {
   position: relative;
@@ -1212,4 +1210,48 @@ nav p {
   .editor [data-diff="right"] .modes [role="tab"] {
     padding-inline: 4px;
   }
+}
+
+.editor aside .lookup {
+  display: flex;
+  align-items: center;
+  cursor: text;
+}
+.lookup input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+.lookup input::placeholder {
+  color: var(--sub);
+}
+.editor aside .lookup:focus-within {
+  border-color: var(--accent);
+}
+.repo > button[data-highlighted] {
+  box-shadow: inset 2px 0 var(--accent);
+  background: var(--hover);
+}
+.repo:has(.repo-shortcut) .repo-label {
+  margin-right: 34px;
+}
+.repo-shortcut {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 18px;
+  border-radius: 4px;
+  background: #909eb31c;
+  color: #a2adbc;
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
 }

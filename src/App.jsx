@@ -163,6 +163,9 @@ export default function App() {
     [fold, collapse] = useState(() => (session.group === 2 ? [] : [2])),
     [search, find] = useState(false),
     [q, query] = useState(""),
+    [sidebarQuery, setSidebarQuery] = useState(""),
+    [highlight, setHighlight] = useState(0),
+    [showShortcuts, setShowShortcuts] = useState(false),
     [msg, say] = useState(""),
     [filter, setFilter] = useState("All"),
     [width, setWidth] = useState(innerWidth < 920 ? 184 : 208),
@@ -209,6 +212,20 @@ export default function App() {
   const destination = preview?.find((p) => p.key === hint.next.focus);
   const sensors = useRelaySensors(),
     [moving, setMoving] = useState(null);
+  const sidebarInput = useRef(null);
+  const pendingSearch = useRef(false);
+  const term = sidebarQuery.trim().toLowerCase();
+  const matches = (r, text) =>
+    [r.name, r.branch, groups[r.group]].some((value) =>
+      value.toLowerCase().includes(text),
+    );
+  const sidebarGroups = groups.map((_, i) =>
+    data.filter((r) => r.group === i && matches(r, term)),
+  );
+  const rows = sidebarGroups.flatMap((list, i) =>
+    !term && fold.includes(i) ? [] : list,
+  );
+  const highlighted = term ? rows[highlight] : null;
   const results = data
     .filter((r) =>
       filter === "Open"
@@ -217,11 +234,7 @@ export default function App() {
           ? r.files.length
           : true,
     )
-    .filter((r) =>
-      (r.name + " " + r.branch + " " + groups[r.group])
-        .toLowerCase()
-        .includes(q.toLowerCase()),
-    );
+    .filter((r) => matches(r, q.trim().toLowerCase()));
   function notify(s, previous = null) {
     clearTimeout(timer.current);
     setUndo(previous);
@@ -256,7 +269,15 @@ export default function App() {
     const saved = layouts[destination];
     return activate(saved, id, destination === group ? target : saved.focus);
   }
+  function clearSidebarSearch() {
+    setSidebarQuery("");
+    setHighlight(0);
+    sidebarInput.current?.blur();
+  }
   function open(id, target = side) {
+    clearSidebarSearch();
+    if (fold.includes(data[id].group))
+      collapse(fold.filter((i) => i !== data[id].group));
     change(selectedLayout(id, target), data[id].group);
     find(false);
     query("");
@@ -288,22 +309,78 @@ export default function App() {
     setFilter("All");
     find(true);
   }
+  function startSearch() {
+    if (sidebarInput.current) {
+      sidebarInput.current.focus();
+      sidebarInput.current.select();
+    } else {
+      pendingSearch.current = true;
+      toggle(true);
+    }
+  }
+  useEffect(() => {
+    if (drawer && pendingSearch.current) {
+      pendingSearch.current = false;
+      startSearch();
+    }
+  }, [drawer]);
+  useEffect(() => {
+    if (highlighted)
+      document
+        .getElementById("repo-" + highlighted.id)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [highlighted]);
+  useEffect(() => {
+    let delay;
+    function release() {
+      clearTimeout(delay);
+      setShowShortcuts(false);
+    }
+    function keyDown(e) {
+      if (e.key !== "Meta" || e.ctrlKey || e.altKey || e.shiftKey) {
+        release();
+        return;
+      }
+      if (!e.repeat && !search && !moving && drawer)
+        delay = setTimeout(() => setShowShortcuts(true), 300);
+    }
+    function keyUp(e) {
+      if (e.key === "Meta" || !e.metaKey) release();
+    }
+    document.addEventListener("keydown", keyDown, true);
+    document.addEventListener("keyup", keyUp, true);
+    window.addEventListener("blur", release);
+    return () => {
+      release();
+      document.removeEventListener("keydown", keyDown, true);
+      document.removeEventListener("keyup", keyUp, true);
+      window.removeEventListener("blur", release);
+    };
+  }, [drawer, search, moving]);
   useEffect(() => {
     function key(e) {
-      if (!e.metaKey && !e.ctrlKey) return;
-      if (e.key === "k") {
+      if (search || moving || e.isComposing || e.defaultPrevented) return;
+      if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.target.closest?.("input, textarea, select, [contenteditable]")
+      ) {
         e.preventDefault();
-        setFilter("All");
-        find(!search);
-        query("");
+        startSearch();
+        return;
       }
+      if ((!e.metaKey && !e.ctrlKey) || e.shiftKey || e.altKey) return;
       if (e.key === "b") {
         e.preventDefault();
         toggle(!drawer);
       }
-      if (!search && tabs[+e.key - 1] != null) {
+      if (/^[1-9]$/.test(e.key)) {
+        const repo = rows[Number(e.key) - 1];
+        if (!repo) return;
         e.preventDefault();
-        open(tabs[+e.key - 1]);
+        if (!e.repeat) open(repo.id);
       }
     }
     document.addEventListener("keydown", key);
@@ -492,15 +569,9 @@ export default function App() {
     );
   }
   const finder = (
-    <button
-      className="lookup"
-      onClick={() => {
-        setFilter("All");
-        find(true);
-      }}
-    >
+    <button className="lookup" onClick={startSearch}>
       <Search />
-      Find repository<kbd>⌘ K</kbd>
+      Find repository<kbd>/</kbd>
     </button>
   );
   const sidebar = (
@@ -515,12 +586,48 @@ export default function App() {
           onClick={() => toggle(false)}
         />
       </div>
-      {finder}
+      <label className="lookup">
+        <Search />
+        <input
+          ref={sidebarInput}
+          type="search"
+          aria-label="Find repository"
+          aria-keyshortcuts="/"
+          placeholder="Find repository"
+          value={sidebarQuery}
+          onChange={(e) => {
+            setSidebarQuery(e.target.value);
+            setHighlight(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
+            if (e.key === "Escape") {
+              e.preventDefault();
+              clearSidebarSearch();
+            } else if (e.key === "Enter" && rows[highlight]) {
+              e.preventDefault();
+              open(rows[highlight].id);
+            } else if (
+              term &&
+              rows.length &&
+              ["ArrowDown", "ArrowUp"].includes(e.key)
+            ) {
+              e.preventDefault();
+              setHighlight(
+                (highlight + (e.key === "ArrowDown" ? 1 : -1) + rows.length) %
+                  rows.length,
+              );
+            }
+          }}
+        />
+        {!sidebarQuery && <kbd>/</kbd>}
+      </label>
       <nav aria-label="Repositories">
+        {term && !rows.length && <p>No matching repositories</p>}
         {groups.map((name, i) => {
-          const list = data.filter((r) => r.group === i);
+          const list = sidebarGroups[i];
           if (!list.length) return null;
-          const folded = fold.includes(i);
+          const folded = !term && fold.includes(i);
           return (
             <div key={name} className="group">
               <Dnd drag={{ id: "group:" + i, data: { kind: "group", id: i } }}>
@@ -530,6 +637,7 @@ export default function App() {
                     {...listeners}
                     aria-describedby={describedBy}
                     className="groupName"
+                    disabled={!!term}
                     aria-current={i === group ? "true" : undefined}
                     title={"Drag to open " + name + " workspace"}
                     aria-expanded={!folded}
@@ -547,6 +655,8 @@ export default function App() {
               {!folded &&
                 list.map((r) => {
                   const changes = r.files.length;
+                  const number = rows.indexOf(r) + 1;
+                  const showNumber = showShortcuts && number <= 9;
                   return (
                     <Dnd
                       key={r.id}
@@ -567,7 +677,12 @@ export default function App() {
                         >
                           <button
                             aria-describedby={describedBy}
+                            id={"repo-" + r.id}
                             data-repo={r.id}
+                            data-highlighted={highlighted === r || undefined}
+                            aria-keyshortcuts={
+                              number <= 9 ? "Meta+" + number : undefined
+                            }
                             aria-label={
                               r.name +
                               ", " +
@@ -602,7 +717,12 @@ export default function App() {
                             </span>
                             <span className="repo-branch">{r.branch}</span>
                           </button>
-                          {i === group && (
+                          {showNumber && (
+                            <kbd className="repo-shortcut" aria-hidden="true">
+                              ⌘{number}
+                            </kbd>
+                          )}
+                          {!showNumber && i === group && (
                             <Tool
                               label={"Open " + r.name + " beside"}
                               icon={Columns2}

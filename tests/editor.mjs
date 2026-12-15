@@ -122,7 +122,7 @@ assert.ok(row(0).querySelector(".dirty"));
 assert.equal(row(3).querySelector(".dirty"), null);
 assert.match(row(0).title, /feat\/scan-result/);
 assert.ok(avatars[0].isEqualNode($(".current-repo .repo-avatar")));
-await click($(".lookup"));
+await click($('.slot.active [aria-label="Open repository"]'));
 const results = d.querySelectorAll(".finder > button");
 assert.equal(results.length, avatars.length);
 results.forEach((result, i) => {
@@ -308,7 +308,7 @@ assert.match(await dragTo(tab(2), 1205, 1005), /insert-before/);
 assert.deepEqual(order(1), [2, 1, 3]);
 assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
 await undo();
-await click($(".lookup"));
+await click($('.slot.active [aria-label="Open repository"]'));
 const result = [...d.querySelectorAll(".finder > button")].find((el) =>
   el.textContent.includes("Infrastructure"),
 );
@@ -433,7 +433,7 @@ assert.equal(slots()[2].style.width, "40%");
 await click($('.slot.active [aria-label="Focus repository"]'));
 await click(row(0));
 assert.deepEqual(panes(), ["Mobile", "Dashboard"]);
-await click($(".lookup"));
+await click($('.slot.active [aria-label="Open repository"]'));
 await click(
   [...d.querySelectorAll(".finder > button")].find((el) =>
     el.textContent.includes("Marketplace"),
@@ -477,5 +477,75 @@ assert.equal(
   "below",
 );
 reloaded.window.close();
+async function press(key, options = {}, el = d.body, type = "keydown") {
+  const event = new w.KeyboardEvent(type, {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...options,
+  });
+  el.dispatchEvent(event);
+  await wait();
+  return event.defaultPrevented;
+}
+const hints = () =>
+  [...d.querySelectorAll(".repo-shortcut")].map((el) => el.textContent);
+assert.equal(await press("/", {}, $(".commit input")), false);
+await click($('[aria-label="Hide sidebar"]'));
+assert.equal(await press("/"), true);
+const field = $("aside input[type=search]");
+assert.equal(d.activeElement, field);
+assert.equal(await press("/", {}, field), false);
+function typeSearch(value) {
+  Object.getOwnPropertyDescriptor(
+    w.HTMLInputElement.prototype,
+    "value",
+  ).set.call(field, value);
+  field.dispatchEvent(new w.Event("input", { bubbles: true }));
+  return wait();
+}
+await typeSearch("easymt");
+assert.equal(row(0), null);
+assert.ok(row(5));
+const waitForHints = () => new Promise((resolve) => setTimeout(resolve, 330));
+await press("Meta", { metaKey: true }, field);
+assert.deepEqual(hints(), []);
+await press("c", { metaKey: true }, field);
+await waitForHints();
+assert.deepEqual(hints(), []);
+await press("Meta", {}, field, "keyup");
+await press("Meta", { metaKey: true }, field);
+await waitForHints();
+assert.deepEqual(hints(), ["⌘1", "⌘2", "⌘3"]);
+assert.equal(await press("2", { metaKey: true }, field), true);
+assert.ok(row(6).matches('[aria-current="true"]'));
+await press("Meta", {}, d.body, "keyup");
+assert.deepEqual(hints(), []);
+await press("Meta", { metaKey: true });
+await waitForHints();
+assert.deepEqual(hints(), ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘7", "⌘8", "⌘9"]);
+assert.equal(await press("9", { metaKey: true }), true);
+assert.ok(row(8).matches('[aria-current="true"]'));
+w.dispatchEvent(new w.Event("blur"));
+await wait();
+assert.deepEqual(hints(), []);
+await click($(".groupName"));
+await press("Meta", { metaKey: true });
+assert.deepEqual(hints(), []);
+await press("1", { metaKey: true });
+assert.ok(row(5).matches('[aria-current="true"]'));
+await press("Meta", {}, d.body, "keyup");
+await press("/");
+await typeSearch("halalscanner");
+assert.ok(row(0), "Search includes collapsed groups");
+await press("ArrowDown", {}, field);
+await press("Enter", {}, field);
+assert.ok(row(1).matches('[aria-current="true"]'));
+await press("/");
+await typeSearch("no-match-at-all");
+assert.match($("nav").textContent, /No matching/);
+await press("Escape", {}, field);
+assert.equal(field.value, "");
+assert.ok(row(0));
 console.log("Editor interactions passed");
 w.close();
