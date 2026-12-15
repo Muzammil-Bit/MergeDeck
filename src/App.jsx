@@ -162,6 +162,7 @@ export default function App({
   repos = demoRepos,
   groups = demoGroups,
   openFolder,
+  onExitSample,
 }) {
   const layoutKey = openFolder
     ? "relay.desktop-layouts.v1"
@@ -859,7 +860,12 @@ export default function App({
                 {active.name}
               </strong>
               <span className="grow" />
-              {!drawer && finder}
+              {onExitSample && (
+                <button className="exit-sample" onClick={onExitSample}>
+                  Exit sample <X />
+                </button>
+              )}
+              {!drawer && !onExitSample && finder}
             </header>
             <div className="pane-viewport" ref={viewportRef}>
               <div

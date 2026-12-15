@@ -1,9 +1,3 @@
-.welcome {
-  justify-content: center;
-  align-items: center;
-  gap: 18px;
-}
-.welcome button,
 .finder .open-folder {
   display: flex;
   align-items: center;
@@ -13,7 +7,6 @@
   background: var(--accent);
   color: white;
 }
-.welcome button:hover,
 .finder .open-folder:hover {
   background: #0664cc;
 }
@@ -75,15 +68,6 @@
   inset: 0 0 auto;
   height: 42px;
 }
-.study.welcome {
-  background: var(--bar);
-}
-.study.welcome button {
-  color: #241b0e;
-}
-.study.welcome button:hover {
-  background: #f5c47e;
-}
 .commit [role="alert"] {
   color: var(--red);
   max-height: 74px;
@@ -118,7 +102,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: left;
-  font: 12px ui-monospace, monospace;
+  font:
+    12px ui-monospace,
+    monospace;
 }
 .remote-panel label {
   display: flex;
@@ -167,4 +153,88 @@
 .native-code .hunk-action:hover:not(:disabled) {
   background: var(--accent);
   color: var(--bar);
+}
+
+.study.welcome {
+  position: relative;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background:
+    radial-gradient(
+      ellipse 340px 210px at 50% calc(50% - 136px),
+      #2b231c77,
+      transparent
+    ),
+    var(--bar);
+}
+.welcome .branch-mark {
+  width: min(560px, 90vw);
+  height: auto;
+  margin-top: -48px;
+  margin-bottom: 4px;
+}
+.welcome h1 {
+  font-size: 32px;
+  line-height: 1.2;
+  letter-spacing: -1.1px;
+  font-weight: 640;
+}
+.welcome > p {
+  max-width: 355px;
+  margin: 12px 0 28px;
+  color: var(--secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.welcome-actions {
+  width: 306px;
+  display: grid;
+  gap: 10px;
+}
+.welcome-actions button {
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 530;
+  background: #20242a;
+  border: 1px solid #33383f;
+}
+.welcome-actions .primary {
+  background: var(--accent);
+  border-color: #ffc882;
+  color: #291d0f;
+  font-weight: 600;
+}
+.welcome-actions .primary:hover:not(:disabled) {
+  background: #f7c579;
+}
+.welcome-actions .sample:hover:not(:disabled) {
+  background: #292f37;
+}
+.welcome-actions svg {
+  width: 18px;
+  height: 18px;
+}
+.welcome-actions button > :last-child {
+  margin-left: auto;
+  opacity: 0.7;
+}
+.welcome-actions .primary kbd {
+  color: inherit;
+  font: 550 12px var(--ui-font, system-ui);
+}
+.welcome > small {
+  margin-top: 18px;
+  font-size: 12px;
+  color: var(--sub);
+}
+.editor .exit-sample {
+  color: var(--accent);
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+  background: #eeb35f12;
 }

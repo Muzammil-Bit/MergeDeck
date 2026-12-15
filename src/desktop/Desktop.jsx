@@ -1,39 +1,24 @@
 import { useState } from "react";
-import { FolderOpen } from "lucide-react";
 import App from "../App";
+import Welcome from "./Welcome";
 import { client, repository } from "./client";
 import "./desktop.css";
 
 export default function Desktop({ paths, loadError }) {
   const [repos, setRepos] = useState(() => paths?.map(repository));
-  const [error, setError] = useState(loadError);
-  const [busy, setBusy] = useState(false);
-
-  async function open() {
-    setBusy(true);
-    setError("");
-    try {
-      const repo = await client.open();
-      if (repo) setRepos([repo]);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [sample, setSample] = useState(false);
 
   if (repos?.length)
     return <App repos={repos} groups={["Local"]} openFolder={client.open} />;
+  if (sample) return <App onExitSample={() => setSample(false)} />;
   return (
-    <main className="study editor welcome">
-      <div className="welcome-drag" data-tauri-drag-region="" />
-      <h1>Relay</h1>
-      {repos && (
-        <button disabled={busy} onClick={open}>
-          <FolderOpen /> Open repository
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </main>
+    <Welcome
+      loadError={loadError}
+      onSample={() => setSample(true)}
+      onOpen={async () => {
+        const repo = await client.open();
+        if (repo) setRepos([repo]);
+      }}
+    />
   );
 }

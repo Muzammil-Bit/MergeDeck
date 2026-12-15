@@ -77,8 +77,15 @@ async function until(check) {
   }
   assert.fail(String(check));
 }
-await until(() => $(".welcome button"));
-$(".welcome button").click();
+await until(() => $(".welcome .sample"));
+$(".welcome .sample").click();
+await until(() => $(".exit-sample"));
+assert.deepEqual(calls, ["repositories"]);
+$(".exit-sample").click();
+await until(() => $(".welcome .primary"));
+window.dispatchEvent(
+  new window.KeyboardEvent("keydown", { key: "o", ctrlKey: true }),
+);
 await until(() => $(".native-code")?.textContent.includes("+file-0"));
 assert.equal($(".repo-branch").textContent, "trunk");
 window.document.documentElement.classList.add("mac-titlebar");
@@ -161,4 +168,13 @@ await until(() => $(".repohead h2")?.textContent === "Two");
 assert.equal(window.document.querySelectorAll(".repo").length, 2);
 await until(() => calls.includes("unwatch"));
 window.close();
+const restored = boot(null, async (cmd) => {
+  if (cmd === "repositories") return ["/src/One"];
+  if (cmd === "status") return { branch: "trunk", files: [], count: 0 };
+}).window;
+for (let n = 0; n < 60 && !restored.document.querySelector(".repohead"); n++)
+  await new Promise((resolve) => setTimeout(resolve, 20));
+assert.ok(restored.document.querySelector(".repohead"));
+assert.equal(restored.document.querySelector(".welcome"), null);
+restored.close();
 console.log("Desktop interactions passed");
