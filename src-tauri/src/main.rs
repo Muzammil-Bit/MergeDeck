@@ -18,6 +18,8 @@ fn main() {
             repositories::status,
             repositories::history,
             repositories::preview,
+            repositories::stage,
+            repositories::commit,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start Relay");

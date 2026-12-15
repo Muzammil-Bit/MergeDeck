@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, GitCommitHorizontal } from "lucide-react";
+import { Check, FileText, GitCommitHorizontal } from "lucide-react";
 import { client } from "./client";
 
 // Keep only the visible rows plus a small scroll buffer in the DOM.
@@ -31,11 +31,11 @@ function Rows({ items, height, className, children }) {
   );
 }
 
-function Preview({ id, file, hash }) {
+function Preview({ id, file, hash, staged }) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     let active = true;
-    client.preview(id, file, hash).then(
+    client.preview(id, file, hash, staged).then(
       (raw) => {
         if (!active) return;
         if (!raw) return setResult({ message: "No net changes to display" });
@@ -48,10 +48,11 @@ function Preview({ id, file, hash }) {
     return () => {
       active = false;
     };
-  }, [id, file, hash]);
+  }, [id, file, hash, staged]);
   return (
     <div className="diff">
       <div className="filebar">
+        {file && <span>{staged ? "Staged" : "Unstaged"}</span>}
         <strong>{file ?? hash.slice(0, 12)}</strong>
       </div>
       {result?.lines ? (
@@ -78,8 +79,28 @@ function Preview({ id, file, hash }) {
   );
 }
 
-export default function RepositoryView({ repo, revision, update }) {
+export default function RepositoryView({
+  repo,
+  revision: manual,
+  update,
+  notify,
+}) {
   const { id, mode } = repo;
+  const [writes, setWrites] = useState(0);
+  const revision = manual + writes;
+  async function write(action, next) {
+    if (repo.pending) return;
+    update({ pending: true, failure: null });
+    try {
+      await action();
+      update({ ...next, pending: false });
+      if (next.draft === "") notify("Committed in " + repo.name);
+    } catch (e) {
+      update({ failure: String(e), pending: false });
+    } finally {
+      setWrites((n) => n + 1);
+    }
+  }
   const changes = mode === "Changes";
   const [snapshot, setSnapshot] = useState(null);
   const [log, setLog] = useState(null);
@@ -89,7 +110,7 @@ export default function RepositoryView({ repo, revision, update }) {
       (value) => {
         if (!active) return;
         setSnapshot(value);
-        update({ branch: value.branch, changeCount: value.files.length });
+        update({ branch: value.branch, changeCount: value.count });
       },
       (error) => {
         if (!active) return;
@@ -102,7 +123,7 @@ export default function RepositoryView({ repo, revision, update }) {
     };
   }, [id, revision]);
   useEffect(() => {
-    if (changes) return;
+    if (changes || snapshot?.unborn) return;
     let active = true;
     client.history(id).then(
       (commits) => active && setLog({ commits }),
@@ -111,9 +132,13 @@ export default function RepositoryView({ repo, revision, update }) {
     return () => {
       active = false;
     };
-  }, [changes, id, revision]);
-  const error = changes ? snapshot?.error : log?.error;
-  const items = changes ? snapshot?.files : log?.commits;
+  }, [changes, id, revision, snapshot?.unborn]);
+  const error = changes ? snapshot?.error : snapshot?.unborn ? null : log?.error;
+  const items = changes
+    ? snapshot?.files
+    : snapshot?.unborn
+      ? []
+      : log?.commits;
   if (error || !items?.length)
     return (
       <div className="empty">
@@ -127,20 +152,52 @@ export default function RepositoryView({ repo, revision, update }) {
     );
   const selected =
     items.find((item) =>
-      changes ? item.name === repo.file : item.hash === repo.hash,
-    ) ?? items[0];
+      changes
+        ? item.name === repo.file && item.staged === repo.staged
+        : item.hash === repo.hash,
+    ) ??
+    items.find((item) => changes && item.name === repo.file) ??
+    items[0];
+  const staged = changes
+    ? items.filter((item) => item.staged).map((item) => item.name)
+    : [];
+  const ready =
+    staged.length > 0 &&
+    !!repo.draft?.trim() &&
+    !repo.pending &&
+    !items.some((item) => item.status === "Conflict");
   return (
     <>
-      <Rows key={mode + revision} items={items} className="list" height={27}>
+      <Rows key={mode} items={items} className="list" height={27}>
         {(item) => (
           <div
-            key={item.name ?? item.hash}
+            key={item.hash ?? String(item.staged) + item.name}
             className={"file " + (selected === item ? "chosen" : "")}
           >
+            {changes && (
+              <button
+                type="button"
+                className={item.staged ? "tick yes" : "tick"}
+                aria-label={(item.staged ? "Unstage " : "Stage ") + item.name}
+                disabled={repo.pending || item.status === "Conflict"}
+                onClick={() =>
+                  write(() => client.stage(id, item.name, !item.staged), {
+                    file: item.name,
+                    staged: !item.staged,
+                  })
+                }
+              >
+                {item.staged && <Check />}
+              </button>
+            )}
             <button
               title={item.name ?? item.title}
               onClick={() =>
-                update(changes ? { file: item.name } : { hash: item.hash })
+                update(
+                  changes
+                    ? { file: item.name, staged: item.staged }
+                    : { hash: item.hash },
+                )
               }
             >
               {changes ? <FileText /> : <GitCommitHorizontal />}
@@ -157,11 +214,44 @@ export default function RepositoryView({ repo, revision, update }) {
         )}
       </Rows>
       <Preview
-        key={JSON.stringify([mode, revision, selected.name, selected.hash])}
+        key={JSON.stringify([
+          mode,
+          revision,
+          selected.name,
+          selected.hash,
+          selected.staged,
+        ])}
         id={id}
         file={selected.name}
         hash={selected.hash}
+        staged={selected.staged}
       />
+      {changes && (
+        <form
+          className="commit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ready)
+              write(() => client.commit(id, repo.draft, staged), {
+                draft: "",
+                hash: null,
+              });
+          }}
+        >
+          {repo.failure && <div role="alert">{repo.failure}</div>}
+          <input
+            aria-label={repo.name + " summary"}
+            placeholder="Commit summary"
+            disabled={repo.pending}
+            value={repo.draft ?? ""}
+            onChange={(e) => update({ draft: e.target.value })}
+          />
+          <button type="submit" disabled={!ready} data-ready={ready}>
+            <GitCommitHorizontal /> Commit {staged.length} staged{" "}
+            {staged.length === 1 ? "file" : "files"}
+          </button>
+        </form>
+      )}
     </>
   );
 }

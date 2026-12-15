@@ -11,7 +11,11 @@ export const client = {
   },
   status: (id) => invoke("status", { id }),
   history: (id) => invoke("history", { id }),
-  preview: (id, file, hash) => invoke("preview", { id, file, hash }),
+  preview: (id, file, hash, staged = false) =>
+    invoke("preview", { id, file, hash, staged }),
+  stage: (id, file, staged) => invoke("stage", { id, file, staged }),
+  commit: (id, message, expected) =>
+    invoke("commit", { id, message, expected }),
 };
 
 export function repository(path, id) {

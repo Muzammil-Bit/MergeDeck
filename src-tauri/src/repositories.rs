@@ -97,9 +97,32 @@ pub async fn preview(
     id: usize,
     file: Option<String>,
     hash: Option<String>,
+    staged: bool,
 ) -> Result<String, String> {
     let root = state.get(id)?;
-    background(move || git::preview(&root, file, hash)).await
+    background(move || git::preview(&root, file, hash, staged)).await
+}
+
+#[tauri::command]
+pub async fn stage(
+    state: State<'_, Repositories>,
+    id: usize,
+    file: String,
+    staged: bool,
+) -> Result<(), String> {
+    let root = state.get(id)?;
+    background(move || git::stage(&root, &file, staged)).await
+}
+
+#[tauri::command]
+pub async fn commit(
+    state: State<'_, Repositories>,
+    id: usize,
+    message: String,
+    expected: Vec<String>,
+) -> Result<(), String> {
+    let root = state.get(id)?;
+    background(move || git::commit(&root, &message, &expected)).await
 }
 
 #[cfg(test)]

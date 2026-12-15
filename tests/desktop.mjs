@@ -3,6 +3,7 @@ import { boot } from "./boot.mjs";
 
 const paths = [];
 const calls = [];
+let staged = false;
 const { window } = boot(null, async (cmd, args) => {
   calls.push(cmd);
   switch (cmd) {
@@ -10,12 +11,23 @@ const { window } = boot(null, async (cmd, args) => {
       return [...paths];
     case "open_repository":
       return paths.push(paths.length ? "/src/Two" : "/src/One") - 1;
+    case "stage":
+      assert.equal(args.file, "file-1");
+      staged = args.staged;
+      return;
+    case "commit":
+      assert.equal(args.message, "Example");
+      assert.deepEqual([...args.expected], ["file-1"]);
+      staged = false;
+      return;
     case "status":
       return {
         branch: "trunk",
+        count: 1000,
         files: Array.from({ length: 1000 }, (_, i) => ({
           name: "file-" + i,
           status: "M",
+          staged: i === 1 && staged,
         })),
       };
     case "preview":
@@ -42,11 +54,27 @@ await until(() => $(".welcome button"));
 $(".welcome button").click();
 await until(() => $(".native-code")?.textContent.includes("+file-0"));
 assert.equal($(".repo-branch").textContent, "trunk");
-assert.equal($(".commit"), null);
+assert.ok($(".commit button").disabled);
 assert.ok(window.document.querySelectorAll(".line").length < 50);
 assert.ok(window.document.querySelectorAll(".file").length < 50);
 $('.file button[title="file-1"]').click();
 await until(() => $(".native-code")?.textContent.includes("+file-1"));
+$('[aria-label="Stage file-1"]').click();
+await until(() => $('[aria-label="Unstage file-1"]'));
+const input = $(".commit input");
+Object.getOwnPropertyDescriptor(
+  window.HTMLInputElement.prototype,
+  "value",
+).set.call(input, "Example");
+input.dispatchEvent(new window.Event("input", { bubbles: true }));
+await until(() => !$(".commit button").disabled);
+$(".commit button").click();
+await until(
+  () =>
+    calls.includes("commit") &&
+    $(".commit input").value === "" &&
+    $('[aria-label="Stage file-1"]'),
+);
 assert.ok(!calls.includes("history"));
 window.document.querySelectorAll('[role="tab"]')[1].click();
 await until(() => $(".native-code")?.textContent.includes("+committed"));

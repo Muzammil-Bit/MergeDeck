@@ -74,3 +74,10 @@
 .study.welcome button:hover {
   background: #f5c47e;
 }
+.commit [role="alert"] {
+  color: var(--red);
+  max-height: 74px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

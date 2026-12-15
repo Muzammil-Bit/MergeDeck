@@ -9,12 +9,15 @@ use std::{
 pub struct Change {
     name: String,
     status: String,
+    staged: bool,
 }
 
 #[derive(Serialize, Debug)]
 pub struct Snapshot {
     branch: String,
     files: Vec<Change>,
+    count: usize,
+    unborn: bool,
 }
 
 const LIMIT: u64 = 2 * 1024 * 1024;
@@ -26,6 +29,15 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
+    let writing = matches!(args[0], "add" | "reset" | "commit");
+    let errors = writing
+        .then(tempfile::tempfile)
+        .transpose()
+        .map_err(|e| e.to_string())?;
+    let stderr = match &errors {
+        Some(file) => Stdio::from(file.try_clone().map_err(|e| e.to_string())?),
+        None => Stdio::null(),
+    };
     let mut child = command
         .current_dir(root)
         .args(["--no-optional-locks", "--literal-pathspecs"])
@@ -33,7 +45,7 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         .env("LC_ALL", "C")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(stderr)
         .spawn()
         .map_err(|e| format!("Cannot start Git in {} ({e})", root.display()))?;
     let mut bytes = Vec::new();
@@ -50,6 +62,15 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
     }
     let status = child.wait().map_err(|e| e.to_string())?;
     if !(status.success() || args.get(1) == Some(&"--no-index") && status.code() == Some(1)) {
+        if let Some(mut file) = errors {
+            use std::io::Seek;
+            let mut message = String::new();
+            let _ = file.rewind();
+            let _ = file.take(4096).read_to_string(&mut message);
+            if !message.trim().is_empty() {
+                return Err(message.trim().into());
+            }
+        }
         return Err(format!("Git {} failed in {}", args[0], root.display()));
     }
     String::from_utf8(bytes).map_err(|_| "Git returned non-UTF-8 data.".into())
@@ -84,19 +105,74 @@ pub fn status(root: &Path) -> Result<Snapshot, String> {
         .unwrap()
         .to_string();
     let mut files = Vec::new();
+    let mut count = 0;
     for record in records {
-        if files.len() == 20000 {
+        count += 1;
+        if count > 20000 {
             return Err("More than 20,000 changes. Narrow the working set to view changes.".into());
         }
-        let status = record
-            .get(..2)
-            .ok_or("Invalid Git status")?
-            .trim()
-            .to_string();
-        let name = record.get(3..).ok_or("Invalid Git path")?.to_string();
-        files.push(Change { name, status });
+        let xy = record.get(..2).ok_or("Invalid Git status")?;
+        let name = record.get(3..).ok_or("Invalid Git path")?;
+        if matches!(xy, "DD" | "AU" | "UD" | "UA" | "DU" | "AA" | "UU") {
+            files.push(Change {
+                name: name.into(),
+                status: "Conflict".into(),
+                staged: false,
+            });
+            continue;
+        }
+        for (i, code) in xy.chars().enumerate() {
+            if code != ' ' && !(i == 0 && code == '?') {
+                files.push(Change {
+                    name: name.into(),
+                    status: code.to_string(),
+                    staged: i == 0,
+                });
+            }
+        }
     }
-    Ok(Snapshot { branch, files })
+    Ok(Snapshot {
+        branch,
+        files,
+        count,
+        unborn: header.starts_with("No commits yet on "),
+    })
+}
+
+pub fn stage(root: &Path, file: &str, staged: bool) -> Result<(), String> {
+    let snapshot = status(root)?;
+    if !snapshot
+        .files
+        .iter()
+        .any(|f| f.name == file && f.staged != staged && f.status != "Conflict")
+    {
+        return Err("File status changed or conflicted. Refresh and review the changes.".into());
+    }
+    if staged {
+        run(root, &["add", "--", file])?;
+    } else {
+        run(root, &["reset", "-q", "--", file])?;
+    }
+    Ok(())
+}
+
+pub fn commit(root: &Path, message: &str, expected: &[String]) -> Result<(), String> {
+    if message.trim().is_empty() || expected.is_empty() {
+        return Err("Stage a file and enter a summary.".into());
+    }
+    let current = status(root)?;
+    if current.files.iter().any(|f| f.status == "Conflict")
+        || !current
+            .files
+            .iter()
+            .filter(|f| f.staged)
+            .map(|f| &f.name)
+            .eq(expected)
+    {
+        return Err("Staged files changed or conflicted. Review the index and try again.".into());
+    }
+    run(root, &["commit", "-q", "-m", message.trim()])?;
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -128,7 +204,12 @@ pub fn history(root: &Path) -> Result<Vec<Commit>, String> {
         .collect()
 }
 
-pub fn preview(root: &Path, file: Option<String>, hash: Option<String>) -> Result<String, String> {
+pub fn preview(
+    root: &Path,
+    file: Option<String>,
+    hash: Option<String>,
+    staged: bool,
+) -> Result<String, String> {
     match (file, hash) {
         (None, Some(id))
             if matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit()) =>
@@ -166,7 +247,9 @@ pub fn preview(root: &Path, file: Option<String>, hash: Option<String>) -> Resul
                     &name,
                 ],
             )?;
-            if entry.strip_prefix("?? ").and_then(|s| s.strip_suffix('\0')) == Some(&name) {
+            if !staged
+                && entry.strip_prefix("?? ").and_then(|s| s.strip_suffix('\0')) == Some(&name)
+            {
                 return run(
                     root,
                     &[
@@ -184,23 +267,18 @@ pub fn preview(root: &Path, file: Option<String>, hash: Option<String>) -> Resul
             if entry.is_empty() {
                 return Err("File changed. Refresh the repository.".into());
             }
-            let base = match run(root, &["rev-parse", "--verify", "HEAD"]) {
-                Ok(head) => head,
-                Err(_) => run(root, &["hash-object", "-t", "tree", "--stdin"])?,
-            };
-            run(
-                root,
-                &[
-                    "diff",
-                    "--no-color",
-                    "--no-ext-diff",
-                    "--no-textconv",
-                    "--no-renames",
-                    base.trim(),
-                    "--",
-                    &name,
-                ],
-            )
+            let mut args = vec![
+                "diff",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-renames",
+            ];
+            if staged {
+                args.push("--cached");
+            }
+            args.extend(["--", &name]);
+            run(root, &args)
         }
         _ => Err("Choose a file or commit".into()),
     }
@@ -223,24 +301,66 @@ mod tests {
             dir.canonicalize().unwrap()
         );
         assert_eq!(status(dir).unwrap().files[0].name, name);
-        let patch = || preview(dir, Some(name.into()), None).unwrap();
-        assert!(patch().contains("+hello"));
+        let patch = |staged| preview(dir, Some(name.into()), None, staged).unwrap();
+        assert!(patch(false).contains("+hello"));
         run(dir, &["add", "--", name]).unwrap();
         assert_eq!(status(dir).unwrap().files[0].status, "A");
-        assert!(patch().contains("+hello"));
+        assert!(patch(true).contains("+hello"));
         fs::write(dir.join(name), "x".repeat(LIMIT as usize)).unwrap();
         assert!(
-            preview(dir, Some(name.into()), None)
+            preview(dir, Some(name.into()), None, false)
                 .unwrap_err()
                 .contains("limit")
         );
     }
 
     #[test]
+    fn stages_and_commits_only_the_reviewed_index() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        run(dir, &["init", "-q"]).unwrap();
+        for (key, value) in [
+            ("user.name", "Test"),
+            ("user.email", "test@example.invalid"),
+            ("commit.gpgsign", "false"),
+            ("core.hooksPath", "disabled-hooks"),
+        ] {
+            run(dir, &["config", key, value]).unwrap();
+        }
+        let path = "-file [1]";
+        fs::write(dir.join(path), "first\n").unwrap();
+        stage(dir, path, true).unwrap();
+        stage(dir, path, false).unwrap();
+        assert!(!status(dir).unwrap().files[0].staged);
+        stage(dir, path, true).unwrap();
+        fs::write(dir.join(path), "second\n").unwrap();
+        assert_eq!(status(dir).unwrap().files.len(), 2);
+        assert!(
+            preview(dir, Some(path.into()), None, true)
+                .unwrap()
+                .contains("+first")
+        );
+        assert!(
+            preview(dir, Some(path.into()), None, false)
+                .unwrap()
+                .contains("+second")
+        );
+        assert!(commit(dir, "wrong", &["other".into()]).is_err());
+        commit(dir, "initial", &[path.into()]).unwrap();
+        assert_eq!(history(dir).unwrap()[0].title, "initial");
+        assert_eq!(run(dir, &["show", "HEAD:-file [1]"]).unwrap(), "first\n");
+        assert!(!status(dir).unwrap().files[0].staged);
+        fs::remove_file(dir.join(path)).unwrap();
+        stage(dir, path, true).unwrap();
+        stage(dir, path, false).unwrap();
+        assert!(!dir.join(path).exists());
+    }
+
+    #[test]
     fn rejects_invalid_selections() {
         let dir = Path::new(".");
-        assert!(preview(dir, Some("../file".into()), None).is_err());
-        assert!(preview(dir, None, Some("--all".into())).is_err());
-        assert!(preview(dir, None, None).is_err());
+        assert!(preview(dir, Some("../file".into()), None, false).is_err());
+        assert!(preview(dir, None, Some("--all".into()), false).is_err());
+        assert!(preview(dir, None, None, false).is_err());
     }
 }

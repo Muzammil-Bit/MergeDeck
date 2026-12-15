@@ -190,6 +190,7 @@ export function Pane({
           key={r.id}
           repo={r}
           revision={revision}
+          notify={notify}
           update={update}
         />
       ) : changes && !files.length ? (
