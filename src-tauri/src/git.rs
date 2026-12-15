@@ -29,7 +29,10 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let writing = matches!(args[0], "add" | "reset" | "commit" | "switch");
+    let writing = matches!(
+        args[0],
+        "add" | "reset" | "commit" | "switch" | "fetch" | "pull" | "push"
+    );
     let errors = writing
         .then(tempfile::tempfile)
         .transpose()
@@ -43,6 +46,7 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         .args(["--no-optional-locks", "--literal-pathspecs"])
         .args(args)
         .env("LC_ALL", "C")
+        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(stderr)
@@ -174,6 +178,52 @@ pub fn switch_branch(root: &Path, branch: &str) -> Result<(), String> {
             branch,
         ],
     )?;
+    Ok(())
+}
+
+pub fn remotes(root: &Path) -> Result<Vec<String>, String> {
+    Ok(run(root, &["remote"])?.lines().map(str::to_owned).collect())
+}
+
+pub fn sync_remote(root: &Path, action: &str, remote: &str, branch: &str) -> Result<(), String> {
+    if remote.starts_with('-') || !remotes(root)?.iter().any(|name| name == remote) {
+        return Err("Select a configured remote.".into());
+    }
+    if action == "fetch" {
+        run(root, &["fetch", "--no-recurse-submodules", "--", remote])?;
+        return Ok(());
+    }
+    let local = format!("refs/heads/{branch}");
+    if !run(root, &["symbolic-ref", "-q", "HEAD"]).is_ok_and(|head| head.trim_end() == local) {
+        return Err("The active branch changed. Review the destination and try again.".into());
+    }
+    match action {
+        "pull" => run(
+            root,
+            &[
+                "pull",
+                "--ff-only",
+                "--no-rebase",
+                "--no-autostash",
+                "--no-recurse-submodules",
+                "--",
+                remote,
+                &local,
+            ],
+        )?,
+        "push" => run(
+            root,
+            &[
+                "push",
+                "--no-follow-tags",
+                "--recurse-submodules=no",
+                "--",
+                remote,
+                &format!("{local}:{local}"),
+            ],
+        )?,
+        _ => return Err("Unknown remote operation.".into()),
+    };
     Ok(())
 }
 
@@ -411,6 +461,53 @@ mod tests {
         stage(dir, path, true).unwrap();
         stage(dir, path, false).unwrap();
         assert!(!dir.join(path).exists());
+    }
+
+    #[test]
+    fn syncs_with_local_remote_and_rejects_divergence() {
+        let temp = fixture();
+        let repo = temp.path();
+        run(repo, &["commit", "--allow-empty", "-qm", "initial"]).unwrap();
+        let name = status(repo).unwrap().branch;
+        let remote = tempfile::tempdir().unwrap();
+        let origin = remote.path().to_str().unwrap();
+        run(repo, &["clone", "--bare", "-q", ".", origin]).unwrap();
+        run(repo, &["remote", "add", "test", origin]).unwrap();
+        assert!(sync_remote(repo, "push", "unknown", &name).is_err());
+        assert!(sync_remote(repo, "push", "test", "other").is_err());
+        run(repo, &["commit", "--allow-empty", "-qm", "local"]).unwrap();
+        sync_remote(repo, "push", "test", &name).unwrap();
+        assert_eq!(history(remote.path()).unwrap()[0].title, "local");
+        let advance = |title: &str| {
+            let next = run(
+                remote.path(),
+                &[
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "commit-tree",
+                    "HEAD^{tree}",
+                    "-p",
+                    "HEAD",
+                    "-m",
+                    title,
+                ],
+            )
+            .unwrap();
+            run(remote.path(), &["update-ref", "HEAD", next.trim()]).unwrap();
+        };
+        advance("incoming");
+        sync_remote(repo, "fetch", "test", &name).unwrap();
+        assert_eq!(history(repo).unwrap()[0].title, "local");
+        sync_remote(repo, "pull", "test", &name).unwrap();
+        assert_eq!(history(repo).unwrap()[0].title, "incoming");
+        advance("upstream");
+        run(repo, &["commit", "--allow-empty", "-qm", "diverged"]).unwrap();
+        assert!(sync_remote(repo, "pull", "test", &name).is_err());
+        assert!(sync_remote(repo, "push", "test", &name).is_err());
+        assert_eq!(history(repo).unwrap()[0].title, "diverged");
+        assert_eq!(history(remote.path()).unwrap()[0].title, "upstream");
     }
 
     #[test]

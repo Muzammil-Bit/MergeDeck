@@ -13,6 +13,13 @@ const { window } = boot(null, async (cmd, args) => {
       return [...paths];
     case "open_repository":
       return paths.push(paths.length ? "/src/Two" : "/src/One") - 1;
+    case "remotes":
+      return ["origin"];
+    case "sync_remote":
+      assert.equal(args.branch, branch);
+      assert.equal(args.remote, "origin");
+      assert.equal(args.action, "fetch");
+      return;
     case "branches":
       return [branch, "topic/search"];
     case "switch_branch":
@@ -80,6 +87,15 @@ $('[aria-label="Switch branch for One"]').click();
 await until(() => $(".branch-list button:not(:disabled)"));
 $(".branch-list button:not(:disabled)").click();
 await until(() => $(".repo-branch").textContent === "topic/search");
+$('[aria-label="Remotes for One"]').click();
+await until(() => $(".remote-panel button"));
+$(".remote-panel button:last-child").click();
+await until(() => $(".remote-confirm"));
+assert.ok(!calls.includes("sync_remote"));
+$(".remote-confirm button").click();
+await until(() => !$(".remote-confirm"));
+$(".remote-panel button").click();
+await until(() => calls.includes("sync_remote") && !$(".remote-panel"));
 branch = "external-change";
 events.onmessage();
 await until(() => $(".repo-branch").textContent === branch);

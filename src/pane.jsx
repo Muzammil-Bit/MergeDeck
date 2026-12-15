@@ -147,7 +147,7 @@ export function Pane({
         ) : (
           <Branch r={r} update={update} />
         )}
-        <span className="grow" />
+        {!r.path && <span className="grow" />}
         <Tool
           label={r.path ? "Refresh repository" : "Fetch origin"}
           icon={RefreshCw}

@@ -141,6 +141,23 @@ pub async fn switch_branch(
     background(move || git::switch_branch(&root, &branch)).await
 }
 
+#[tauri::command]
+pub async fn remotes(state: State<'_, Repositories>, id: usize) -> Result<Vec<String>, String> {
+    let root = state.get(id)?;
+    background(move || git::remotes(&root)).await
+}
+#[tauri::command]
+pub async fn sync_remote(
+    state: State<'_, Repositories>,
+    id: usize,
+    action: String,
+    remote: String,
+    branch: String,
+) -> Result<(), String> {
+    let root = state.get(id)?;
+    background(move || git::sync_remote(&root, &action, &remote, &branch)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
