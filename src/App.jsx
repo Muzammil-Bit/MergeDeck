@@ -39,7 +39,7 @@ import {
   resetKeyPoint,
   useRelaySensors,
 } from "./dnd";
-import { repos, initial, groups } from "./data";
+import { repos as demoRepos, initial, groups as demoGroups } from "./data";
 function Tool({ label, icon: Icon, onClick }) {
   const props = {
     className: "tool",
@@ -61,6 +61,13 @@ function RepoAvatar({ r }) {
   );
 }
 function Branch({ r, update }) {
+  if (r.path)
+    return (
+      <span className="branch" title={r.path}>
+        <GitBranch />
+        <span>{r.branch}</span>
+      </span>
+    );
   return (
     <label className="branch">
       <GitBranch />
@@ -71,7 +78,7 @@ function Branch({ r, update }) {
         value={r.branch}
         onChange={(e) => update({ branch: e.target.value })}
       >
-        {[...new Set([repos[r.id].branch, "main", "develop"])].map((b) => (
+        {[...new Set([demoRepos[r.id].branch, "main", "develop"])].map((b) => (
           <option key={b}>{b}</option>
         ))}
       </select>
@@ -135,8 +142,7 @@ function Commit({ r, count, commit, update }) {
   );
 }
 const components = { Tool, Branch, ViewSwitch, Commit, Include, RepoAvatar };
-const layoutKey = "relay.workspace-layouts.v1";
-function loadSession() {
+function loadSession(repos, groups, layoutKey) {
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(layoutKey));
@@ -159,10 +165,20 @@ function loadSession() {
   return { group, layouts, positions };
 }
 
-export default function App() {
-  const [session, setSession] = useState(loadSession),
+export default function App({
+  repos = demoRepos,
+  groups = demoGroups,
+  openFolder,
+}) {
+  const layoutKey = openFolder
+    ? "relay.desktop-layouts.v1"
+    : "relay.workspace-layouts.v1";
+  const [folderError, setFolderError] = useState("");
+  const [session, setSession] = useState(() =>
+      loadSession(repos, groups, layoutKey),
+    ),
     [undo, setUndo] = useState(null),
-    [data, setData] = useState(() => repos.map(initial)),
+    [data, setData] = useState(() => (openFolder ? repos : repos.map(initial))),
     [drawer, toggle] = useState(innerWidth >= 676),
     [fold, collapse] = useState(() => (session.group === 2 ? [] : [2])),
     [search, find] = useState(false),
@@ -235,7 +251,7 @@ export default function App() {
       filter === "Open"
         ? tabs.includes(r.id)
         : filter === "Changed"
-          ? r.files.length
+          ? (r.changeCount ?? r.files.length)
           : true,
     )
     .filter((r) => matches(r, q.trim().toLowerCase()));
@@ -286,6 +302,27 @@ export default function App() {
     find(false);
     query("");
     if (innerWidth < 676) toggle(false);
+  }
+  async function addFolder() {
+    setFolderError("");
+    try {
+      const repo = await openFolder();
+      if (!repo) return;
+      if (data[repo.id]) return open(repo.id);
+      setData((prev) => [...prev, repo]);
+      setSession((prev) => ({
+        ...prev,
+        positions: [...prev.positions, "auto"],
+        layouts: [activate(prev.layouts[0], repo.id, prev.layouts[0].focus)],
+      }));
+      collapse([]);
+      clearSidebarSearch();
+      find(false);
+      query("");
+      notify("");
+    } catch (error) {
+      setFolderError(String(error));
+    }
   }
   function beside(id) {
     if (data[id].group !== group || (layout && visible.includes(id)))
@@ -658,7 +695,8 @@ export default function App() {
               </Dnd>
               {!folded &&
                 list.map((r) => {
-                  const changes = r.files.length;
+                  const changes = r.changeCount ?? r.files.length;
+                  const unknown = r.path && r.changeCount == null;
                   const number = rows.indexOf(r) + 1;
                   const showNumber = showShortcuts && number <= 9;
                   return (
@@ -691,7 +729,11 @@ export default function App() {
                               r.name +
                               ", " +
                               r.branch +
-                              (changes ? ", uncommitted changes" : ", clean")
+                              (unknown
+                                ? ", status unavailable"
+                                : changes
+                                  ? ", uncommitted changes"
+                                  : ", clean")
                             }
                             aria-current={current === r.id ? "true" : undefined}
                             title={
@@ -699,12 +741,14 @@ export default function App() {
                               " · " +
                               r.branch +
                               " · " +
-                              (changes
-                                ? changes +
-                                  (changes === 1
-                                    ? " changed file"
-                                    : " changed files")
-                                : "Clean")
+                              (unknown
+                                ? "Status unavailable"
+                                : changes
+                                  ? changes +
+                                    (changes === 1
+                                      ? " changed file"
+                                      : " changed files")
+                                  : "Clean")
                             }
                             onClick={(e) => select(e, r.id)}
                           >
@@ -985,6 +1029,7 @@ export default function App() {
           <Dialog.Root
             open={search}
             onOpenChange={(v) => {
+              setFolderError("");
               find(v);
               query("");
             }}
@@ -1017,6 +1062,13 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                {openFolder && (
+                  <button className="open-folder" onClick={addFolder}>
+                    <Plus />
+                    Open folder…
+                  </button>
+                )}
+                {folderError && <p role="alert">{folderError}</p>}
                 {results.map((r) => (
                   <Dnd
                     key={r.id}

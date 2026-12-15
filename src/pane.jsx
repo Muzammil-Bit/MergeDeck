@@ -1,3 +1,5 @@
+import { useState } from "react";
+import RepositoryView from "./desktop/RepositoryView";
 import {
   ChevronDown,
   Columns2,
@@ -86,6 +88,7 @@ export function Pane({
   canZoom,
   notify,
 }) {
+  const [revision, refresh] = useState(0);
   const { mode, files, history, draft } = r,
     changes = mode === "Changes",
     count = files.filter((f) => f.checked).length;
@@ -135,9 +138,13 @@ export function Pane({
         <Branch r={r} update={update} />
         <span className="grow" />
         <Tool
-          label="Fetch origin"
+          label={r.path ? "Refresh repository" : "Fetch origin"}
           icon={RefreshCw}
-          onClick={() => notify(r.name + " · Up to date (demo)")}
+          onClick={() =>
+            r.path
+              ? refresh((n) => n + 1)
+              : notify(r.name + " · Up to date (demo)")
+          }
         />
         <label className="switcher" title="Diff position">
           <PositionIcon />
@@ -167,7 +174,7 @@ export function Pane({
           onChange={(mode) => update({ mode })}
         />
         <span className="grow" />
-        {changes && files.length > 0 && (
+        {!r.path && changes && files.length > 0 && (
           <button
             className="all"
             onClick={() => toggle(-1)}
@@ -178,7 +185,14 @@ export function Pane({
           </button>
         )}
       </div>
-      {changes && !files.length ? (
+      {r.path ? (
+        <RepositoryView
+          key={r.id}
+          repo={r}
+          revision={revision}
+          update={update}
+        />
+      ) : changes && !files.length ? (
         <div className="empty">
           <CheckCheck />
           No local changes

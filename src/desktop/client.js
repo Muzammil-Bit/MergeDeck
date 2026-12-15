@@ -1,0 +1,29 @@
+import { invoke } from "@tauri-apps/api/core";
+
+// Only repository IDs cross back into Git commands. Rust owns the paths.
+export const client = {
+  repositories: () => invoke("repositories"),
+  async open() {
+    const id = await invoke("open_repository");
+    if (id === null) return null;
+    const paths = await client.repositories();
+    return repository(paths[id], id);
+  },
+  status: (id) => invoke("status", { id }),
+  history: (id) => invoke("history", { id }),
+  preview: (id, file, hash) => invoke("preview", { id, file, hash }),
+};
+
+export function repository(path, id) {
+  return {
+    path,
+    id,
+    group: 0,
+    name: path.split(/[\\/]/).pop() || path,
+    branch: "—",
+    color: ["#3669cb", "#167f83", "#c57932", "#827993"][id % 4],
+    mode: "Changes",
+    files: [],
+    history: [],
+  };
+}

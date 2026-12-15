@@ -1,0 +1,36 @@
+.welcome {
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+}
+.welcome button,
+.finder .open-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: var(--accent);
+  color: white;
+}
+.welcome button:hover,
+.finder .open-folder:hover {
+  background: #0664cc;
+}
+.welcome [role="alert"],
+.finder [role="alert"] {
+  color: var(--red);
+  max-width: 460px;
+  overflow-wrap: anywhere;
+}
+.native-code .line {
+  height: 21px;
+  padding-inline: 12px;
+}
+.native-code .meta {
+  background: var(--bar);
+  color: var(--sub);
+}
+.study .empty {
+  overflow-wrap: anywhere;
+}
