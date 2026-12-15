@@ -34,3 +34,43 @@
 .study .empty {
   overflow-wrap: anywhere;
 }
+
+/* The native macOS traffic lights occupy the first 80 logical pixels. */
+.mac-titlebar .editor :is(.brand, header) {
+  height: 42px;
+  user-select: none;
+}
+.mac-titlebar .editor :is(.brand, main:first-child > header) {
+  padding-left: 84px;
+}
+.mac-titlebar :is(.brand, header) > :not(button) {
+  pointer-events: none;
+}
+.mac-titlebar .brand > svg {
+  display: none;
+}
+.mac-titlebar .brand .tool {
+  order: -1;
+}
+.mac-titlebar .brand strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mac-titlebar .current-repo {
+  min-width: 0;
+  overflow: hidden;
+}
+.mac-titlebar .welcome-drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+}
+.study.welcome {
+  background: var(--bar);
+}
+.study.welcome button {
+  color: #241b0e;
+}
+.study.welcome button:hover {
+  background: #f5c47e;
+}

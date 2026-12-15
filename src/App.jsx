@@ -617,7 +617,7 @@ export default function App({
   );
   const sidebar = (
     <aside style={{ "--sidebar": width + "px" }}>
-      <div className="brand">
+      <div className="brand" data-tauri-drag-region="">
         <Layers />
         <strong>Relay</strong>
         <span className="grow" />
@@ -844,7 +844,7 @@ export default function App({
             </>
           )}
           <main>
-            <header>
+            <header data-tauri-drag-region="">
               {!drawer && (
                 <>
                   <Tool

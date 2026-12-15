@@ -32,7 +32,8 @@ export default function Desktop() {
   if (repos?.length)
     return <App repos={repos} groups={["Local"]} openFolder={client.open} />;
   return (
-    <main className="study welcome">
+    <main className="study editor welcome">
+      <div className="welcome-drag" data-tauri-drag-region="" />
       <h1>Relay</h1>
       {repos && (
         <button disabled={busy} onClick={open}>
