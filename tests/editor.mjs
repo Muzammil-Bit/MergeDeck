@@ -75,7 +75,13 @@ assert.equal(
 assert.ok(row(0).querySelector(".dirty"));
 assert.equal(row(3).querySelector(".dirty"), null);
 assert.match(row(0).title, /feat\/scan-result/);
+assert.ok(avatars[0].isEqualNode($(".current-repo .repo-avatar")));
 await click($(".lookup"));
+const results = d.querySelectorAll(".finder > button");
+assert.equal(results.length, avatars.length);
+results.forEach((result, i) => {
+  assert.ok(avatars[i].isEqualNode(result.querySelector(".repo-avatar")));
+});
 await filter("Open");
 assert.equal(
   d.querySelectorAll(".finder button:not(.filters button)").length,
@@ -93,9 +99,10 @@ await click($(".groupName"));
 await click(row(2));
 assert.deepEqual(panes(), ["Dashboard", "Backend"]);
 await click(row(0));
-await click($('[aria-label="Stacked"]'));
-assert.ok($(".l2"));
-await click($('[aria-label="Side by side"]'));
+await click($('[aria-label="Focus repository"]'));
+assert.deepEqual(panes(), ["Mobile"]);
+await click($('[aria-label="Restore split"]'));
+assert.ok($(".l1"));
 const branch = $(".branch select");
 branch.value = "main";
 branch.dispatchEvent(new w.Event("change", { bubbles: true }));
@@ -124,9 +131,8 @@ assert.equal($(".commit input").value, "Draft");
 await click($(".tick input") || $(".tick"));
 assert.match($(".commit button").textContent, /2 files/);
 await click($(".tick input") || $(".tick"));
-await click($('[aria-label="Side by side"]'));
 assert.deepEqual(panes(), ["Mobile", "Backend"]);
-await click($('[aria-label="Single pane"]'));
+await click($('.slot.active [aria-label="Focus repository"]'));
 assert.deepEqual(panes(), ["Mobile"]);
 await click($(".commit button"));
 assert.equal($(".commit input").value, "");
@@ -190,7 +196,7 @@ async function dragTo(source, x, y) {
   assert.equal($(".dragchip"), null);
   return zone;
 }
-await click($('[aria-label="Single pane"]'));
+await click($('.slot.active [aria-label="Focus repository"]'));
 assert.deepEqual(panes(), ["Backend"]);
 assert.equal(await dragTo(row(2), 1380, 1200), "dropzone right");
 assert.deepEqual(panes(), ["Backend", "Dashboard"]);

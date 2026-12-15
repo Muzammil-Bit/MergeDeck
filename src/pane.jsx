@@ -69,7 +69,7 @@ function Diff({ name, raw, added }) {
   );
 }
 export function Pane({
-  components: { Tool, Mark, Branch, ViewSwitch, Include, Commit },
+  components: { Tool, RepoAvatar, Branch, ViewSwitch, Include, Commit },
   r,
   update,
   focus,
@@ -118,7 +118,7 @@ export function Pane({
       style={{ "--tone": r.color }}
     >
       <div className="repohead">
-        <Mark r={r} />
+        <RepoAvatar r={r} />
         <h2>{r.name}</h2>
         <Branch r={r} update={update} />
         <span className="grow" />

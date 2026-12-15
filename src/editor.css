@@ -76,7 +76,6 @@ button,
 .window,
 header,
 footer,
-.layout,
 .strip,
 .tab,
 .branch,
@@ -149,18 +148,12 @@ header strong {
   border-radius: 5px;
   flex: none;
 }
-.layout,
 .modes {
   border-radius: 6px;
   padding: 2px;
   background: #00000011;
   gap: 1px;
 }
-.layout .tool {
-  height: 21px;
-  width: 28px;
-}
-.layout .on,
 .modes [aria-selected="true"] {
   background: var(--bg);
   color: var(--ink);
@@ -203,9 +196,6 @@ header strong {
   background: var(--bg);
   color: var(--ink);
   font-weight: 550;
-}
-.tab.lit .mark {
-  color: var(--accent);
 }
 .panes {
   flex: 1;
@@ -678,7 +668,7 @@ footer {
   }
 }
 @container (max-width:310px) {
-  .repohead > .mark,
+  .repohead > .repo-avatar,
   .all svg {
     display: none;
   }
@@ -735,19 +725,14 @@ footer {
 .editor .tab.focused {
   background: var(--bg);
 }
-.editor .layout,
 .editor .modes {
   background: none;
-}
-.editor .on {
-  background: #353a41;
-  color: white;
 }
 .editor .repohead {
   height: 36px;
   background: #1e2228;
 }
-.editor .repohead > .mark,
+.editor .repohead > .repo-avatar,
 .editor .repohead h2 {
   display: none;
 }
@@ -917,8 +902,8 @@ nav p {
 .repo-avatar {
   display: grid;
   place-items: center;
-  align-self: start;
-  grid-row: 1 / span 2;
+  align-self: center;
+  flex: none;
   width: 18px;
   height: 18px;
   border-radius: 5px;
@@ -985,9 +970,6 @@ nav p {
   font-size: 13px;
   font-weight: 550;
 }
-.editor header .layout {
-  margin-left: auto;
-}
 .editor .tab.lit {
   color: var(--ink);
 }
@@ -995,9 +977,14 @@ nav p {
   color: #f2f4f7;
   background: #262a30;
 }
-.tab .repo-avatar {
-  align-self: center;
-  flex: none;
+.repo .repo-avatar {
+  align-self: start;
+  grid-row: 1 / span 2;
+}
+.current-repo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .editor .slot:not(.active) .commit button {
   background: #353b44;

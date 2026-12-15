@@ -5,8 +5,6 @@ import { Button } from "@base-ui/react/button";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Columns2,
-  Rows2,
-  Square,
   PanelLeft,
   Search,
   Plus,
@@ -30,29 +28,25 @@ import {
   useRelaySensors,
 } from "./dnd";
 import { repos, initial, groups } from "./data";
-function Tool({ label, icon: Icon, active, onClick }) {
+function Tool({ label, icon: Icon, onClick }) {
   const props = {
-    className: "tool " + (active ? "on" : ""),
+    className: "tool",
     title: label,
     "aria-label": label,
     children: <Icon />,
   };
   return <Button {...props} onClick={onClick} />;
 }
-const monograms = ["Mo", "Be", "Da", "Sh", "In", "Mk", "Dp", "Do", "Df", "Pl"];
 function RepoAvatar({ r }) {
   return (
     <span
       className="repo-avatar"
       aria-hidden="true"
-      style={{ "--avatar": r.id === 0 ? "#3669cb" : r.color }}
+      style={{ "--avatar": r.color }}
     >
-      {monograms[r.id] ?? r.name.slice(0, 2)}
+      {r.monogram ?? r.name.slice(0, 2)}
     </span>
   );
-}
-function Mark({ r }) {
-  return <r.Icon className="mark" />;
 }
 function Branch({ r, update }) {
   return (
@@ -124,7 +118,7 @@ function Commit({ r, count, commit, update }) {
     </>
   );
 }
-const components = { Tool, Branch, ViewSwitch, Commit, Include, Mark };
+const components = { Tool, Branch, ViewSwitch, Commit, Include, RepoAvatar };
 export default function App() {
   const [owners, assign] = useState({ 0: 0, 1: 1, 2: 0, 3: 1 }),
     [data, setData] = useState(() => repos.map(initial)),
@@ -391,19 +385,6 @@ export default function App() {
       </div>
     );
   }
-  const layoutButtons = (
-    <div className="layout">
-      {[Square, Columns2, Rows2].map((icon, i) => (
-        <Tool
-          key={i}
-          label={["Single pane", "Side by side", "Stacked"][i]}
-          icon={icon}
-          active={layout === i}
-          onClick={() => arrange(i)}
-        />
-      ))}
-    </div>
-  );
   const finder = (
     <button
       className="lookup"
@@ -603,10 +584,12 @@ export default function App() {
               )}
               <span>{groups[active.group]}</span>
               <ChevronRight />
-              <strong>{active.name}</strong>
+              <strong className="current-repo">
+                <RepoAvatar r={active} />
+                {active.name}
+              </strong>
               <span className="grow" />
               {!drawer && finder}
-              {layoutButtons}
             </header>
             <div ref={area} className={"panes l" + layout}>
               {visible.map((id, i) => {
@@ -764,7 +747,7 @@ export default function App() {
                         aria-describedby={describedBy}
                         onClick={(e) => select(e, r.id)}
                       >
-                        <Mark r={r} />
+                        <RepoAvatar r={r} />
                         {r.name}
                         <span className="grow" />
                         {groups[r.group]}
