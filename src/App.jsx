@@ -124,7 +124,11 @@ function Commit({ r, count, commit, update }) {
         onChange={(e) => update({ draft: e.target.value })}
         onKeyDown={(e) => e.key === "Enter" && go()}
       />
-      <Button disabled={!count} onClick={go}>
+      <Button
+        disabled={!count}
+        data-ready={!!count && !!r.draft.trim()}
+        onClick={go}
+      >
         {text}
       </Button>
     </>

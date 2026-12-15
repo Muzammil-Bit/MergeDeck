@@ -541,7 +541,7 @@ select {
   color: var(--red);
 }
 .amber {
-  color: #b27827;
+  color: #c49b64;
 }
 .code {
   overflow: auto;
@@ -767,26 +767,55 @@ select {
 }
 .editor {
   --bg: #191c21;
-  --bar: #13161a;
-  --line: #30353d;
+  --bar: #14171b;
+  --line: #292e35;
+  --divider: #ffffff0c;
   --accent: #eeb35f;
-  --wash: #333035;
-  --sub: #99a3b3;
-  --ink: #dce1eb;
-  --hover: #ffffff0d;
-  --plus: #19362f;
-  --minus: #42282b;
-  --kw: #d4a1ff;
-  --type: #82cfea;
-  --green: #6dd7a6;
-  --red: #f88f88;
-  --lit: #ffbe77;
+  --wash: #29303a;
+  --sub: #929dab;
+  --ink: #e1e6ed;
+  --secondary: #b4bdca;
+  --quiet: #8893a1;
+  --hover: #ffffff0b;
+  --plus: #19352e;
+  --minus: #3d252b;
+  --kw: #c4a6e4;
+  --type: #8ac4d6;
+  --green: #80cdaa;
+  --red: #ec9997;
+  --lit: #e5b282;
   color-scheme: dark;
 }
 .editor header,
 .editor .strip {
   background: var(--bar);
   height: 37px;
+}
+.editor .strip {
+  border-bottom-color: var(--divider);
+}
+.editor .slot {
+  color: var(--secondary);
+  background: var(--bg);
+}
+.editor .slot:not(.active) {
+  --bg: #16191e;
+  --ink: #c2cad5;
+  --secondary: #a1abb9;
+  --wash: #22272e;
+  --plus: #192c29;
+  --minus: #332329;
+  --kw: #b3a0ca;
+  --type: #90b4c1;
+  --lit: #c9aa89;
+  --red: #d29496;
+  --green: #82b79f;
+}
+.editor .slot :is(.tool, .switcher, .all) {
+  color: var(--quiet);
+}
+.editor .slot :is(.tool, .switcher, .all):is(:hover, :focus-within) {
+  color: var(--ink);
 }
 .editor .lookup {
   background: #22262c;
@@ -797,34 +826,41 @@ select {
 }
 .editor .tab {
   flex: none;
-  border-right: 1px solid var(--line);
+  border-right: 0;
   padding: 0 9px 0 7px;
   gap: 5px;
 }
-.editor .tab.focused {
-  background: var(--bg);
+@media (hover: hover) {
+  .tab:not(.lit, :hover, :focus-within) .tool {
+    opacity: 0;
+  }
+}
+.editor .tab:not(.lit):not(:hover) .repo-avatar,
+.repo:not(.selected, :hover, :focus-within) .repo-avatar {
+  filter: saturate(0.6) brightness(0.88);
 }
 .editor .modes {
   background: none;
 }
 .editor .repohead {
   height: 36px;
-  background: #1e2228;
+  background: var(--bg);
+  border-bottom: 0;
 }
 .editor .repohead > .repo-avatar,
 .editor .repohead h2 {
   display: none;
 }
 .editor .branch {
-  color: var(--ink);
+  color: var(--secondary);
   font-family: monospace;
 }
-.editor .branch svg:first-child {
-  color: var(--accent);
+.editor .branch svg {
+  color: var(--quiet);
 }
 .editor .views {
   padding-block: 3px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
 }
 .editor .modes [role="tab"] {
   color: var(--sub);
@@ -832,7 +868,7 @@ select {
   padding: 6px 8px;
 }
 .editor .modes [aria-selected="true"] {
-  box-shadow: inset 0 -2px var(--accent);
+  box-shadow: inset 0 -1px var(--secondary);
   border-radius: 0;
   color: var(--ink);
 }
@@ -856,27 +892,63 @@ select {
 .editor .tick svg {
   color: #181a20;
 }
+.editor .file.chosen {
+  color: var(--ink);
+}
 .editor .filebar {
-  background: #23272f;
+  color: var(--ink);
+  background: var(--bg);
+  border-bottom-color: var(--divider);
+}
+.editor .hunk {
+  background: var(--bg);
+  color: var(--quiet);
+}
+.editor .line i,
+.editor .line em {
+  color: var(--quiet);
+}
+.editor .line:is(.add, .del) {
+  color: var(--ink);
+}
+.editor .line:is(.add, .del) i {
+  color: var(--sub);
+}
+.editor .add em {
+  color: var(--green);
+}
+.editor .del em {
+  color: var(--red);
 }
 .editor .commit {
+  background: var(--bg);
+  border-color: var(--divider);
   flex-direction: column;
   align-items: stretch;
   padding: 9px;
 }
 .editor .commit input {
-  background: #20242a;
-  border-radius: 2px;
+  background: var(--bar);
+  border-radius: 4px;
+  color: var(--ink);
 }
 .editor .commit button {
-  background: var(--accent);
-  color: #231d15;
-  border-radius: 3px;
+  background: #292f38;
+  color: var(--secondary);
+  border-radius: 4px;
   align-self: flex-end;
   padding-inline: 18px;
 }
-.editor .hunk {
-  color: #87a9c8;
+.editor .commit button:hover:not(:disabled) {
+  background: #363e49;
+  color: var(--ink);
+}
+.editor .active .commit button[data-ready="true"] {
+  background: var(--accent);
+  color: #241b0e;
+}
+.editor .active .commit button[data-ready="true"]:hover {
+  background: #f5c47e;
 }
 aside {
   width: var(--sidebar);
@@ -960,10 +1032,7 @@ nav p {
   width: 13px;
 }
 .groupName[aria-current="true"] {
-  color: var(--ink);
-}
-.groupName[aria-current="true"] svg {
-  color: var(--accent);
+  color: var(--secondary);
 }
 .repo {
   position: relative;
@@ -977,7 +1046,7 @@ nav p {
   gap: 1px 8px;
   text-align: left;
   padding: 7px 6px 7px 8px;
-  color: #bec5cf;
+  color: var(--secondary);
   border-radius: 4px;
 }
 .repo-avatar {
@@ -1003,16 +1072,16 @@ nav p {
 }
 .repo .dirty {
   flex: none;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: var(--accent);
+  background: #be995f;
 }
 .repo-branch {
   font:
     11px/15px Menlo,
     monospace;
-  color: var(--sub);
+  color: var(--quiet);
 }
 .repo-name {
   min-width: 0;
@@ -1022,7 +1091,7 @@ nav p {
   text-overflow: ellipsis;
 }
 .repo.selected > button:first-child {
-  background: #282d34;
+  background: #252b33;
   color: #f0f2f5;
   font-weight: 550;
 }
@@ -1052,11 +1121,12 @@ nav p {
   font-weight: 550;
 }
 .editor .tab.lit {
-  color: var(--ink);
+  background: var(--bg);
+  color: var(--secondary);
 }
 .editor .active .tab.lit {
   color: #f2f4f7;
-  background: #262a30;
+  box-shadow: inset 0 2px var(--accent);
 }
 .repo .repo-avatar {
   align-self: start;
@@ -1067,18 +1137,14 @@ nav p {
   align-items: center;
   gap: 6px;
 }
-.editor .slot:not(.active) .commit button {
-  background: #353b44;
-  color: var(--ink);
+.editor .tick.yes {
+  background: var(--sub);
 }
-.editor .slot:not(.active) .tick.yes {
-  background: #8995a5;
+.editor .active .tick.yes {
+  background: var(--secondary);
 }
 .editor .slot:not(.active) .modes [aria-selected="true"] {
-  box-shadow: inset 0 -1px #7e8794;
-}
-.editor .slot:not(.active) .branch svg:first-child {
-  color: var(--sub);
+  box-shadow: inset 0 -1px var(--quiet);
 }
 .editor .lookup {
   background: #1a1e23;

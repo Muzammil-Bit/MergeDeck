@@ -88,12 +88,14 @@ assert.equal(positionFor("Backend").closest("section").dataset.diff, "below");
 w.resizeEditor(1440, 900);
 await wait();
 const input = $(".commit input");
+assert.equal($(".commit button").dataset.ready, "false");
 Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set.call(
   input,
   "Draft",
 );
 input.dispatchEvent(new w.Event("input", { bubbles: true }));
 await wait();
+assert.equal($(".commit button").dataset.ready, "true");
 assert.equal($(".picker"), null);
 await click(d.querySelectorAll(".groupName")[2]);
 const avatars = [...d.querySelectorAll("aside .repo-avatar")];
@@ -182,6 +184,7 @@ await click($('.slot.active [aria-label="Focus repository"]'));
 assert.deepEqual(panes(), ["Mobile"]);
 await click($(".commit button"));
 assert.equal($(".commit input").value, "");
+assert.equal($(".commit button").dataset.ready, "false");
 assert.match(row(0).title, /1 changed file/);
 await click($('[aria-label="Open Backend beside"]'));
 assert.deepEqual(panes(), ["Mobile", "Backend"]);
