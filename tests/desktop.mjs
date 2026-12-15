@@ -13,6 +13,11 @@ const { window } = boot(null, async (cmd, args) => {
       return [...paths];
     case "open_repository":
       return paths.push(paths.length ? "/src/Two" : "/src/One") - 1;
+    case "branches":
+      return [branch, "topic/search"];
+    case "switch_branch":
+      branch = args.branch;
+      return;
     case "watch":
       events = args.events;
       return;
@@ -71,6 +76,10 @@ for (let i = 0; i < 2; i++) {
   assert.equal(window.getComputedStyle($("header")).paddingLeft, "18px");
   assert.equal(window.getComputedStyle($(".brand")).paddingLeft, "86px");
 }
+$('[aria-label="Switch branch for One"]').click();
+await until(() => $(".branch-list button:not(:disabled)"));
+$(".branch-list button:not(:disabled)").click();
+await until(() => $(".repo-branch").textContent === "topic/search");
 branch = "external-change";
 events.onmessage();
 await until(() => $(".repo-branch").textContent === branch);

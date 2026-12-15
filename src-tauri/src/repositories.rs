@@ -125,6 +125,22 @@ pub async fn commit(
     background(move || git::commit(&root, &message, &expected)).await
 }
 
+#[tauri::command]
+pub async fn branches(state: State<'_, Repositories>, id: usize) -> Result<Vec<String>, String> {
+    let root = state.get(id)?;
+    background(move || git::branches(&root)).await
+}
+
+#[tauri::command]
+pub async fn switch_branch(
+    state: State<'_, Repositories>,
+    id: usize,
+    branch: String,
+) -> Result<(), String> {
+    let root = state.get(id)?;
+    background(move || git::switch_branch(&root, &branch)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

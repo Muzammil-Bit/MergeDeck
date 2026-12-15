@@ -19,6 +19,8 @@ export const client = {
     };
   },
   status: (id) => invoke("status", { id }),
+  branches: (id) => invoke("branches", { id }),
+  switchBranch: (id, branch) => invoke("switch_branch", { id, branch }),
   history: (id) => invoke("history", { id }),
   preview: (id, file, hash, staged = false) =>
     invoke("preview", { id, file, hash, staged }),
@@ -37,6 +39,8 @@ export function repository(path, id) {
     color: ["#3669cb", "#167f83", "#c57932", "#827993"][id % 4],
     mode: "Changes",
     files: [],
+    branches: (id) => invoke("branches", { id }),
+    switchBranch: (id, branch) => invoke("switch_branch", { id, branch }),
     history: [],
   };
 }

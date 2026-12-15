@@ -91,3 +91,32 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.git-actions .operation-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.git-actions .operation-title .tool {
+  width: 26px;
+}
+.git-actions p {
+  margin: 5px 0;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+.git-actions p[role="alert"] {
+  color: var(--red);
+  white-space: pre-wrap;
+}
+.git-actions .branch-list {
+  max-height: 320px;
+  overflow: auto;
+}
+.git-actions .branch-list span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  font: 12px ui-monospace, monospace;
+}

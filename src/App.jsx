@@ -61,13 +61,6 @@ function RepoAvatar({ r }) {
   );
 }
 function Branch({ r, update }) {
-  if (r.path)
-    return (
-      <span className="branch" title={r.path}>
-        <GitBranch />
-        <span>{r.branch}</span>
-      </span>
-    );
   return (
     <label className="branch">
       <GitBranch />

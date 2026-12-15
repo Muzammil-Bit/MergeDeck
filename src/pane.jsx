@@ -1,4 +1,5 @@
 import { useState } from "react";
+import GitActions from "./desktop/GitActions";
 import RepositoryView from "./desktop/RepositoryView";
 import {
   ChevronDown,
@@ -135,7 +136,17 @@ export function Pane({
       <div className="repohead">
         <RepoAvatar r={r} />
         <h2>{r.name}</h2>
-        <Branch r={r} update={update} />
+        {r.path ? (
+          <GitActions
+            key={r.id}
+            repo={r}
+            update={update}
+            notify={notify}
+            refresh={() => refresh((n) => n + 1)}
+          />
+        ) : (
+          <Branch r={r} update={update} />
+        )}
         <span className="grow" />
         <Tool
           label={r.path ? "Refresh repository" : "Fetch origin"}

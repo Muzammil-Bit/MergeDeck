@@ -29,7 +29,7 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    let writing = matches!(args[0], "add" | "reset" | "commit");
+    let writing = matches!(args[0], "add" | "reset" | "commit" | "switch");
     let errors = writing
         .then(tempfile::tempfile)
         .transpose()
@@ -143,6 +143,38 @@ pub fn status(root: &Path) -> Result<Snapshot, String> {
         count,
         unborn: header.starts_with("No commits yet on "),
     })
+}
+
+pub fn branches(root: &Path) -> Result<Vec<String>, String> {
+    Ok(run(
+        root,
+        &[
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname:strip=2)",
+            "refs/heads/",
+        ],
+    )?
+    .lines()
+    .map(str::to_owned)
+    .collect())
+}
+
+pub fn switch_branch(root: &Path, branch: &str) -> Result<(), String> {
+    if !branches(root)?.iter().any(|name| name == branch) {
+        return Err("That local branch no longer exists.".into());
+    }
+    run(
+        root,
+        &[
+            "switch",
+            "--no-guess",
+            "--no-overwrite-ignore",
+            "--",
+            branch,
+        ],
+    )?;
+    Ok(())
 }
 
 pub fn stage(root: &Path, file: &str, staged: bool) -> Result<(), String> {
@@ -320,8 +352,7 @@ mod tests {
         );
     }
 
-    #[test]
-    fn stages_and_commits_only_the_reviewed_index() {
+    fn fixture() -> tempfile::TempDir {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         run(dir, &["init", "-q"]).unwrap();
@@ -333,6 +364,26 @@ mod tests {
         ] {
             run(dir, &["config", key, value]).unwrap();
         }
+        temp
+    }
+
+    #[test]
+    fn switches_only_to_existing_local_branches() {
+        let temp = fixture();
+        let dir = temp.path();
+        run(dir, &["commit", "--allow-empty", "-qm", "base"]).unwrap();
+        let name = branches(dir).unwrap().remove(0);
+        run(dir, &["switch", "--detach", "-q"]).unwrap();
+        assert!(switch_branch(dir, "--force").is_err());
+        assert!(switch_branch(dir, "missing").is_err());
+        switch_branch(dir, &name).unwrap();
+        assert_eq!(status(dir).unwrap().branch, name);
+    }
+
+    #[test]
+    fn stages_and_commits_only_the_reviewed_index() {
+        let temp = fixture();
+        let dir = temp.path();
         let path = "-file [1]";
         fs::write(dir.join(path), "first\n").unwrap();
         stage(dir, path, true).unwrap();

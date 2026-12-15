@@ -34,6 +34,8 @@ fn main() {
             repositories::status,
             repositories::history,
             repositories::preview,
+            repositories::branches,
+            repositories::switch_branch,
             repositories::stage,
             repositories::commit,
             watch::watch,
