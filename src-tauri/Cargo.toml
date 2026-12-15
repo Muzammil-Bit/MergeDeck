@@ -18,3 +18,6 @@ notify = "8"
 [profile.release]
 lto = "thin"
 strip = true
+
+[features]
+benchmark = []

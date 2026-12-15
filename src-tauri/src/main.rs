@@ -1,4 +1,7 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    not(any(debug_assertions, feature = "benchmark")),
+    windows_subsystem = "windows"
+)]
 
 mod git;
 mod repositories;
@@ -10,6 +13,17 @@ fn main() {
         .manage(watch::Watches::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(feature = "benchmark")]
+            let path = {
+                use tauri::Listener;
+                app.listen("relay-sample", |event| {
+                    println!("RELAY_SAMPLE {}", event.payload())
+                });
+                std::path::PathBuf::from(
+                    std::env::var_os("RELAY_BENCH_REGISTRY").ok_or("Benchmark fixture missing")?,
+                )
+            };
+            #[cfg(not(feature = "benchmark"))]
             let path = app.path().app_data_dir()?.join("repositories.json");
             app.manage(repositories::Repositories::load(path)?);
             Ok(())

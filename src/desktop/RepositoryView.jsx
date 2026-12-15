@@ -1,5 +1,6 @@
 import { useMemo, useEffect, useRef, useState } from "react";
 import { Check, FileText, GitCommitHorizontal } from "lucide-react";
+import { Benchmark } from "./benchmark";
 import { cache } from "./cache";
 import { client } from "./client";
 
@@ -32,7 +33,7 @@ function Rows({ items, height, className, children }) {
   );
 }
 
-function Preview({ id, file, hash, staged, revision }) {
+function Preview({ id, file, hash, staged, revision, update }) {
   const key = id + ":" + JSON.stringify([file, hash, staged]);
   const [raw, setRaw] = useState(() => cache.get(key));
   const [error, setError] = useState(null);
@@ -64,6 +65,9 @@ function Preview({ id, file, hash, staged, revision }) {
   }, [id, file, hash, staged, revision]);
   return (
     <div className="diff">
+      {import.meta.env.VITE_RELAY_BENCH === "1" && (
+        <Benchmark file={file} lines={lines} update={update} />
+      )}
       <div className="filebar">
         {file && <span>{staged ? "Staged" : "Unstaged"}</span>}
         <strong>{file ?? hash.slice(0, 12)}</strong>
@@ -269,6 +273,7 @@ export default function RepositoryView({
         file={selected.name}
         hash={selected.hash}
         revision={revision}
+        update={update}
         staged={selected.staged}
       />
       {changes && (

@@ -11,7 +11,8 @@
     "desktop": "tauri dev",
     "desktop:build": "tauri build --no-bundle",
     "dev:desktop": "vite --host 127.0.0.1 --port 1420 --strictPort",
-    "build:desktop": "vite build --mode desktop"
+    "build:desktop": "vite build --mode desktop",
+    "bench": "node scripts/benchmark.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
