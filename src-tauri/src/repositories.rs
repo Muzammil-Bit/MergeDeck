@@ -1,0 +1,121 @@
+use crate::git;
+use std::{fs, path::PathBuf, sync::Mutex};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+pub struct Repositories {
+    path: PathBuf,
+    roots: Mutex<Vec<PathBuf>>,
+}
+
+impl Repositories {
+    pub fn load(path: PathBuf) -> Result<Self, std::io::Error> {
+        let roots = match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice(&bytes)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e),
+        };
+        Ok(Self {
+            path,
+            roots: Mutex::new(roots),
+        })
+    }
+
+    fn add(&self, root: PathBuf) -> Result<usize, std::io::Error> {
+        let mut roots = self.roots.lock().unwrap();
+        if let Some(index) = roots.iter().position(|path| *path == root) {
+            return Ok(index);
+        }
+        let mut next = roots.clone();
+        next.push(root);
+        let dir = self.path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let file = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(file.as_file(), &next)?;
+        file.persist(&self.path)?;
+        *roots = next;
+        Ok(roots.len() - 1)
+    }
+
+    fn get(&self, id: usize) -> Result<PathBuf, String> {
+        self.roots
+            .lock()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .ok_or_else(|| "Unknown repository".into())
+    }
+}
+
+async fn background<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn repositories(state: State<'_, Repositories>) -> Vec<PathBuf> {
+    state.roots.lock().unwrap().clone()
+}
+
+#[tauri::command]
+pub async fn open_repository(app: AppHandle) -> Result<Option<usize>, String> {
+    background(move || {
+        let Some(folder) = app.dialog().file().blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let path = folder.into_path().map_err(|e| e.to_string())?;
+        let root = git::root(&path)?;
+        app.state::<Repositories>()
+            .add(root)
+            .map(Some)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn status(state: State<'_, Repositories>, id: usize) -> Result<git::Snapshot, String> {
+    let root = state.get(id)?;
+    background(move || git::status(&root)).await
+}
+
+#[tauri::command]
+pub async fn history(
+    state: State<'_, Repositories>,
+    id: usize,
+) -> Result<Vec<git::Commit>, String> {
+    let root = state.get(id)?;
+    background(move || git::history(&root)).await
+}
+
+#[tauri::command]
+pub async fn preview(
+    state: State<'_, Repositories>,
+    id: usize,
+    file: Option<String>,
+    hash: Option<String>,
+) -> Result<String, String> {
+    let root = state.get(id)?;
+    background(move || git::preview(&root, file, hash)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn remember_unique_roots() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("repositories.json");
+        let store = Repositories::load(path.clone()).unwrap();
+        assert!(store.get(0).is_err());
+        assert_eq!(store.add(temp.path().into()).unwrap(), 0);
+        assert_eq!(store.add(temp.path().into()).unwrap(), 0);
+        assert_eq!(
+            Repositories::load(path).unwrap().get(0).unwrap(),
+            temp.path()
+        );
+    }
+}
