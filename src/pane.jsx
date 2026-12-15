@@ -77,7 +77,6 @@ export function Pane({
   zoom,
   zoomed,
   notify,
-  drop,
 }) {
   const { mode, files, history, draft } = r,
     changes = mode === "Changes",
@@ -116,8 +115,6 @@ export function Pane({
       className={active ? "current" : ""}
       onPointerDown={focus}
       onFocus={focus}
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={drop}
       style={{ "--tone": r.color }}
     >
       <div className="repohead">
