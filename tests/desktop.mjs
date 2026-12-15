@@ -69,6 +69,17 @@ assert.ok(window.document.querySelectorAll(".line").length < 50);
 assert.ok(window.document.querySelectorAll(".file").length < 50);
 $('.file button[title="file-1"]').click();
 await until(() => $(".native-code")?.textContent.includes("+file-1"));
+const previews = () => calls.filter((name) => name === "preview").length;
+const before = previews();
+$('.file button[title="file-0"]').click();
+await until(() => $(".native-code")?.textContent.includes("+file-0"));
+$('.file button[title="file-1"]').click();
+await until(() => $(".native-code")?.textContent.includes("+file-1"));
+assert.equal(previews(), before);
+events.onmessage();
+await until(
+  () => previews() > before && !$('[aria-label="Stage file-1"]').disabled,
+);
 $('[aria-label="Stage file-1"]').click();
 await until(() => $('[aria-label="Unstage file-1"]'));
 const input = $(".commit input");

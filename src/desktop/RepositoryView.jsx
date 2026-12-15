@@ -45,10 +45,11 @@ function Preview({ id, file, hash, staged, revision, update }) {
   }, [raw]);
   useEffect(() => {
     let active = true;
+    if (cache.isCurrent(key, revision)) return;
     client.preview(id, file, hash, staged).then(
       (raw) => {
         if (!active) return;
-        cache.put(key, raw);
+        cache.put(key, raw, revision);
         setRaw(raw);
         setError(null);
       },
@@ -107,7 +108,8 @@ export default function RepositoryView({
 }) {
   const { id, mode } = repo;
   const [version, bump] = useState(0);
-  const revision = manual + version;
+  // A new pane, refresh or filesystem event starts a fresh cache generation.
+  const revision = useMemo(() => Symbol(), [id, manual, version]);
   useEffect(() => {
     const refresh = () => {
       cache.invalidate(id);
@@ -183,6 +185,29 @@ export default function RepositoryView({
     : snapshot?.unborn
       ? []
       : log?.commits;
+  const selected = useMemo(() => {
+    if (!items?.length) return null;
+    return (
+      items.find((item) =>
+        changes
+          ? item.name === repo.file && item.staged === repo.staged
+          : item.hash === repo.hash,
+      ) ??
+      items.find((item) => changes && item.name === repo.file) ??
+      items[0]
+    );
+  }, [items, changes, repo.file, repo.staged, repo.hash]);
+  const staged = useMemo(
+    () =>
+      changes && items
+        ? items.filter((item) => item.staged).map((item) => item.name)
+        : [],
+    [changes, items],
+  );
+  const conflict = useMemo(
+    () => items?.some((item) => item.status === "Conflict"),
+    [items],
+  );
   if (error || !items?.length)
     return (
       <div className="empty">
@@ -194,23 +219,12 @@ export default function RepositoryView({
               : "No commits yet")}
       </div>
     );
-  const selected =
-    items.find((item) =>
-      changes
-        ? item.name === repo.file && item.staged === repo.staged
-        : item.hash === repo.hash,
-    ) ??
-    items.find((item) => changes && item.name === repo.file) ??
-    items[0];
-  const staged = changes
-    ? items.filter((item) => item.staged).map((item) => item.name)
-    : [];
   const ready =
     verified === revision &&
     staged.length > 0 &&
     !!repo.draft?.trim() &&
     !repo.pending &&
-    !items.some((item) => item.status === "Conflict");
+    !conflict;
   return (
     <>
       <Rows key={mode} items={items} className="list" height={27}>

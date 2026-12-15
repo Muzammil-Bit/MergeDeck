@@ -23,7 +23,11 @@ export class RepositoryCache {
     this.#entries.delete(key);
   }
 
-  put(key, value) {
+  isCurrent(key, generation) {
+    return this.#entries.get(key)?.generation === generation;
+  }
+
+  put(key, value, generation) {
     this.delete(key);
     // Approximate UTF-16 storage and per-file object overhead.
     const size =
@@ -34,7 +38,7 @@ export class RepositoryCache {
         : 2 * value.branch.length +
           value.files.reduce((n, f) => n + 160 + 2 * f.name.length, 0));
     if (size > this.budget) return;
-    this.#entries.set(key, { value, size });
+    this.#entries.set(key, { value, size, generation });
     this.#bytes += size;
     while (this.#bytes > this.budget || this.#entries.size > this.capacity)
       this.delete(this.#entries.keys().next().value);
