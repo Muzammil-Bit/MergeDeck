@@ -712,8 +712,11 @@ footer {
   .stacked .modes [role="tab"] {
     padding-inline: 7px;
   }
-  .empty {
-    grid-area: 2/1/5/3;
+  .stacked .views:has(+ .empty) {
+    grid-column: 1 / -1;
+  }
+  .stacked .empty {
+    grid-area: 3 / 1 / -1 / -1;
   }
 }
 @container (max-width:650px) {
