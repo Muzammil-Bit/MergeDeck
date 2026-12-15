@@ -26,6 +26,8 @@ import {
   closeTab,
   zoom,
   geometry,
+  minimumSize,
+  paneMinimum,
   replace,
 } from "./workspace";
 import { Pane } from "./pane";
@@ -146,7 +148,11 @@ function loadSession() {
   });
   const group =
     Number.isInteger(saved?.group) && layouts[saved.group] ? saved.group : 0;
-  return { group, layouts };
+  const positions = repos.map(({ id }) => {
+    const value = saved?.positions?.[id];
+    return ["right", "below"].includes(value) ? value : "auto";
+  });
+  return { group, layouts, positions };
 }
 
 export default function App() {
@@ -170,7 +176,26 @@ export default function App() {
       // Keep layouts in memory when browser storage is unavailable.
     }
   }, [session]);
-  const { panes, handles } = geometry(workspace.root);
+  const viewportRef = useRef();
+  const [viewport, setViewport] = useState({
+    width: innerWidth,
+    height: innerHeight,
+  });
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setViewport({ width, height });
+    });
+    observer.observe(viewportRef.current);
+    return () => observer.disconnect();
+  }, []);
+  const bounds = geometry(workspace.root, viewport);
+  const { panes, handles, minimum } = bounds;
+  const limitMessage = `Not enough room to split. Each pane needs ${paneMinimum.width} × ${paneMinimum.height} px.`;
+  function fits(next) {
+    const size = minimumSize(next.root);
+    return size.width <= bounds.width && size.height <= bounds.height;
+  }
   const side = workspace.focus,
     tabs = panes.flatMap((p) => p.tabs),
     visible = panes.map((p) => p.active),
@@ -180,7 +205,7 @@ export default function App() {
   const timer = useRef(),
     area = useRef(),
     source = useRef();
-  const preview = hint && geometry(hint.next.root).panes;
+  const preview = hint?.next && geometry(hint.next.root, viewport).panes;
   const destination = preview?.find((p) => p.key === hint.next.focus);
   const sensors = useRelaySensors(),
     [moving, setMoving] = useState(null);
@@ -211,6 +236,7 @@ export default function App() {
   }
   function change(next, destination = group) {
     setSession((prev) => ({
+      ...prev,
       group: destination,
       layouts: prev.layouts.map((layout, i) =>
         i === destination ? next : layout,
@@ -240,13 +266,16 @@ export default function App() {
     if (data[id].group !== group || (layout && visible.includes(id)))
       return open(id);
     const restored = workspace.restore;
-    const next =
+    const restoreSplit =
       restored &&
       id !== current &&
-      geometry(restored.root).panes.some((p) => p.active === id)
-        ? activate(restored, id, restored.focus)
-        : move(workspace, id, side, "right");
-    if (next) change(next);
+      geometry(restored.root).panes.some((p) => p.active === id);
+    const next = restoreSplit
+      ? activate(restored, id, restored.focus)
+      : move(workspace, id, side, "right");
+    if (next && !restoreSplit && !fits(next)) {
+      notify(limitMessage);
+    } else if (next) change(next);
     find(false);
     query("");
   }
@@ -325,11 +354,13 @@ export default function App() {
             Number(point.x >= rect.left + rect.width / 2);
     }
     const next = move(workspace, a.id, o.target, zone, index);
+    if (next && !fits(next)) return { blocked: true, zone, target: o.target };
     return next && { zone, target: o.target, index, next };
   }
   function track(e) {
     const next = plan(e);
     setHint((prev) =>
+      prev?.blocked === next?.blocked &&
       prev?.zone === next?.zone &&
       prev?.target === next?.target &&
       prev?.index === next?.index &&
@@ -345,6 +376,10 @@ export default function App() {
   }
   function finish(e) {
     const next = plan(e);
+    if (next?.blocked) {
+      notify(limitMessage);
+      return stopDrag();
+    }
     if (!next) return stopDrag();
     if (source.current.from === "finder") query("");
     setMoving(null);
@@ -369,13 +404,14 @@ export default function App() {
       ". Use the arrow keys to choose a pane edge, Enter to drop, Escape to cancel.",
     onDragOver: (e) => {
       const drop = plan(e);
+      if (drop?.blocked) return limitMessage;
       if (!drop) return "No drop target";
       if (drop.group) return "Open " + named(e.active.data.current);
       const pane = panes.find((p) => p.key === drop.target);
       return hintText[drop.zone] + " · " + data[pane.active].name;
     },
     onDragEnd: (e) =>
-      (plan(e) ? "Dropped " : "Cancelled moving ") +
+      (plan(e)?.next ? "Dropped " : "Cancelled moving ") +
       named(e.active.data.current),
     onDragCancel: ({ active }) =>
       "Cancelled moving " + named(active.data.current),
@@ -661,142 +697,166 @@ export default function App() {
               <span className="grow" />
               {!drawer && finder}
             </header>
-            <div
-              key={group}
-              ref={area}
-              className={"panes l" + layout + (moving ? " dragging" : "")}
-            >
-              {panes.map(({ key, active: id, tabs: ids, style }) => (
-                <Dnd
-                  key={key}
-                  drop={{
-                    id: "slot:" + key,
-                    data: { type: "pane", target: key, anchor: id },
-                  }}
-                >
-                  {({ ref }) => (
-                    <div
-                      ref={ref}
-                      className={"slot" + (key === side ? " active" : "")}
-                      style={style}
+            <div className="pane-viewport" ref={viewportRef}>
+              <div
+                key={group}
+                ref={area}
+                style={{ minWidth: minimum.width, minHeight: minimum.height }}
+                className={"panes l" + layout + (moving ? " dragging" : "")}
+              >
+                {panes.map(
+                  ({ key, active: id, tabs: ids, style, width, height }) => (
+                    <Dnd
+                      key={key}
+                      drop={{
+                        id: "slot:" + key,
+                        data: { type: "pane", target: key, anchor: id },
+                      }}
                     >
-                      {strip(ids, key)}
-                      <Pane
-                        components={components}
-                        r={data[id]}
-                        active={key === side}
-                        focus={() => focus(key)}
-                        zoomed={!layout}
-                        canZoom={!!layout || !!workspace.restore}
-                        zoom={() => change(zoom(workspace, key))}
-                        update={(changes) =>
-                          setData((prev) =>
-                            prev.map((r) =>
-                              r.id === id ? { ...r, ...changes } : r,
-                            ),
-                          )
-                        }
-                        notify={notify}
-                      />
-                      {moving?.kind === "repo" &&
-                        data[moving.id].group === group &&
-                        (moving.id !== id ||
-                          (moving.from === "tab" && ids.length > 1)) && (
-                          <div className="drop-guides" aria-hidden="true">
-                            <i />
-                            <i />
-                            <i />
-                            <i />
-                          </div>
-                        )}
-                    </div>
-                  )}
-                </Dnd>
-              ))}
-              {handles.map(({ node, style, start, size }, i) => (
-                <div
-                  key={i}
-                  className={"resize" + (node.axis === 2 ? " horizontal" : "")}
-                  role="separator"
-                  aria-label="Resize panes"
-                  aria-orientation={node.axis === 1 ? "vertical" : "horizontal"}
-                  style={style}
-                  onPointerDown={(e) =>
-                    e.currentTarget.setPointerCapture(e.pointerId)
-                  }
-                  onPointerMove={(e) => {
-                    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-                    const b = area.current.getBoundingClientRect();
-                    const position =
-                      node.axis === 1
-                        ? (e.clientX - b.left) / b.width
-                        : (e.clientY - b.top) / b.height;
-                    const ratio = Math.min(
-                      78,
-                      Math.max(22, ((100 * position - start) * 100) / size),
-                    );
-                    change({
-                      ...workspace,
-                      root: replace(workspace.root, node, { ...node, ratio }),
-                    });
-                  }}
-                  onDoubleClick={() =>
-                    change({
-                      ...workspace,
-                      root: replace(workspace.root, node, {
-                        ...node,
-                        ratio: 50,
-                      }),
-                    })
-                  }
-                />
-              ))}
-              {hint &&
-                (hint.zone !== "insert" || preview.length !== panes.length) &&
-                preview.map((p) => {
-                  const previous = panes.find((old) => old.key === p.key);
-                  const primary = hint.group || p === destination;
-                  if (
-                    !primary &&
-                    previous?.active === p.active &&
-                    Object.keys(p.style).every(
-                      (k) => p.style[k] === previous.style[k],
+                      {({ ref }) => (
+                        <div
+                          ref={ref}
+                          className={"slot" + (key === side ? " active" : "")}
+                          style={style}
+                        >
+                          {strip(ids, key)}
+                          <Pane
+                            components={components}
+                            r={data[id]}
+                            position={session.positions[id]}
+                            autoRight={width >= 560 && width >= height * 1.25}
+                            setPosition={(value) =>
+                              setSession((prev) => ({
+                                ...prev,
+                                positions: prev.positions.map((pos, i) =>
+                                  i === id ? value : pos,
+                                ),
+                              }))
+                            }
+                            active={key === side}
+                            focus={() => focus(key)}
+                            zoomed={!layout}
+                            canZoom={!!layout || !!workspace.restore}
+                            zoom={() => change(zoom(workspace, key))}
+                            update={(changes) =>
+                              setData((prev) =>
+                                prev.map((r) =>
+                                  r.id === id ? { ...r, ...changes } : r,
+                                ),
+                              )
+                            }
+                            notify={notify}
+                          />
+                          {moving?.kind === "repo" &&
+                            data[moving.id].group === group &&
+                            (moving.id !== id ||
+                              (moving.from === "tab" && ids.length > 1)) && (
+                              <div className="drop-guides" aria-hidden="true">
+                                {["top", "bottom", "left", "right"].map(
+                                  (edge) => {
+                                    const next = move(
+                                      workspace,
+                                      moving.id,
+                                      key,
+                                      edge,
+                                    );
+                                    return (
+                                      <i
+                                        key={edge}
+                                        hidden={!next || !fits(next)}
+                                      />
+                                    );
+                                  },
+                                )}
+                              </div>
+                            )}
+                        </div>
+                      )}
+                    </Dnd>
+                  ),
+                )}
+                {handles.map(({ node, style, start, size, min, max }, i) => (
+                  <div
+                    key={i}
+                    className={
+                      "resize" + (node.axis === 2 ? " horizontal" : "")
+                    }
+                    role="separator"
+                    aria-label="Resize panes"
+                    aria-orientation={
+                      node.axis === 1 ? "vertical" : "horizontal"
+                    }
+                    style={style}
+                    onPointerDown={(e) =>
+                      e.currentTarget.setPointerCapture(e.pointerId)
+                    }
+                    onPointerMove={(e) => {
+                      if (!e.currentTarget.hasPointerCapture(e.pointerId))
+                        return;
+                      const b = area.current.getBoundingClientRect();
+                      const position =
+                        node.axis === 1
+                          ? (e.clientX - b.left) / b.width
+                          : (e.clientY - b.top) / b.height;
+                      const ratio = Math.min(
+                        max,
+                        Math.max(min, ((100 * position - start) * 100) / size),
+                      );
+                      change({
+                        ...workspace,
+                        root: replace(workspace.root, node, { ...node, ratio }),
+                      });
+                    }}
+                    onDoubleClick={() =>
+                      change({
+                        ...workspace,
+                        root: replace(workspace.root, node, {
+                          ...node,
+                          ratio: 50,
+                        }),
+                      })
+                    }
+                  />
+                ))}
+                {preview &&
+                  (hint.zone !== "insert" || preview.length !== panes.length) &&
+                  preview.map((p) => {
+                    const previous = panes.find((old) => old.key === p.key);
+                    const primary = hint.group || p === destination;
+                    if (
+                      !primary &&
+                      previous?.active === p.active &&
+                      Object.keys(p.style).every(
+                        (k) => p.style[k] === previous.style[k],
+                      )
                     )
-                  )
-                    return null;
-                  return (
-                    <div
-                      key={"preview:" + p.key}
-                      style={p.style}
-                      aria-hidden="true"
-                      className={
-                        primary
-                          ? "dropzone " + (hint.group ? "group" : hint.zone)
-                          : "drop-remainder"
-                      }
-                    >
-                      <span>
-                        <RepoAvatar r={data[p.active]} />
-                        {data[p.active].name}
-                        {hint.group && p === destination && (
-                          <small>{groups[hint.destination]}</small>
-                        )}
-                        {primary && !hint.group && (
-                          <small>{hintText[hint.zone]}</small>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
+                      return null;
+                    return (
+                      <div
+                        key={"preview:" + p.key}
+                        style={p.style}
+                        aria-hidden="true"
+                        className={
+                          primary
+                            ? "dropzone " + (hint.group ? "group" : hint.zone)
+                            : "drop-remainder"
+                        }
+                      >
+                        <span>
+                          <RepoAvatar r={data[p.active]} />
+                          {data[p.active].name}
+                          {hint.group && p === destination && (
+                            <small>{groups[hint.destination]}</small>
+                          )}
+                          {primary && !hint.group && (
+                            <small>{hintText[hint.zone]}</small>
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+              </div>
             </div>
-            <footer>
-              <GitBranch />
-              {active.branch}
-              <span className="grow" />
-              Drag to a pane edge or Shift + click to open beside
-              <span className="grow" />
-              Demo data
-            </footer>
           </main>
           <Dialog.Root
             open={search}
@@ -866,7 +926,10 @@ export default function App() {
               {undo && (
                 <button
                   onClick={() => {
-                    setSession(undo);
+                    setSession((prev) => ({
+                      ...undo,
+                      positions: prev.positions,
+                    }));
                     notify("");
                   }}
                 >

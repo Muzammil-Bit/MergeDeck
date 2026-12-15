@@ -75,7 +75,6 @@ svg {
 button,
 .window,
 header,
-footer,
 .strip,
 .tab,
 .branch,
@@ -120,12 +119,6 @@ main,
 section,
 .diff {
   flex: 1;
-}
-footer {
-  height: 27px;
-  flex: none;
-  color: var(--sub);
-  font-size: 11px;
 }
 header {
   padding: 0 12px;
@@ -197,9 +190,14 @@ header strong {
   color: var(--ink);
   font-weight: 550;
 }
-.panes {
+.pane-viewport {
   flex: 1;
   min-height: 0;
+  overflow: auto;
+}
+.panes {
+  width: 100%;
+  height: 100%;
   display: flex;
   position: relative;
 }
@@ -207,10 +205,6 @@ header strong {
   container: pane / size;
   position: absolute;
   overflow: auto;
-}
-.slot > section {
-  min-width: 220px;
-  min-height: 285px;
 }
 .slot > .strip {
   position: sticky;
@@ -222,14 +216,14 @@ header strong {
   outline: 1px solid var(--line);
 }
 .tab > button[data-tab],
-.repo > button:first-child,
-.groupName,
 .finder > button {
   cursor: grab;
 }
 .dragging,
 .dragging * {
   cursor: grabbing;
+.repo > button:first-child,
+.groupName,
 }
 .tab {
   position: relative;
@@ -632,11 +626,6 @@ select {
 .commit button:hover:not(:disabled) {
   background: var(--accent);
 }
-footer {
-  padding-inline: 12px;
-  background: var(--bar);
-  border-top: 1px solid var(--line);
-}
 .empty {
   margin: auto;
   display: grid;
@@ -695,41 +684,38 @@ footer {
   padding: 8px 12px;
   border-radius: 6px;
 }
-/* Reserve room for the file list and diff only in landscape panes. */
-@container pane (min-width: 560px) and (min-aspect-ratio: 5/4) {
-  .slot section {
-    display: grid;
-    grid-template-columns: minmax(198px, 30%) minmax(0, 1fr);
-    grid-template-rows: 44px 45px minmax(0, 1fr) auto;
-  }
-  section .repohead {
-    grid-column: 1/-1;
-  }
-  .slot .diff {
-    grid-area: 2/2/5/3;
-    border-left: 1px solid var(--line);
-    border-top: none;
-  }
-  .slot section .list {
-    height: auto;
-  }
-  .slot .commit {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .slot .views {
-    padding-inline: 8px;
-    gap: 2px;
-  }
-  .slot .modes [role="tab"] {
-    padding-inline: 7px;
-  }
-  .slot .views:has(+ .empty) {
-    grid-column: 1 / -1;
-  }
-  .slot .empty {
-    grid-area: 3 / 1 / -1 / -1;
-  }
+.slot section[data-diff="right"] {
+  display: grid;
+  grid-template-columns: minmax(178px, 30%) minmax(0, 1fr);
+  grid-template-rows: 36px 40px minmax(0, 1fr) auto;
+}
+[data-diff="right"] .repohead {
+  grid-column: 1/-1;
+}
+[data-diff="right"] .diff {
+  grid-area: 2/2/5/3;
+  border-left: 1px solid var(--line);
+  border-top: none;
+}
+.slot [data-diff="right"] .list {
+  height: auto;
+}
+[data-diff="right"] .commit {
+  flex-direction: column;
+  align-items: stretch;
+}
+[data-diff="right"] .views {
+  padding-inline: 8px;
+  gap: 2px;
+}
+[data-diff="right"] .modes [role="tab"] {
+  padding-inline: 7px;
+}
+[data-diff="right"] .views:has(+ .empty) {
+  grid-column: 1 / -1;
+}
+[data-diff="right"] .empty {
+  grid-area: 3 / 1 / -1 / -1;
 }
 @container (max-width:650px) {
   .line i {
@@ -890,10 +876,6 @@ footer {
   border-radius: 3px;
   align-self: flex-end;
   padding-inline: 18px;
-}
-.editor footer {
-  background: #272c34;
-  font: 11px monospace;
 }
 .editor .hunk {
   color: #87a9c8;
@@ -1180,9 +1162,6 @@ nav p {
   .editor header .lookup {
     display: none;
   }
-  .editor footer {
-    font-size: 10px;
-  }
 }
 @media (max-width: 540px) {
   .editor header {
@@ -1192,7 +1171,45 @@ nav p {
   .editor header > strong:first-of-type {
     display: none;
   }
-  .editor footer {
-    font-size: 9px;
+}
+
+.switcher {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--sub);
+  width: 38px;
+  height: 25px;
+  flex: none;
+}
+.switcher svg:nth-child(2) {
+  width: 11px;
+}
+.switcher:focus-within {
+  outline: 2px solid var(--accent);
+}
+.branch {
+  min-width: 0;
+}
+.branch span,
+.filebar strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container pane (max-height: 450px) {
+  .editor [data-diff="below"] .list {
+    height: 64px;
+  }
+}
+@container pane (max-width: 560px) {
+  .editor [data-diff="right"] .commit button {
+    padding-inline: 6px;
+  }
+  .editor [data-diff="right"] .views {
+    padding-inline: 4px;
+  }
+  .editor [data-diff="right"] .modes [role="tab"] {
+    padding-inline: 4px;
   }
 }

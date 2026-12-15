@@ -1,4 +1,8 @@
 import {
+  ChevronDown,
+  Columns2,
+  Rows2,
+  PanelsTopLeft,
   Maximize2,
   Minimize2,
   GitCommitHorizontal,
@@ -75,6 +79,9 @@ export function Pane({
   focus,
   active,
   zoom,
+  position,
+  setPosition,
+  autoRight,
   zoomed,
   canZoom,
   notify,
@@ -110,9 +117,13 @@ export function Pane({
     });
     notify("Simulated commit in " + r.name);
   }
+  const right = position === "right" || (position === "auto" && autoRight);
+  const PositionIcon =
+    position === "auto" ? PanelsTopLeft : right ? Columns2 : Rows2;
   const show = item?.entries?.[r.part || 0] || item;
   return (
     <section
+      data-diff={right ? "right" : "below"}
       className={active ? "current" : ""}
       onPointerDown={focus}
       onFocus={focus}
@@ -128,6 +139,19 @@ export function Pane({
           icon={RefreshCw}
           onClick={() => notify(r.name + " · Up to date (demo)")}
         />
+        <label className="switcher" title="Diff position">
+          <PositionIcon />
+          <ChevronDown />
+          <select
+            aria-label={"Diff position for " + r.name}
+            value={position}
+            onChange={(e) => setPosition(e.target.value)}
+          >
+            <option value="auto">Automatic</option>
+            <option value="right">Side by side</option>
+            <option value="below">Below files</option>
+          </select>
+        </label>
         {canZoom && (
           <Tool
             icon={zoomed ? Minimize2 : Maximize2}

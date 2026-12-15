@@ -153,8 +153,22 @@ export function move(state, id, key, zone, index) {
   return { root: replace(root, target, branch), focus };
 }
 
+export const paneMinimum = { width: 360, height: 360 };
+
+export function minimumSize(node) {
+  if (node.tabs) return paneMinimum;
+  const a = minimumSize(node.first),
+    b = minimumSize(node.second);
+  return node.axis === 1
+    ? { width: a.width + b.width, height: Math.max(a.height, b.height) }
+    : { width: Math.max(a.width, b.width), height: a.height + b.height };
+}
+
 // Percentages keep the preview, panes and resize handles in the same coordinate system.
-export function geometry(root) {
+export function geometry(root, viewport = {}) {
+  const minimum = minimumSize(root);
+  const width = Math.max(viewport.width || 0, minimum.width);
+  const height = Math.max(viewport.height || 0, minimum.height);
   const panes = [],
     handles = [];
   function visit(node, x, y, w, h) {
@@ -165,17 +179,29 @@ export function geometry(root) {
       height: h + "%",
     };
     if (node.tabs) {
-      panes.push({ ...node, style });
+      panes.push({
+        ...node,
+        style,
+        width: (width * w) / 100,
+        height: (height * h) / 100,
+      });
       return;
     }
     const vertical = node.axis === 1;
-    const dx = vertical ? (w * node.ratio) / 100 : 0;
-    const dy = vertical ? 0 : (h * node.ratio) / 100;
+    const dimension = vertical ? "width" : "height";
+    const pixels = (vertical ? width * w : height * h) / 100;
+    const min = (100 * minimumSize(node.first)[dimension]) / pixels;
+    const max = 100 - (100 * minimumSize(node.second)[dimension]) / pixels;
+    const ratio = Math.max(min, Math.min(max, node.ratio));
+    const dx = vertical ? (w * ratio) / 100 : 0;
+    const dy = vertical ? 0 : (h * ratio) / 100;
     const handle = { ...style, left: x + dx + "%", top: y + dy + "%" };
     if (vertical) delete handle.width;
     else delete handle.height;
     handles.push({
       node,
+      min,
+      max,
       style: handle,
       start: vertical ? x : y,
       size: vertical ? w : h,
@@ -184,5 +210,5 @@ export function geometry(root) {
     visit(node.second, x + dx, y + dy, w - dx, h - dy);
   }
   visit(root, 0, 0, 100, 100);
-  return { panes, handles };
+  return { panes, handles, minimum, width, height };
 }

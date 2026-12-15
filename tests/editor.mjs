@@ -18,10 +18,29 @@ function boot(saved) {
     beforeParse(w) {
       if (saved) w.localStorage.setItem("relay.workspace-layouts.v1", saved);
       w.innerWidth = 728;
+      const observers = new Set();
+      let contentRect = { width: 1440, height: 900 };
+      w.resizeEditor = (width, height) => {
+        contentRect = { width, height };
+        for (const observer of observers)
+          observer.callback([{ target: observer.el, contentRect }]);
+      };
       w.ResizeObserver = class {
-        observe() {}
-        unobserve() {}
-        disconnect() {}
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe(el) {
+          if (!el.classList.contains("pane-viewport")) return;
+          this.el = el;
+          observers.add(this);
+          this.callback([{ target: el, contentRect }]);
+        }
+        unobserve() {
+          observers.delete(this);
+        }
+        disconnect() {
+          observers.delete(this);
+        }
       };
       w.Element.prototype.scrollIntoView = () => {};
       w.matchMedia = () => ({
@@ -48,6 +67,25 @@ async function click(e) {
 }
 const panes = () =>
   Array.from(d.querySelectorAll(".slot section h2"), (e) => e.textContent);
+await wait();
+const positionFor = (name) => $(`[aria-label="Diff position for ${name}"]`);
+function position(name, value) {
+  const select = positionFor(name);
+  select.value = value;
+  select.dispatchEvent(new w.Event("change", { bubbles: true }));
+  return wait();
+}
+assert.equal(positionFor("Mobile").value, "auto");
+assert.equal($(".slot section").dataset.diff, "below");
+await position("Mobile", "right");
+assert.equal($(".slot section").dataset.diff, "right");
+assert.equal(positionFor("Backend").value, "auto");
+w.resizeEditor(1440, 500);
+await wait();
+assert.equal(positionFor("Backend").closest("section").dataset.diff, "right");
+await position("Backend", "below");
+assert.equal(positionFor("Backend").closest("section").dataset.diff, "below");
+w.resizeEditor(1440, 900);
 await wait();
 const input = $(".commit input");
 Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, "value").set.call(
@@ -239,6 +277,14 @@ const order = (i) =>
   );
 const undo = () => click($('[role="status"] button'));
 assert.deepEqual(panes(), ["Mobile", "Backend"]);
+w.resizeEditor(900, 700);
+await wait();
+assert.equal(await dragTo(tab(0), 1180, 1200), undefined);
+assert.match($('[role="status"]').textContent, /360 × 360/);
+assert.equal(await dragTo(tab(0), 1100, 1380), undefined);
+assert.deepEqual(panes(), ["Mobile", "Backend"]);
+w.resizeEditor(1440, 900);
+await wait();
 assert.equal(await dragTo(tab(0), 1180, 1200), "dropzone right");
 assert.deepEqual(panes(), ["Dashboard", "Mobile", "Backend"]);
 assert.equal(slots()[2].style.width, "50%");
@@ -366,7 +412,22 @@ $(".panes").getBoundingClientRect = () => ({
   width: 400,
   height: 400,
 });
+mouse("pointermove", divider, 1005, 1200);
+await wait();
+assert.equal(slots()[0].style.width, "25%");
+assert.equal(slots()[1].style.width, "25%");
+mouse("pointermove", divider, 1390, 1200);
+await wait();
+assert.equal(slots()[2].style.width, "25%");
 mouse("pointermove", divider, 1240, 1200);
+await wait();
+assert.equal(slots()[2].style.width, "40%");
+w.resizeEditor(800, 600);
+await wait();
+assert.equal($(".panes").style.minWidth, "1080px");
+for (const slot of slots())
+  assert.ok(Math.abs(parseFloat(slot.style.width) * 10.8 - 360) < 0.01);
+w.resizeEditor(1440, 900);
 await wait();
 assert.equal(slots()[2].style.width, "40%");
 await click($('.slot.active [aria-label="Focus repository"]'));
@@ -405,6 +466,16 @@ assert.deepEqual(
   ["Infrastructure", "Dashboard"],
 );
 assert.equal(doc.querySelector('[data-tab="7"]'), null);
+await click(doc.querySelector('[data-repo="0"]'));
+assert.equal(
+  doc.querySelector('[aria-label="Diff position for Mobile"]').value,
+  "right",
+);
+await click(doc.querySelector('[data-repo="1"]'));
+assert.equal(
+  doc.querySelector('[aria-label="Diff position for Backend"]').value,
+  "below",
+);
 reloaded.window.close();
 console.log("Editor interactions passed");
 w.close();
