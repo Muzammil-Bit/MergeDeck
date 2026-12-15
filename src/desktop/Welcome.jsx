@@ -14,7 +14,14 @@ function BranchMark() {
           <stop stopColor="#ffe5a6" />
           <stop offset="1" stopColor="#ed9f42" />
         </linearGradient>
-        <linearGradient id="track" gradientUnits="userSpaceOnUse" x1="0" x2="560" y1="0" y2="0">
+        <linearGradient
+          id="track"
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          x2="560"
+          y1="0"
+          y2="0"
+        >
           <stop stopColor="#eeb35f" stopOpacity="0" />
           <stop offset=".42" stopColor="#eeb35f" />
           <stop offset=".58" stopColor="#eeb35f" />

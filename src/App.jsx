@@ -316,6 +316,7 @@ export default function App({
       notify("");
     } catch (error) {
       setFolderError(String(error));
+      find(true);
     }
   }
   function beside(id) {
@@ -407,6 +408,15 @@ export default function App({
         return;
       }
       if ((!e.metaKey && !e.ctrlKey) || e.shiftKey || e.altKey) return;
+      if (
+        openFolder &&
+        e.key.toLowerCase() === "o" &&
+        !document.querySelector('[role="dialog"]')
+      ) {
+        e.preventDefault();
+        if (!e.repeat) addFolder();
+        return;
+      }
       if (e.key === "b") {
         e.preventDefault();
         toggle(!drawer);

@@ -170,11 +170,25 @@ await until(() => calls.includes("unwatch"));
 window.close();
 const restored = boot(null, async (cmd) => {
   if (cmd === "repositories") return ["/src/One"];
+  if (cmd === "open_repository") throw Error("Invalid folder");
   if (cmd === "status") return { branch: "trunk", files: [], count: 0 };
 }).window;
 for (let n = 0; n < 60 && !restored.document.querySelector(".repohead"); n++)
   await new Promise((resolve) => setTimeout(resolve, 20));
 assert.ok(restored.document.querySelector(".repohead"));
 assert.equal(restored.document.querySelector(".welcome"), null);
+restored.document.dispatchEvent(
+  new restored.KeyboardEvent("keydown", { key: "o", metaKey: true }),
+);
+for (
+  let n = 0;
+  n < 60 && !restored.document.querySelector(".finder [role=alert]");
+  n++
+)
+  await new Promise((resolve) => setTimeout(resolve, 20));
+assert.match(
+  restored.document.querySelector(".finder [role=alert]").textContent,
+  /Invalid folder/,
+);
 restored.close();
 console.log("Desktop interactions passed");
