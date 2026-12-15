@@ -1,20 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FolderOpen } from "lucide-react";
 import App from "../App";
 import { client, repository } from "./client";
 import "./desktop.css";
 
-export default function Desktop() {
-  const [repos, setRepos] = useState(null);
-  const [error, setError] = useState("");
+export default function Desktop({ paths, loadError }) {
+  const [repos, setRepos] = useState(() => paths?.map(repository));
+  const [error, setError] = useState(loadError);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    client.repositories().then(
-      (paths) => setRepos(paths.map(repository)),
-      (e) => setError(String(e)),
-    );
-  }, []);
 
   async function open() {
     setBusy(true);

@@ -42,6 +42,42 @@ function residentMiB(pid) {
   return Number((value / 1024).toFixed(1));
 }
 
+// WebKit helpers are launched by launchd, so a child-process walk misses them.
+// Refuse ambiguous samples when another WebKit app starts alongside Relay.
+function webkitProcesses() {
+  if (process.platform !== "darwin") return new Map();
+  const rows = execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8" });
+  return new Map(
+    [
+      ...rows.matchAll(
+        /^\s*(\d+)\s+.*\/com\.apple\.WebKit\.(WebContent|GPU|Networking)$/gm,
+      ),
+    ].map(([, pid, kind]) => [pid, kind]),
+  );
+}
+
+function footprint(pid, previous) {
+  if (process.platform !== "darwin") return {};
+  const helpers = [...webkitProcesses()].filter(([id]) => !previous.has(id));
+  if (
+    helpers.length !== 3 ||
+    new Set(helpers.map(([, kind]) => kind)).size !== 3
+  )
+    return { estimatedAppFootprintMiB: "Ambiguous WebKit processes" };
+  const ids = [String(pid), ...helpers.map(([id]) => id)];
+  const output = execFileSync(
+    "footprint",
+    ["--noCategories", "-f", "bytes", ...ids.flatMap((id) => ["-p", id])],
+    { encoding: "utf8" },
+  );
+  const bytes = output.match(/Summary Footprint: (\d+) B/)?.[1];
+  if (!bytes || !ids.every((id) => output.includes("[" + id + "]")))
+    throw Error("Incomplete footprint sample");
+  return {
+    estimatedAppFootprintMiB: Number((Number(bytes) / 1048576).toFixed(1)),
+  };
+}
+
 const temp = mkdtempSync(join(tmpdir(), "relay-bench-"));
 try {
   const repo = join(temp, "example");
@@ -61,6 +97,7 @@ try {
     profile,
     windows ? "relay.exe" : "relay",
   );
+  const previous = webkitProcesses();
   const start = performance.now();
   const app = spawn(bin, [], {
     stdio: ["ignore", "pipe", "inherit"],
@@ -71,7 +108,7 @@ try {
     app.on("error", reject);
     app.on("exit", resolve);
   });
-  let startup, memory, timings;
+  let startup, memory, timings, total;
   try {
     for await (const line of createInterface({ input: app.stdout })) {
       if (!line.startsWith("RELAY_SAMPLE ")) continue;
@@ -81,6 +118,7 @@ try {
       } else {
         timings = result;
         memory = residentMiB(app.pid);
+        total = footprint(app.pid, previous);
         break;
       }
     }
@@ -102,9 +140,10 @@ try {
     cachedFileSwitchP95Ms: warm[Math.ceil(warm.length * 0.95) - 1],
     cachedSamples: warm.length,
     hostResidentMiB: memory,
+    ...total,
   });
   console.log(
-    "Host RSS excludes separate WebView, GPU and Git processes. File switches include two animation frames.",
+    "macOS footprint estimates include the host and new WebKit helpers. Host RSS is separate. File switches include two animation frames.",
   );
 } finally {
   rmSync(temp, { recursive: true, force: true });

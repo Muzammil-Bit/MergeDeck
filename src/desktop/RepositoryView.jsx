@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useRef, useState } from "react";
 import { Check, FileText, GitCommitHorizontal } from "lucide-react";
 import { Benchmark } from "./benchmark";
+import { diffRows } from "./diff";
 import { cache } from "./cache";
 import { client } from "./client";
 
@@ -37,12 +38,7 @@ function Preview({ id, file, hash, staged, revision, update }) {
   const key = id + ":" + JSON.stringify([file, hash, staged]);
   const [raw, setRaw] = useState(() => cache.get(key));
   const [error, setError] = useState(null);
-  const lines = useMemo(() => {
-    if (!raw) return null;
-    const rows = raw.split("\n");
-    if (rows.at(-1) === "") rows.pop();
-    return rows;
-  }, [raw]);
+  const lines = useMemo(() => (raw ? diffRows(raw) : null), [raw]);
   useEffect(() => {
     let active = true;
     if (cache.isCurrent(key, revision)) return;
