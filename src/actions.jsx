@@ -509,9 +509,22 @@ export function createActions(ctx) {
         });
         return [];
       }
-      return ctx.lockAll(ids, () =>
-        git("switch", { ids, to: { branch, create, base, stash: stash ?? switching === "stash" } }),
+      return ctx.lockAll(ids, branch, (report) =>
+        git("switch", { ids, to: { branch, create, base, stash: stash ?? switching === "stash" } }, report),
       );
+    },
+    // The same for menus, which are gone by the time it is done.
+    async switchFromMenu(ids, branch, options) {
+      const blocked = await act.switchTo(ids, branch, options);
+      if (!blocked.length) return ctx.clearProblem();
+      const reasons = blocked.map(({ id, reason }) => (ids.length > 1 && repoOf(id) ? `${repoOf(id).name}: ${reason}` : reason));
+      const title = ids.length > 1 ? "No branches were switched." : `Could not switch to ${branch}.`;
+      // Only local changes are in the way, and those can be put aside.
+      const retry = blocked.every((b) => b.dirty) && {
+        label: "Stash changes and switch",
+        run: () => act.switchFromMenu(ids, branch, { ...options, stash: true }),
+      };
+      notify([title, ...reasons].join("\n"), true, retry || undefined);
     },
     newBranch(repo, commit) {
       const current = repo.status.branch;

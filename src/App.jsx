@@ -181,7 +181,10 @@ export default function App({ client, initial, onExitSample }) {
   const update = useCallback((id, changes) => change(id, () => changes), []);
   const repoOf = useCallback((id) => live.current.find((r) => r.id === id), []);
   const revisions = useRef(new Map());
+  // While a switch writes its files, reading the repository would only slow it down.
+  const quiet = useRef(new Set());
   const refresh = useCallback((id) => {
+    if (quiet.current.has(id)) return Promise.resolve();
     const rev = (revisions.current.get(id) ?? 0) + 1;
     revisions.current.set(id, rev);
     update(id, { rev });
@@ -257,25 +260,32 @@ export default function App({ client, initial, onExitSample }) {
       }
     }
     // Answers with the repositories that stopped the action. Then none of them moved.
-    async function lockAll(targets, work) {
+    async function lockAll(targets, switching, work) {
       const busy = targets.filter((id) => running.current.has(id) || (repoOf(id).syncing && repoOf(id).syncing !== "fetch"));
       if (busy.length) return busy.map((id) => ({ id, reason: "Another Git action is running." }));
       for (const id of targets) {
         running.current.add(id);
-        update(id, { busy: true, failure: null });
+        quiet.current.add(id);
+        update(id, { busy: true, switching, progress: null, failure: null });
       }
       let blocked;
       try {
-        blocked = await work();
+        blocked = await work((text) => {
+          const [progress] = /\d+%/.exec(text) ?? [];
+          if (progress) for (const id of targets) update(id, { progress });
+        });
       } catch (e) {
         blocked = [{ id: null, reason: problem(e).text }];
       }
+      for (const id of targets) quiet.current.delete(id);
       await Promise.all(targets.map(refresh));
       for (const id of targets) {
         running.current.delete(id);
         // The branch is another one, so its history starts at the top again.
         change(id, (r) => ({
           busy: false,
+          switching: null,
+          progress: null,
           ...(!blocked.length && { hash: null, hashes: [], amend: null, ...r.amend?.draft }),
         }));
       }

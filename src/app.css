@@ -555,14 +555,6 @@ small {
   padding: 7px 8px;
   color: var(--dim);
 }
-.popup [role="alert"] {
-  margin-bottom: 8px;
-  padding: 7px 8px;
-}
-.popup [role="alert"] p {
-  padding: 3px 0 0;
-  color: var(--text);
-}
 .options {
   margin-top: 6px;
 }
@@ -2300,6 +2292,7 @@ input[type="checkbox"].switch:checked {
 }
 .notice span {
   padding: 2px 0;
+  white-space: pre-wrap;
 }
 
 .welcome {

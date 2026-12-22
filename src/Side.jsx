@@ -58,7 +58,7 @@ function RepoList({ repos, current, visible, open, beside, openMenu, repoMenu })
     <div className="repos" role="group" aria-label="Repositories">
       {repos.map((repo, i) => {
         const { ahead, behind } = tracking(repo);
-        const branch = branchOf(repo);
+        const branch = repo.switching ?? branchOf(repo);
         return (
           <Dnd key={repo.id} drag={{ id: "repo:" + repo.id, data: { type: "repo", id: repo.id } }}>
             {({ ref, listeners, describedBy }) => (

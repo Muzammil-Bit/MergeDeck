@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, CloudUpload, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, CloudUpload, LoaderCircle, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import Avatar from "./Avatar";
 import { NoMatch } from "./Empty";
 import BranchMenu from "./BranchMenu";
@@ -12,7 +12,7 @@ import { deafWhen } from "./dialogs/presence";
 import { branchOf, plural, syncPlan, tracking } from "./repo";
 import { showDate } from "./settings";
 
-function Segment({ className, icon, label, value, title, open, setOpen, children }) {
+function Segment({ className, icon, label, value, title, busy, open, setOpen, children }) {
   // A closing menu stays mounted for a moment. Reopening it then must not bring back its old state.
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);
@@ -22,13 +22,13 @@ function Segment({ className, icon, label, value, title, open, setOpen, children
   }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger className={"segment " + className} title={title}>
+      <Popover.Trigger className={"segment " + className} title={title} aria-busy={!!busy}>
         {icon}
         <span className="names">
           <small>{label}</small>
           <b>{value}</b>
         </span>
-        <ChevronDown />
+        {busy ? <LoaderCircle className="spin" /> : <ChevronDown />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={0} collisionPadding={0} className="positioner">
@@ -401,7 +401,13 @@ export default function TopBar(props) {
   const [branchMenu, setBranchMenu] = useState(null);
   if (menu?.name === "branch" && menu !== branchMenu) setBranchMenu(menu);
   const { status } = repo;
-  const label = status?.operation?.branch ?? branchOf(repo);
+  const { switching } = repo;
+  const label = switching ?? status?.operation?.branch ?? branchOf(repo);
+  const branchTitle = switching
+    ? `Switching branch… ${repo.progress ?? ""}`
+    : group.length > 1
+      ? "Branch in " + repo.name
+      : "Branch";
   return (
     <div className="topbar" data-tauri-drag-region="">
       <div className="lead" data-tauri-drag-region="">
@@ -422,7 +428,8 @@ export default function TopBar(props) {
           <div className={"branches" + (picking ? " target" : "")} ref={ref}>
             <Segment
               className="branch-name"
-              label={picking ? "Drop to copy to a branch" : group.length > 1 ? "Branch in " + repo.name : "Branch"}
+              label={picking ? "Drop to copy to a branch" : branchTitle}
+              busy={switching}
               value={label}
               title={label + " (⌘B)"}
               open={menu?.name === "branch"}

@@ -11,6 +11,8 @@ let lines = [];
 let events = {};
 let ahead = 0;
 let refuse = null;
+// Holds a switch back until the test lets it finish.
+let hold = null;
 let hook = false;
 const branches = {};
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -134,6 +136,7 @@ const { window } = boot(null, async (command, params) => {
   if (command === "pick_folder") return ["/src/One", "/src/Two", "/src/Three"][paths.length];
   const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
   calls.push([cmd, args]);
+  if (cmd === "switch" && hold) await hold;
   if (command !== "call") return 1;
   // Rust answers with JSON, so nothing is shared between both sides.
   return plain(answer(cmd, args));
@@ -179,6 +182,27 @@ assert.deepEqual(plain(last("switch")), {
   ids: [0],
   to: { branch: "topic/search", create: false, base: null, stash: false },
 });
+
+// A slow switch shows where it goes at once, and nothing reads the repository until it is done.
+let release;
+hold = new Promise((done) => (release = done));
+await until(() => !$('.branch-name[aria-busy="true"]'));
+press("b", { metaKey: true });
+await until(() => byText(".popup .option", "trunk"));
+byText(".popup .option", "trunk").click();
+await until(() => segment() === "trunk" && !$(".popup"));
+assert.match($(".branch-name small").textContent, /Switching branch…/);
+assert.ok($(".branch-name .spin"));
+const statuses = count("status");
+events[0].onmessage();
+window.dispatchEvent(new window.Event("focus"));
+await new Promise((done) => setTimeout(done, 50));
+assert.equal(count("status"), statuses);
+hold = null;
+release();
+await until(() => !$('.branch-name[aria-busy="true"]'));
+assert.ok(count("status") > statuses);
+assert.equal(segment(), "trunk");
 
 // A change made outside of Merge Deck.
 branches[0] = "external-change";
@@ -372,11 +396,19 @@ press("b", { metaKey: true });
 await until(() => $(".link"));
 assert.equal($(".link").textContent, "Switch both");
 byText(".line-option", "topic/search").querySelector(".link").click();
-await until(() => $('.popup [role="alert"]'));
-assert.match($('.popup [role="alert"]').textContent, /No branches were switched.*Two: Uncommitted/);
+await until(() => $('.notice[role="alert"]'));
+assert.match($(".notice").textContent, /No branches were switched.\s*Two: Uncommitted/);
+assert.equal(byText(".notice .link", "Stash changes and switch"), undefined);
 assert.deepEqual([branch(0), branch(1)], ["external-change", "side"]);
-refuse = null;
+// Local changes in the way can be put aside from the message.
+refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten.", dirty: true }];
+press("b", { metaKey: true });
+await until(() => $(".popup .link"));
 byText(".line-option", "topic/search").querySelector(".link").click();
+await until(() => byText(".notice .link", "Stash changes and switch"));
+refuse = null;
+byText(".notice .link", "Stash changes and switch").click();
+await until(() => last("switch").to.stash);
 await until(() => branch(0) === "topic/search" && branch(1) === "topic/search");
 await until(() => !$(".popup"));
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { NoMatch } from "./Empty";
 import { Finder, Option } from "./Finder";
-import { plural, webAddress } from "./repo";
+import { isBusy, plural, webAddress } from "./repo";
 import { labelOf, refOf } from "./actions";
 import { showDate } from "./settings";
 
@@ -12,8 +12,6 @@ const LIMIT = 80;
 export default function BranchMenu({ repo, group, client, act, openMenu, menu, close, openWorktree }) {
   const [query, setQuery] = useState("");
   const [lists, setLists] = useState(null);
-  const [failed, setFailed] = useState(null);
-  const [busy, setBusy] = useState(false);
   const { mode = "switch", commits } = menu;
   const switching = mode === "switch";
   const repos = switching ? group : [repo];
@@ -32,18 +30,10 @@ export default function BranchMenu({ repo, group, client, act, openMenu, menu, c
       active = false;
     };
   }, [seen]);
-  async function run(targets, branch, options) {
-    if (busy) return;
-    setBusy(true);
-    const ids = targets.map((r) => r.id);
-    const blocked = await act.switchTo(ids, branch, options);
-    setBusy(false);
-    if (!blocked.length) return close();
-    setFailed({
-      list: blocked.map(({ id, reason }) => ({ name: group.find((r) => r.id === id)?.name, reason })),
-      // Only local changes are in the way, and those can be put aside.
-      retry: blocked.every((b) => b.dirty) && (() => run(targets, branch, { ...options, stash: true })),
-    });
+  const busy = group.some(isBusy);
+  function run(targets, branch, options) {
+    close();
+    void act.switchFromMenu(targets.map((r) => r.id), branch, options);
   }
   const text = query.trim();
   const { main, list: own = [] } = lists?.get(repo.id) ?? {};
@@ -91,22 +81,6 @@ export default function BranchMenu({ repo, group, client, act, openMenu, menu, c
   }
   return (
     <>
-      {failed && (
-        <div role="alert">
-          {group.length > 1 && <strong>No branches were switched</strong>}
-          {failed.list.map((f, i) => (
-            <p key={i}>
-              {f.name && <b>{f.name}: </b>}
-              {f.reason}
-            </p>
-          ))}
-          {failed.retry && (
-            <button className="plain" disabled={busy} onClick={failed.retry}>
-              Stash changes and switch
-            </button>
-          )}
-        </div>
-      )}
       {!switching && <h3>{uses[mode][0]}</h3>}
       <Finder label={switching ? "Find or create a branch" : "Find a branch"} query={query} setQuery={setQuery}>
         {!lists && <p className="late">Loading branches…</p>}

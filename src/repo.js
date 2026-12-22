@@ -48,6 +48,8 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
     skipHooks: false,
     busy: false,
     progress: null,
+    // The branch a running switch goes to.
+    switching: null,
     syncing: null,
     failure: null,
     // Takes back the last thing that was discarded, dropped or reset.

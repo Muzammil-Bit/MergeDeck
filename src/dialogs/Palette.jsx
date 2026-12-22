@@ -22,7 +22,7 @@ export function score(name, words) {
 }
 
 // Everything Merge Deck can do, open or switch to, found by typing.
-export default function Palette({ client, act, close, commands, manage, notify }) {
+export default function Palette({ client, act, close, commands, manage }) {
   const { repo, group, repos, projects } = manage;
   const [query, setQuery] = useState("");
   const [branches, setBranches] = useState([]);
@@ -42,10 +42,7 @@ export default function Palette({ client, act, close, commands, manage, notify }
     close();
   };
 
-  async function switchTo(branch) {
-    const blocked = await act.switchTo([repo.id], branch.name, { base: branch.remote ?? null });
-    if (blocked.length) notify(`Could not switch to ${branch.name}. ${blocked[0].reason}`, true);
-  }
+  const switchTo = (branch) => act.switchFromMenu([repo.id], branch.name, { base: branch.remote ?? null });
   const local = new Set(branches.filter((b) => !b.remote).map((b) => b.name));
   const actions = commands.flatMap((menu) =>
     flat([menu])
