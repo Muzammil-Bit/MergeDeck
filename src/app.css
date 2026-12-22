@@ -560,6 +560,34 @@ small {
 }
 .option {
   display: flex;
+/* Only the list scrolls. The search field above it and anything below it stay in place. */
+.popup:has(> .finder) {
+  display: flex;
+  flex-direction: column;
+}
+.popup > * {
+  flex: none;
+}
+.popup > .finder {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Reaches the edges of the menu, so rows are cut off at its border and not in the middle of nowhere. */
+.popup > .finder > .options {
+  min-height: 0;
+  margin: 8px -8px 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+.popup > .finder:last-child > .options {
+  margin-bottom: -8px;
+}
+.popup > .finder + hr {
+  margin: 0 -8px 6px;
+}
   align-items: center;
   gap: 8px;
   width: 100%;

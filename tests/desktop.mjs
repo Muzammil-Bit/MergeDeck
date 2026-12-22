@@ -204,6 +204,26 @@ await until(() => !$('.branch-name[aria-busy="true"]'));
 assert.ok(count("status") > statuses);
 assert.equal(segment(), "trunk");
 
+// A menu that was open before shows its branches from the first moment, without asking Git again.
+press("b", { metaKey: true });
+await until(() => byText(".popup .option", "topic/search"));
+await new Promise((done) => setTimeout(done, 50));
+press("b", { metaKey: true });
+await until(() => !$(".popup"));
+const listed = count("branches");
+press("b", { metaKey: true });
+await until(() => $(".popup"));
+assert.ok(byText(".popup .option", "topic/search"));
+assert.equal(byText(".popup", "Loading branches"), undefined);
+// Typing in a scrolled list goes back to the best match at its top.
+$(".popup .options").scrollTop = 90;
+type($(".popup .finder input"), "topic");
+assert.equal($(".popup .options").scrollTop, 0);
+await new Promise((done) => setTimeout(done, 50));
+assert.equal(count("branches"), listed);
+press("b", { metaKey: true });
+await until(() => !$(".popup"));
+
 // A change made outside of Merge Deck.
 branches[0] = "external-change";
 const reads = count("diff");

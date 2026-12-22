@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { NoMatch } from "./Empty";
 import { Finder, Option } from "./Finder";
+import { useBranches } from "./branches";
 import { isBusy, plural, webAddress } from "./repo";
 import { labelOf, refOf } from "./actions";
 import { showDate } from "./settings";
@@ -11,25 +12,10 @@ const LIMIT = 80;
 // Pick a branch to switch to, or for the action the menu was opened for.
 export default function BranchMenu({ repo, group, client, act, openMenu, menu, close, openWorktree }) {
   const [query, setQuery] = useState("");
-  const [lists, setLists] = useState(null);
   const { mode = "switch", commits } = menu;
   const switching = mode === "switch";
   const repos = switching ? group : [repo];
-  const seen = repo.seen;
-  useEffect(() => {
-    let active = true;
-    Promise.all(
-      repos.map((r) =>
-        client.git("branches", { id: r.id }).then(
-          (found) => [r.id, found],
-          () => [r.id, { main: null, list: [] }],
-        ),
-      ),
-    ).then((entries) => active && setLists(new Map(entries)));
-    return () => {
-      active = false;
-    };
-  }, [seen]);
+  const lists = useBranches(client, repos);
   const busy = group.some(isBusy);
   function run(targets, branch, options) {
     close();

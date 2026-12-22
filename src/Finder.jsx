@@ -11,13 +11,17 @@ export function Finder({ label, query, setQuery, children }) {
     e.preventDefault();
   }
   return (
-    <div onKeyDown={keys}>
+    <div className="finder" onKeyDown={keys}>
       <input
         autoFocus
         aria-label={label}
         placeholder={label}
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          // The best match comes first, so show the start of the new list.
+          e.target.nextElementSibling.scrollTop = 0;
+        }}
       />
       <div className="options">{children}</div>
     </div>

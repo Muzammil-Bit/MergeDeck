@@ -5,6 +5,7 @@ import { Check, ChevronDown, CloudUpload, LoaderCircle, Settings, ArrowDown, Arr
 import Avatar from "./Avatar";
 import { NoMatch } from "./Empty";
 import BranchMenu from "./BranchMenu";
+import { usePreload } from "./branches";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
 import RepoPicks from "./RepoPicks";
@@ -407,6 +408,7 @@ export default function TopBar(props) {
     ? `Switching branch… ${repo.progress ?? ""}`
     : group.length > 1
       ? "Branch in " + repo.name
+  usePreload(props.client, group);
       : "Branch";
   return (
     <div className="topbar" data-tauri-drag-region="">
