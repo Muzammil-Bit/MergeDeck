@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { NoMatch } from "../Empty";
 import Avatar from "../Avatar";
 import { Finder, Option } from "../Finder";
 import { flat, showKey } from "../commands";
@@ -97,7 +98,7 @@ export default function Palette({ client, act, close, commands, manage, notify }
             {item.keys && <kbd>{item.keys}</kbd>}
           </Option>
         ))}
-        {!shown.length && <p>Nothing found</p>}
+        {!shown.length && <NoMatch text={query} />}
       </Finder>
     </Frame>
   );

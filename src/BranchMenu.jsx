@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Ellipsis } from "lucide-react";
+import { NoMatch } from "./Empty";
 import { Finder, Option } from "./Finder";
 import { plural, webAddress } from "./repo";
 import { labelOf, refOf } from "./actions";
@@ -195,7 +196,7 @@ export default function BranchMenu({ repo, group, client, act, openMenu, menu, c
             onClick={() => run([repo], fresh, { create: true })}
           />
         )}
-        {lists && !shown.length && (!text || !switching) && <p>{text ? "Nothing found" : "No branches yet"}</p>}
+        {lists && !shown.length && (!text || !switching) && (text ? <NoMatch text={text} /> : <p>No branches yet</p>)}
       </Finder>
     </>
   );

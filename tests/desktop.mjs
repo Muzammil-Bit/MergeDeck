@@ -474,10 +474,11 @@ await back.until(() => back.$$(".repo").length === 2);
 assert.equal(back.$(".project b").textContent, "Pair");
 assert.equal(back.w.document.documentElement.dataset.theme, "dark");
 await back.until(() => /Can't read repository/.test(back.$(".repo").textContent));
-assert.match(back.$(".pane").textContent, /Folder is gone/);
+assert.match(back.$(".pane").textContent, /Can’t read.*Folder is gone/);
+assert.ok(back.byText(".pane .empty button", "Locate the folder…"));
 back.press("2", { metaKey: true });
-await back.until(() => /Second has nothing to commit/.test(back.$(".pane").textContent));
-await gaps.until(() => gaps.$(".pane")?.textContent.includes("One has nothing"));
+await back.until(() => /Everything in Second is committed/.test(back.$(".pane").textContent));
+await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
 // A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });

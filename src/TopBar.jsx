@@ -3,6 +3,7 @@ import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown, CloudUpload, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import Avatar from "./Avatar";
+import { NoMatch } from "./Empty";
 import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
@@ -179,7 +180,7 @@ function ProjectMenu({
             </Option>
           </div>
         ))}
-        {!matches.length && !loose.length && <p>Nothing found</p>}
+        {!matches.length && !loose.length && <NoMatch text={query} />}
       </Finder>
       <hr />
       {project && (

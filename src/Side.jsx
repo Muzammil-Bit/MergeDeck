@@ -623,6 +623,10 @@ function CommitSearch({ repo, update }) {
     const timer = setTimeout(() => find(text), 180);
     return () => clearTimeout(timer);
   }, [text]);
+  // The pane can clear the search, too.
+  useEffect(() => {
+    if (!search) setText("");
+  }, [search]);
   const clear = () => {
     setText("");
     if (search) find("");
@@ -761,7 +765,7 @@ function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hi
           }}
         </Rows>
       ) : (
-        <div className="empty">{picked.empty ?? <span className="late">Loading…</span>}</div>
+        <div className="empty">{brief(picked)}</div>
       )}
       {compare?.side === "behind" && commits.length > 0 && (
         <div className="commit">
@@ -778,7 +782,7 @@ function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hi
 
 function Stashes({ repo, picked, act, update, openMenu, memory }) {
   const { id, stashes } = repo;
-  if (!stashes?.length) return <div className="empty">{picked.empty ?? <span className="late">Loading…</span>}</div>;
+  if (!stashes?.length) return <div className="empty">{brief(picked)}</div>;
   const at = stashes.indexOf(picked.stash);
   return (
     <>
@@ -840,16 +844,21 @@ function Stashes({ repo, picked, act, update, openMenu, memory }) {
   );
 }
 
+// The pane says the rest, so a long error is not shown twice.
+const brief = ({ empty, why }) =>
+  why === "error" ? "Can’t read this repository" : why === "log" ? "Can’t read the history" : (empty ?? <span className="late">Loading…</span>);
+
 // What the side column highlights and the repository's pane displays.
 export function selection(repo) {
   const { status, error, log, compare, search, track } = repo;
   if (repo.tab === "history") {
-    if (status?.unborn) return { empty: "No commits yet" };
-    if (log?.error) return { empty: log.error };
+    if (status?.unborn) return { empty: "No commits yet", why: "unborn" };
+    if (log?.error) return { empty: log.error, why: "log" };
     if (!log) return { empty: null };
     const commit = log.commits.find((c) => c.hash === repo.hash) ?? log.commits[0];
     if (!commit)
       return {
+        why: search ? "search" : track ? "track" : compare ? "even" : "unborn",
         empty:
           search || track
             ? "No commits found"
@@ -866,15 +875,16 @@ export function selection(repo) {
   if (repo.tab === "stash") {
     if (!repo.stashes) return { empty: null };
     const stash = repo.stashes.find((s) => s.hash === repo.stash) ?? repo.stashes[0];
-    return stash ? { stash } : { empty: "No stashes" };
+    return stash ? { stash } : { empty: "No stashes", why: "stash" };
   }
-  if (error) return { empty: error };
+  if (error) return { empty: error, why: "error" };
   if (!status) return { empty: null };
   const { files } = status;
   const text = repo.filter?.trim().toLowerCase();
   const shown = text ? files.filter((f) => f.name.toLowerCase().includes(text)) : files;
   const file = shown.find((f) => f.name === repo.file) ?? shown[0];
-  return { files, file, empty: file ? null : files.length ? "No files match" : "No local changes" };
+  if (file) return { files, file, empty: null };
+  return files.length ? { files, empty: "No files match", why: "filter" } : { files, empty: "No local changes", why: "clean" };
 }
 
 export const useSelection = (repo) => {
@@ -919,7 +929,7 @@ export default function Side(props) {
             <>
               <div className="empty">
                 {repo.failure && !repo.amend && <p role="alert">{repo.failure.text}</p>}
-                {picked.empty ?? <span className="late">Loading…</span>}
+                {brief(picked)}
               </div>
               {/* Without changes, amending edits the message. */}
               {repo.amend && status && <CommitForm {...props} files={[]} hidden={0} />}

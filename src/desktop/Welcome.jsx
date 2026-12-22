@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Hero } from "../Empty";
 import { nameOf, problem } from "../repo";
 import { Presence } from "../dialogs/presence";
 
@@ -61,6 +62,7 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
   return (
     <main className="welcome">
       <div className="welcome-drag" data-tauri-drag-region="" />
+      <Hero />
       <h1>Welcome to Relay</h1>
       <p>
         Open a repository, then group the ones you work on together into a

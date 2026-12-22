@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import Avatar from "./Avatar";
+import Empty from "./Empty";
+import Vacant from "./Vacant";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { Dot, Path, useSelection } from "./Side";
@@ -8,7 +10,7 @@ import { Benchmark } from "./desktop/benchmark";
 import ConflictView from "./diff/ConflictView";
 import DiffView, { DiffOptions } from "./diff/DiffView";
 import { targetOf } from "./actions";
-import { isBusy, isConflict, isLocked, plural, problem, short } from "./repo";
+import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "./repo";
 import { fullDate } from "./settings";
 
 const Counts = ({ adds, dels }) => (
@@ -112,9 +114,19 @@ function Working({ client, repo, file, head, act, update, openMenu, openInside, 
         <Benchmark file={file.name} lines={parsed?.count} update={(changes) => update(repo.id, changes)} />
       )}
       {deep ? (
-        <div className="empty card">
-          <p>This folder is a Git repository of its own.</p>
-        </div>
+        <Empty
+          art="nested"
+          title="A repository inside this one"
+          actions={
+            !client.sample && (
+              <button className="plain" onClick={() => act.reveal(repo, file.name)}>
+                Show in folder
+              </button>
+            )
+          }
+        >
+          {nameOf(file.name.slice(0, -1))} has a Git history of its own, so its files are not shown here.
+        </Empty>
       ) : conflict ? (
         <ConflictView {...{ client, repo, file, act, memory }} sides={sidesOf(repo.status)} fallback={diff} />
       ) : (
@@ -173,8 +185,18 @@ function Files({ client, repo, id, focus, title, load, about, head, act, update,
       )}
       <div className="files-view">
         {value && about?.(value)}
-        {!value || !file ? (
-          <div className="empty">{error ?? (value ? "No files changed" : <span className="late">Loading…</span>)}</div>
+        {error ? (
+          <Empty art="lost" title="Can’t read these files">
+            {error}
+          </Empty>
+        ) : value && !file ? (
+          <Empty art="blank" title="No files changed">
+            There is only a message here.
+          </Empty>
+        ) : !value ? (
+          <div className="empty">
+            <span className="late">Loading…</span>
+          </div>
         ) : (
           <div className="files-body">
             <Rows
@@ -364,18 +386,13 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
     content = (
       <>
         {head(<span className="path" />)}
-        <div className="empty card">
-          <p>
-            {picked.empty === "No local changes"
-              ? repo.name + " has nothing to commit"
-              : (picked.empty ?? <span className="late">Loading…</span>)}
-          </p>
-          {repo.error && relocate && (
-            <button className="plain" onClick={() => relocate(repo)}>
-              Locate the folder…
-            </button>
-          )}
-        </div>
+        {picked.why ? (
+          <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} />
+        ) : (
+          <div className="empty">
+            <span className="late">Loading…</span>
+          </div>
+        )}
       </>
     );
   return (

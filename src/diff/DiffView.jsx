@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
+import Empty from "../Empty";
 import Rows from "../Rows";
 import ImageDiff, { isPicture } from "./ImageDiff";
 import { problem, short } from "../repo";
@@ -159,24 +160,26 @@ function Submodule({ raw, openInside }) {
     new RegExp(`^\\${sign}Subproject commit ([\\da-f]+)(-dirty)?`, "m").exec(raw);
   const [before, after] = [find("-"), find("+")];
   return (
-    <div className="empty card">
-      <strong>Submodule</strong>
-      <p>
-        {!before
+    <Empty
+      art="nested"
+      title="Submodule"
+      actions={
+        openInside && (
+          <button className="plain" onClick={openInside}>
+            Open submodule
+          </button>
+        )
+      }
+    >
+      {!before
           ? `Added at commit ${short(after?.[1] ?? "")}`
           : !after
             ? `Removed. It was at commit ${short(before[1])}`
             : before[1] === after[1]
               ? "It points to the same commit, but has changes of its own."
               : `Moved from commit ${short(before[1])} to ${short(after[1])}`}
-        {before && after && before[1] !== after[1] && after[2] && ", with uncommitted changes"}
-      </p>
-      {openInside && (
-        <button className="plain" onClick={openInside}>
-          Open submodule
-        </button>
-      )}
-    </div>
+      {before && after && before[1] !== after[1] && after[2] && ", with uncommitted changes"}
+    </Empty>
   );
 }
 
@@ -369,14 +372,19 @@ export default function DiffView({
   if (error && !ready) {
     const tooLarge = error.code === "large" && !large;
     return (
-      <div className="empty card">
-        <p>{tooLarge ? "This diff is very large and may take a moment to show." : error.text}</p>
-        {tooLarge && (
-          <button className="plain" onClick={() => setLarge(true)}>
-            Load it anyway
-          </button>
-        )}
-      </div>
+      <Empty
+        art={tooLarge ? "large" : "lost"}
+        title={tooLarge ? "This diff is very large" : "Can’t show this diff"}
+        actions={
+          tooLarge && (
+            <button className="plain" onClick={() => setLarge(true)}>
+              Load it anyway
+            </button>
+          )
+        }
+      >
+        {tooLarge ? "It may take a moment to show." : error.text}
+      </Empty>
     );
   }
   if (!ready)
@@ -399,31 +407,38 @@ export default function DiffView({
   ].filter(Boolean);
   if (!parsed.count) {
     const [before, after] = data.sizes ?? [];
+    const size =
+      about.binary &&
+      (before == null
+        ? `It has ${sizeOf(after ?? 0)}.`
+        : after == null
+          ? `It had ${sizeOf(before)}.`
+          : `It went from ${sizeOf(before)} to ${sizeOf(after)}.`);
     return (
-      <div className="empty card">
-        {notes.map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-        <p>
-          {about.binary
-            ? "This is a binary file. " +
-              (before == null
-                ? sizeOf(after ?? 0)
-                : after == null
-                  ? "It had " + sizeOf(before)
-                  : `It went from ${sizeOf(before)} to ${sizeOf(after)}`)
+      <Empty
+        art={about.binary ? "binary" : quiet ? "spaces" : "blank"}
+        title={
+          about.binary
+            ? "This is a binary file"
             : quiet
               ? "Only whitespace changed"
               : about.created
                 ? "This file is empty"
-                : "No text changes to show"}
-        </p>
-        {about.binary && launch && (
-          <button className="plain" onClick={launch}>
-            Open with its usual app
-          </button>
-        )}
-      </div>
+                : "No text changes to show"
+        }
+        actions={
+          about.binary &&
+          launch && (
+            <button className="plain" onClick={launch}>
+              Open with its usual app
+            </button>
+          )
+        }
+      >
+        {[...notes, size].filter(Boolean).map((note) => (
+          <span key={note}>{note}</span>
+        ))}
+      </Empty>
     );
   }
 

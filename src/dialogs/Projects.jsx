@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
+import { Art, NoMatch } from "../Empty";
 import Avatar from "../Avatar";
 import { nameOf, problem } from "../repo";
 
@@ -149,7 +150,12 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
               <span className="meta">{members(p).length === 1 ? "1 repository" : members(p).length + " repositories"}</span>
             </Entry>
           ))}
-          {!projects.length && <p>A project opens several repositories side by side.</p>}
+          {!projects.length && (
+            <div className="no-match">
+              <Art name="even" />
+              <p>A project opens several repositories side by side.</p>
+            </div>
+          )}
         </div>
       </section>
       <section>
@@ -205,7 +211,7 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
               )}
             </Entry>
           ))}
-          {!shown.length && <p>Nothing found</p>}
+          {!shown.length && <NoMatch text={query} />}
         </div>
       </section>
     </>

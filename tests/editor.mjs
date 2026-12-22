@@ -314,8 +314,10 @@ w.close();
   await until(() => String(entries()) === "Add torch button to scanner");
   type($('input[aria-label="Find commits"]'), "nothing like it");
   await until(() => /No commits found/.test($(".side .empty")?.textContent));
-  $('[aria-label="Clear search"]').click();
-  await until(() => entries().length === 3);
+  // The pane says what to do next.
+  assert.match($(".pane.active .empty").textContent, /Nothing in the history matches “nothing like it”/);
+  byText(".pane.active .empty button", "Clear search").click();
+  await until(() => entries().length === 3 && $('input[aria-label="Find commits"]').value === "");
   const file = $('[aria-label="Files in this commit"] .file');
   file.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   await until(() => byText('[role="menuitem"]', "Show its history"));
