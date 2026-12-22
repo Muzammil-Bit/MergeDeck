@@ -5,7 +5,10 @@ import { client, repository } from "./client";
 import "./desktop.css";
 
 export default function Desktop({ paths, loadError }) {
-  const [repos, setRepos] = useState(() => paths?.map(repository));
+  const [repos, setRepos] = useState(() =>
+    // A path's position is its ID, so number them before skipping empty slots.
+    paths?.flatMap((path, id) => (path ? repository(path, id) : [])),
+  );
   const [sample, setSample] = useState(false);
 
   if (repos?.length)

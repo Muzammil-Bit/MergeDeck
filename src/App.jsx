@@ -151,10 +151,11 @@ function loadSession(repos, groups, layoutKey) {
   });
   const group =
     Number.isInteger(saved?.group) && layouts[saved.group] ? saved.group : 0;
-  const positions = repos.map(({ id }) => {
+  const positions = {};
+  for (const { id } of repos) {
     const value = saved?.positions?.[id];
-    return ["right", "below"].includes(value) ? value : "auto";
-  });
+    positions[id] = ["right", "below"].includes(value) ? value : "auto";
+  }
   return { group, layouts, positions };
 }
 
@@ -184,6 +185,8 @@ export default function App({
     [filter, setFilter] = useState("All"),
     [width, setWidth] = useState(innerWidth < 920 ? 184 : 208),
     [hint, setHint] = useState(null);
+  // IDs come from Rust and can have gaps, so never index the list by ID.
+  const byId = Object.fromEntries(data.map((r) => [r.id, r]));
   const { group, layouts } = session;
   const workspace = layouts[group];
   useEffect(() => {
@@ -217,7 +220,7 @@ export default function App({
     tabs = panes.flatMap((p) => p.tabs),
     visible = panes.map((p) => p.active),
     current = panes.find((p) => p.key === side).active,
-    active = data[current],
+    active = byId[current],
     layout = workspace.root.axis ?? 0;
   const timer = useRef(),
     area = useRef(),
@@ -279,7 +282,7 @@ export default function App({
     if (key !== side) change({ ...workspace, focus: key });
   }
   function selectedLayout(id, target) {
-    const destination = data[id].group;
+    const destination = byId[id].group;
     const saved = layouts[destination];
     return activate(saved, id, destination === group ? target : saved.focus);
   }
@@ -290,9 +293,9 @@ export default function App({
   }
   function open(id, target = side) {
     clearSidebarSearch();
-    if (fold.includes(data[id].group))
-      collapse(fold.filter((i) => i !== data[id].group));
-    change(selectedLayout(id, target), data[id].group);
+    if (fold.includes(byId[id].group))
+      collapse(fold.filter((i) => i !== byId[id].group));
+    change(selectedLayout(id, target), byId[id].group);
     find(false);
     query("");
     if (innerWidth < 676) toggle(false);
@@ -302,11 +305,11 @@ export default function App({
     try {
       const repo = await openFolder();
       if (!repo) return;
-      if (data[repo.id]) return open(repo.id);
+      if (byId[repo.id]) return open(repo.id);
       setData((prev) => [...prev, repo]);
       setSession((prev) => ({
         ...prev,
-        positions: [...prev.positions, "auto"],
+        positions: { ...prev.positions, [repo.id]: "auto" },
         layouts: [activate(prev.layouts[0], repo.id, prev.layouts[0].focus)],
       }));
       collapse([]);
@@ -320,7 +323,7 @@ export default function App({
     }
   }
   function beside(id) {
-    if (data[id].group !== group || (layout && visible.includes(id)))
+    if (byId[id].group !== group || (layout && visible.includes(id)))
       return open(id);
     const restored = workspace.restore;
     const restoreSplit =
@@ -440,8 +443,8 @@ export default function App({
     const a = source.current ?? e.active.data.current,
       o = e.over?.data.current;
     if (!a || !o) return null;
-    if (a.kind === "group" || data[a.id].group !== group) {
-      const destination = a.kind === "group" ? a.id : data[a.id].group;
+    if (a.kind === "group" || byId[a.id].group !== group) {
+      const destination = a.kind === "group" ? a.id : byId[a.id].group;
       return {
         group: true,
         destination,
@@ -517,7 +520,7 @@ export default function App({
     const a = item?.kind ? item : source.current;
     return a?.kind === "group"
       ? groups[a.id] + " workspace"
-      : data[a?.id]?.name;
+      : byId[a?.id]?.name;
   }
   const announcements = {
     onDragStart: ({ active }) =>
@@ -530,7 +533,7 @@ export default function App({
       if (!drop) return "No drop target";
       if (drop.group) return "Open " + named(e.active.data.current);
       const pane = panes.find((p) => p.key === drop.target);
-      return hintText[drop.zone] + " · " + data[pane.active].name;
+      return hintText[drop.zone] + " · " + byId[pane.active].name;
     },
     onDragEnd: (e) =>
       (plan(e)?.next ? "Dropped " : "Cancelled moving ") +
@@ -585,13 +588,13 @@ export default function App({
                       aria-describedby={describedBy}
                       onClick={(e) => select(e, id, target)}
                     >
-                      <RepoAvatar r={data[id]} />
-                      {data[id].name}
+                      <RepoAvatar r={byId[id]} />
+                      {byId[id].name}
                     </button>
                     {tabs.length > 1 && (
                       <Tool
                         icon={X}
-                        label={"Close " + data[id].name}
+                        label={"Close " + byId[id].name}
                         onClick={() => close(id)}
                       />
                     )}
@@ -902,15 +905,13 @@ export default function App({
                           {strip(ids, key)}
                           <Pane
                             components={components}
-                            r={data[id]}
+                            r={byId[id]}
                             position={session.positions[id]}
                             autoRight={width >= 560 && width >= height * 1.25}
                             setPosition={(value) =>
                               setSession((prev) => ({
                                 ...prev,
-                                positions: prev.positions.map((pos, i) =>
-                                  i === id ? value : pos,
-                                ),
+                                positions: { ...prev.positions, [id]: value },
                               }))
                             }
                             active={key === side}
@@ -928,7 +929,7 @@ export default function App({
                             notify={notify}
                           />
                           {moving?.kind === "repo" &&
-                            data[moving.id].group === group &&
+                            byId[moving.id].group === group &&
                             (moving.id !== id ||
                               (moving.from === "tab" && ids.length > 1)) && (
                               <div className="drop-guides" aria-hidden="true">
@@ -1023,8 +1024,8 @@ export default function App({
                         }
                       >
                         <span>
-                          <RepoAvatar r={data[p.active]} />
-                          {data[p.active].name}
+                          <RepoAvatar r={byId[p.active]} />
+                          {byId[p.active].name}
                           {hint.group && p === destination && (
                             <small>{groups[hint.destination]}</small>
                           )}
@@ -1142,9 +1143,9 @@ export default function App({
               </>
             ) : (
               <>
-                <RepoAvatar r={data[moving.id]} />
-                <strong>{data[moving.id].name}</strong>
-                <small>{data[moving.id].branch}</small>
+                <RepoAvatar r={byId[moving.id]} />
+                <strong>{byId[moving.id].name}</strong>
+                <small>{byId[moving.id].branch}</small>
               </>
             )}
           </div>

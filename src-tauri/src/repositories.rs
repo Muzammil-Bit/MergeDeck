@@ -5,7 +5,8 @@ use tauri_plugin_dialog::DialogExt;
 
 pub struct Repositories {
     path: PathBuf,
-    roots: Mutex<Vec<PathBuf>>,
+    // Repository IDs are positions in this list, so an empty slot (null on disk) stays put.
+    roots: Mutex<Vec<Option<PathBuf>>>,
 }
 
 impl Repositories {
@@ -23,11 +24,11 @@ impl Repositories {
 
     fn add(&self, root: PathBuf) -> Result<usize, std::io::Error> {
         let mut roots = self.roots.lock().unwrap();
-        if let Some(index) = roots.iter().position(|path| *path == root) {
+        if let Some(index) = roots.iter().position(|path| path.as_ref() == Some(&root)) {
             return Ok(index);
         }
         let mut next = roots.clone();
-        next.push(root);
+        next.push(Some(root));
         let dir = self.path.parent().unwrap();
         fs::create_dir_all(dir)?;
         let file = tempfile::NamedTempFile::new_in(dir)?;
@@ -43,6 +44,7 @@ impl Repositories {
             .unwrap()
             .get(id)
             .cloned()
+            .flatten()
             .ok_or_else(|| "Unknown repository".into())
     }
 }
@@ -56,7 +58,7 @@ async fn background<T: Send + 'static>(
 }
 
 #[tauri::command]
-pub fn repositories(state: State<'_, Repositories>) -> Vec<PathBuf> {
+pub fn repositories(state: State<'_, Repositories>) -> Vec<Option<PathBuf>> {
     state.roots.lock().unwrap().clone()
 }
 
@@ -185,5 +187,18 @@ mod tests {
             Repositories::load(path).unwrap().get(0).unwrap(),
             temp.path()
         );
+    }
+
+    #[test]
+    fn empty_slots_keep_repository_ids() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("repositories.json");
+        fs::write(&path, r#"[null,"/one"]"#).unwrap();
+        let store = Repositories::load(path.clone()).unwrap();
+        assert!(store.get(0).is_err());
+        assert_eq!(store.get(1).unwrap(), PathBuf::from("/one"));
+        assert_eq!(store.add("/one".into()).unwrap(), 1);
+        assert_eq!(store.add("/two".into()).unwrap(), 2);
+        assert_eq!(fs::read_to_string(path).unwrap(), r#"[null,"/one","/two"]"#);
     }
 }
