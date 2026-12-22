@@ -310,6 +310,8 @@ w.close();
   const entries = () => $$(".entry").map((e) => e.querySelector(".names > span").textContent);
   $$(".tabs button")[1].click();
   await until(() => entries().length === 3);
+  // Every commit shows who made it.
+  assert.ok($$(".entry").every((e) => /^\S{1,2}$/.test(e.querySelector(".person").textContent)));
   type($('input[aria-label="Find commits"]'), "TORCH");
   await until(() => String(entries()) === "Add torch button to scanner");
   type($('input[aria-label="Find commits"]'), "nothing like it");

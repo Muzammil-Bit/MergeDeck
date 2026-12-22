@@ -108,7 +108,7 @@ function answer(cmd, args) {
           title: "Commit " + (args.skip + i),
           time: 1700000000 - i,
           author: "Sam",
-          email: "",
+          email: "Sam@example.invalid",
           parents: 1,
           tags: args.skip + i ? [] : ["v1"],
         })),
@@ -264,6 +264,15 @@ assert.equal($$(".unpushed").length, 1);
 assert.equal($(".entry .chip").textContent, "v1");
 assert.ok($$(".entry").length < 60);
 assert.equal(count("history"), 1);
+// Authors show their initials until their picture is there, and keep them if GitHub does not know them.
+const [known, unknown] = $$(".entry .person");
+assert.match(known.querySelector("img").src, /email=Sam%40example\.invalid&s=64$/);
+assert.equal(known.textContent, "S");
+known.querySelector("img").dispatchEvent(new window.Event("load"));
+await until(() => known.textContent === "" && !known.querySelector("img").hidden);
+Object.defineProperty(unknown.querySelector("img"), "naturalWidth", { value: 420 });
+unknown.querySelector("img").dispatchEvent(new window.Event("load"));
+await until(() => unknown.textContent === "S" && !unknown.querySelector("img"));
 scroll($('[aria-label="Commits"]'), 90 * 46);
 await until(() => $$(".entry").some((e) => e.textContent.includes("Commit 101")));
 assert.deepEqual([last("history").skip, count("history")], [100, 2]);

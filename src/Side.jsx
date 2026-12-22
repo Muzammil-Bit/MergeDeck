@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Archive, ArrowUp, Columns2, Ellipsis, Search, UserPlus, X } from "lucide-react";
-import Avatar from "./Avatar";
+import Avatar, { Person } from "./Avatar";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
@@ -542,6 +542,7 @@ function CommitRow({ repo, item, on, hint, onSelect, onMenu, chosen, movable }) 
           onClick={onSelect}
           onContextMenu={onMenu}
         >
+          <Person name={item.author} email={item.email} />
           <span className="names">
             <span>{item.title}</span>
             <small>

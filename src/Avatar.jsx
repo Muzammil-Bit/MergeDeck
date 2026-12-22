@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import { useFound } from "./avatars";
 import { useSettings } from "./settings";
 
@@ -153,6 +153,35 @@ export function Look({ repo, found, value, size }) {
   const picture = pictureOf(look);
   return picture ? <Picture picture={picture} size={size} /> : <Tile icon={look.icon} tone={look.tone} size={size} />;
 }
+
+// GitHub finds the picture of a person by email, without a sign-in. For people it does not know,
+// it sends a pattern that ignores the size asked for, and their initials say more than that.
+const FACE = 64;
+const faceOf = (email) => email && `https://avatars.githubusercontent.com/u/e?email=${encodeURIComponent(email)}&s=${FACE}`;
+// Rows come and go while scrolling, so remember who has a picture. Failed ones are tried again.
+const faces = new Map();
+
+// People get their profile picture, and their initials until it is there. The colour follows the email, so one person keeps it under different names.
+export const Person = memo(function Person({ name, email }) {
+  const url = faceOf(email);
+  const [face, setFace] = useState(() => faces.get(url));
+  const loaded = (e) => {
+    faces.set(url, e.currentTarget.naturalWidth <= FACE);
+    setFace(faces.get(url));
+  };
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? ["?"];
+  const ends = words.length > 1 ? [words[0], words.at(-1)] : words;
+  const initials = ends.map((word) => [...word][0]).join("").toUpperCase();
+  let sum = 0;
+  for (const letter of (email || name).toLowerCase()) sum = (sum * 31 + letter.codePointAt(0)) >>> 0;
+  const all = Object.values(tones);
+  return (
+    <span className="person" aria-hidden="true" style={{ "--tone": all[sum % all.length][1] }}>
+      {!face && initials}
+      {url && face !== false && <img src={url} alt="" draggable={false} hidden={!face} onLoad={loaded} />}
+    </span>
+  );
+});
 
 export default function Avatar({ repo, size = 20 }) {
   const found = useFound(repo.path);
