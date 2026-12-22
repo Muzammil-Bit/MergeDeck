@@ -600,6 +600,30 @@ fn switches_only_to_real_branches() {
 }
 
 #[test]
+fn reports_the_progress_of_a_switch() {
+    use std::sync::{Arc, Mutex};
+    let repo = repo();
+    go(&repo, "many", true).unwrap();
+    for i in 0..300 {
+        repo.write(&format!("many/{i}"), "text\n");
+    }
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-qm", "many"]);
+    go(&repo, "main", false).unwrap();
+    let seen = Arc::new(Mutex::new(vec![]));
+    let copy = seen.clone();
+    let report = move |text: &str| copy.lock().unwrap().push(text.to_owned());
+    crate::task::scope(u32::MAX, Box::new(report), || go(&repo, "many", false)).unwrap();
+    let seen = seen.lock().unwrap();
+    assert!(
+        seen.iter().any(|t| t.starts_with("Updating files:")),
+        "{seen:?}"
+    );
+    assert!(repo.status().files.is_empty());
+    assert_eq!(repo.read("many/299"), "text\n");
+}
+
+#[test]
 fn switches_a_group_together_or_not_at_all() {
     let (one, two) = (repo(), repo());
     let repos = [(4, one.to_path_buf()), (7, two.to_path_buf())];

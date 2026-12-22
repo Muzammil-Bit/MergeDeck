@@ -207,6 +207,18 @@ fn head(root: &Path) -> Option<String> {
     Some(name.trim_end().to_owned())
 }
 
+/// Runs `git switch` and reports how far it is from the start, not only after two seconds.
+fn checkout(root: &Path, args: &[&str]) -> R<String> {
+    let mut all = vec!["switch", "--progress"];
+    all.extend(args);
+    let options = Options {
+        env: vec![("GIT_PROGRESS_DELAY", "0".into())],
+        login: Login::Ask,
+        ..Options::default()
+    };
+    run_with(root, &all, options)
+}
+
 struct Moved<'a> {
     id: usize,
     root: &'a Path,
@@ -219,8 +231,8 @@ struct Moved<'a> {
 impl Moved<'_> {
     fn back(&self, name: &str) -> R {
         match &self.branch {
-            Some(name) => run_login(self.root, &["switch", "--no-guess", "--", name]),
-            None => run_login(self.root, &["switch", "--detach", &self.commit]),
+            Some(name) => checkout(self.root, &["--no-guess", "--", name]),
+            None => checkout(self.root, &["--detach", &self.commit]),
         }?;
         // The new branch has no commits of its own yet.
         if self.created && !self.commit.is_empty() {
@@ -285,9 +297,8 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
                 step.stash = newest()?.filter(|hash| Some(hash) != before.as_ref());
                 result?;
             }
-            let mut args = vec!["switch"];
-            args.extend(plan.args.iter().map(String::as_str));
-            run_login(root, &args)
+            let args: Vec<_> = plan.args.iter().map(String::as_str).collect();
+            checkout(root, &args)
         };
         let Err(reason) = go() else {
             step.created = plan.args.iter().any(|a| a == "-c");
@@ -318,7 +329,7 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
 
 pub fn detach(root: &Path, hash: &str) -> R {
     valid_hash(hash)?;
-    run_login(root, &["switch", "--detach", hash]).map(drop)
+    checkout(root, &["--detach", hash]).map(drop)
 }
 
 pub fn rename(root: &Path, from: &str, to: &str) -> R {

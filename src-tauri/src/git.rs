@@ -85,6 +85,12 @@ pub fn command(root: &Path, args: &[&str], login: Login) -> Command {
         // Stash passes patterns to other Git commands, and check-ignore refuses the option.
         .args((!matches!(args[0], "stash" | "check-ignore")).then_some("--literal-pathspecs"))
         .args(["-c", "core.quotePath=false"])
+        // Zero means one worker per core. Git writes the files one by one otherwise.
+        .args(
+            ["-c", "checkout.workers=0"]
+                .iter()
+                .filter(|_| args[0] == "switch"),
+        )
         .args(args)
         .env("LC_ALL", "C")
         .env("GIT_TERMINAL_PROMPT", "0");
@@ -176,7 +182,7 @@ fn explain(text: &str) -> String {
     let lines: Vec<_> = text
         .lines()
         .map(|line| line.rsplit('\r').next().unwrap_or(line).trim_end())
-        .filter(|line| !line.starts_with("hint:"))
+        .filter(|line| !line.starts_with("hint:") && !line.starts_with("Updating files:"))
         .map(|line| {
             line.strip_prefix("fatal: ")
                 .or_else(|| line.strip_prefix("error: "))
