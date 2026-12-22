@@ -662,6 +662,12 @@ export default function App({ client, initial, onExitSample }) {
     setMoving(null);
     setHint(null);
   };
+  const cursor = moving && (hint?.blocked ? "blocked" : hint?.branch ? "copy" : "move");
+  useEffect(() => {
+    if (!cursor) return;
+    document.documentElement.dataset.drag = cursor;
+    return () => delete document.documentElement.dataset.drag;
+  }, [cursor]);
   const preview = hint?.next && geometry(hint.next.root, viewport);
   const landing = preview?.panes.find((p) => p.key === hint.next.focus);
   const announcements = {

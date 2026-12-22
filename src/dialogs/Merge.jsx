@@ -87,7 +87,7 @@ export default function Merge({ client, repo, branch, how: first, perform, statu
           <button type="button" className="plain" disabled={busy} onClick={() => close()}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !state?.behind}>
+          <button className="primary" disabled={busy || !state?.behind} aria-busy={busy}>
             <span>{busy ? "Working…" : { merge: "Merge", squash: "Squash and merge", rebase: "Rebase" }[how]}</span>
           </button>
         </div>

@@ -129,7 +129,7 @@ function Buttons({ busy, close, label = "Save" }) {
       <button type="button" className="plain" disabled={busy} onClick={() => close()}>
         Cancel
       </button>
-      <button className="primary" disabled={busy}>
+      <button className="primary" disabled={busy} aria-busy={busy}>
         <span>{busy ? "Saving…" : label}</span>
       </button>
     </div>

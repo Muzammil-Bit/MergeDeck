@@ -286,6 +286,7 @@ function Sync({ repo, group, act, setRemote }) {
       <button
         className="segment"
         disabled={!main.action && !main.run}
+        aria-busy={!!busy}
         title={main.action && t.target}
         onClick={main.run ?? (() => sync(only, main.action))}
       >
@@ -300,6 +301,7 @@ function Sync({ repo, group, act, setRemote }) {
           className="segment more"
           aria-label="More sync options"
           disabled={!reachable.length || !!busy}
+          aria-busy={!!busy}
         >
           <ChevronDown />
         </Menu.Trigger>

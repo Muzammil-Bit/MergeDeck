@@ -143,7 +143,7 @@ function FileRow({ file, on, disabled, onSelect, onMenu, stage }) {
       onClick={onSelect}
       onContextMenu={onMenu}
     >
-      <span onClick={(e) => e.stopPropagation()} className="tick">
+      <span onClick={(e) => e.stopPropagation()} className={"tick" + (isConflict(file) ? " blocked" : "")}>
         <Check
           label={"Include " + file.name}
           checked={file.staged && !file.unstaged}
@@ -262,7 +262,7 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
           </datalist>
         </label>
       )}
-      <button className="primary" disabled={!ready || running}>
+      <button className="primary" disabled={!ready || running} aria-busy={!!running}>
         <span>
           {running
             ? repo.progress || "Committing…"
@@ -399,7 +399,7 @@ function Changes({ repo, files, selected, act, update, openMenu, client, memory 
   return (
     <>
       <div className="all">
-        <label>
+        <label className={conflict || !shown.length ? "blocked" : undefined}>
           <Check
             label="Include all files"
             checked={all && shown.length > 0}

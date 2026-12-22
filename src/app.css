@@ -187,7 +187,47 @@ select {
   background: var(--bg)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23888' stroke-width='1.75' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
     right 7px center / 14px no-repeat;
-  cursor: default;
+  cursor: pointer;
+}
+/* The cursor tells what a click or drag does here. :where keeps these easy to override. */
+:where(
+    button,
+    input[type="checkbox"],
+    input[type="radio"],
+    label:has(> input[type="checkbox"], > input[type="radio"]),
+    .setting:has(> .switch) > label,
+    [role="option"],
+    [role^="menuitem"]
+  ) {
+  cursor: pointer;
+}
+:disabled,
+[data-disabled],
+label:has(> :disabled),
+.tick.blocked,
+.all label.blocked,
+.blocked input[type="checkbox"] {
+  cursor: not-allowed;
+}
+/* Unavailable only because it is working right now. */
+[aria-busy="true"]:disabled {
+  cursor: progress;
+}
+/* A drag keeps its cursor wherever the pointer goes. */
+:root[data-drag="move"] * {
+  cursor: grabbing !important;
+}
+:root[data-drag="copy"] * {
+  cursor: copy !important;
+}
+:root[data-drag="blocked"] * {
+  cursor: no-drop !important;
+}
+.app:has(.resize:active) * {
+  cursor: col-resize !important;
+}
+.app:has(.resize.horizontal:active) * {
+  cursor: row-resize !important;
 }
 ::placeholder {
   color: var(--dim);
@@ -321,6 +361,7 @@ small {
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
+  cursor: text;
 }
 [role="alert"] .plain {
   color: var(--text);
@@ -777,6 +818,7 @@ small {
   place-items: center;
   align-self: stretch;
   padding: 0 9px 0 12px;
+  cursor: default;
 }
 .path {
   display: flex;
@@ -940,6 +982,10 @@ small {
   padding: 0 12px 0 14px;
   border-bottom: 1px solid var(--line);
 }
+/* With several panes open, the header moves its pane. */
+.head.movable {
+  cursor: grab;
+}
 .head strong {
   flex: none;
   max-width: 45%;
@@ -969,6 +1015,7 @@ small {
   tab-size: var(--tab, 4);
   -webkit-user-select: text;
   user-select: text;
+  cursor: text;
 }
 .code .rows > div {
   width: max-content;
@@ -998,6 +1045,7 @@ small {
   text-align: right;
   -webkit-user-select: none;
   user-select: none;
+  cursor: default;
 }
 .line > i + i {
   left: var(--gutter, 46px);
@@ -1254,6 +1302,7 @@ small {
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
+  cursor: text;
 }
 .about small {
   display: flex;
@@ -1343,6 +1392,7 @@ small {
 .pictures input[type="range"] {
   width: min(320px, 80%);
   accent-color: var(--accent);
+  cursor: ew-resize;
 }
 
 .backdrop {

@@ -289,7 +289,7 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
       drop={split ? undefined : { id: "head:" + repo.id, disabled: true }}
     >
       {({ ref, listeners }) => (
-        <header className="head" ref={ref} {...listeners}>
+        <header className={"head" + (split ? " movable" : "")} ref={ref} {...listeners}>
           {split && <strong>{repo.name}</strong>}
           {content}
           {options}

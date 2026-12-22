@@ -443,7 +443,7 @@ export default function Settings({ client, close, tab: first }) {
         </div>
         <div className="buttons">
           {error && <div role="alert">{error}</div>}
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy} aria-busy={busy}>
             <span>{busy ? "Saving…" : "Done"}</span>
           </button>
         </div>

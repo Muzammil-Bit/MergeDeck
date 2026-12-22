@@ -200,7 +200,7 @@ export function Form({ config, close, client }) {
               {cancel}
             </button>
           )}
-          <button className={"primary" + (danger ? " danger" : "")} disabled={busy || !!invalid}>
+          <button className={"primary" + (danger ? " danger" : "")} disabled={busy || !!invalid} aria-busy={busy}>
             <span>{busy ? (config.working ?? "Working…") : confirm}</span>
           </button>
         </div>
