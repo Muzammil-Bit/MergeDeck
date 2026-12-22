@@ -1,26 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import App from "../App";
+import { sampleClient } from "../sample";
 import Welcome from "./Welcome";
-import { client, repository } from "./client";
-import "./desktop.css";
 
-export default function Desktop({ paths, loadError }) {
-  const [repos, setRepos] = useState(() =>
-    // A path's position is its ID, so number them before skipping empty slots.
-    paths?.flatMap((path, id) => (path ? repository(path, id) : [])),
+export function Sample({ onExit }) {
+  const [client] = useState(sampleClient);
+  const [initial, setInitial] = useState(null);
+  useEffect(() => {
+    client.load().then(setInitial);
+  }, []);
+  return (
+    initial && <App client={client} initial={initial} onExitSample={onExit} />
   );
-  const [sample, setSample] = useState(false);
+}
 
-  if (repos?.length)
-    return <App repos={repos} groups={["Local"]} openFolder={client.open} />;
-  if (sample) return <App onExitSample={() => setSample(false)} />;
+export default function Desktop({ client, loaded, loadError }) {
+  const [initial, setInitial] = useState(loaded);
+  const [sample, setSample] = useState(false);
+  if (initial?.repos.length) return <App client={client} initial={initial} />;
+  if (sample) return <Sample onExit={() => setSample(false)} />;
   return (
     <Welcome
       loadError={loadError}
       onSample={() => setSample(true)}
       onOpen={async () => {
         const repo = await client.open();
-        if (repo) setRepos([repo]);
+        if (repo) setInitial({ projects: [], ...initial, repos: [repo] });
       }}
     />
   );

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/cache.mjs && npm run build && node tests/desktop.mjs && node tests/editor.mjs",
+    "test": "node tests/cache.mjs && node tests/diff.mjs && npm run build && node tests/desktop.mjs && node tests/editor.mjs",
     "preview": "vite preview",
     "desktop": "tauri dev",
     "desktop:build": "tauri build --no-bundle",
@@ -15,9 +15,8 @@
     "bench": "node scripts/benchmark.mjs"
   },
   "dependencies": {
-    "@base-ui/react": "^1.9.0",
+    "@base-ui/react": "^1.10.0",
     "@dnd-kit/core": "^6.3.1",
-    "@radix-ui/react-dialog": "^1.3.4",
     "@tauri-apps/api": "2.12.5",
     "lucide-react": "^1.92.0",
     "react": "^19.3.1",

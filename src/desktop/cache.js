@@ -1,5 +1,5 @@
-// Active panes own their data. This shared LRU retains only recent snapshots
-// and raw patches, never parsed line arrays or React elements.
+// Active panes own their data. This shared LRU retains only recent raw
+// patches, never parsed line arrays or React elements.
 export class RepositoryCache {
   #entries = new Map();
   #bytes = 0;
@@ -29,14 +29,8 @@ export class RepositoryCache {
 
   put(key, value, generation) {
     this.delete(key);
-    // Approximate UTF-16 storage and per-file object overhead.
-    const size =
-      256 +
-      2 * key.length +
-      (typeof value === "string"
-        ? 2 * value.length
-        : 2 * value.branch.length +
-          value.files.reduce((n, f) => n + 160 + 2 * f.name.length, 0));
+    // Approximate UTF-16 storage and per-entry object overhead.
+    const size = 256 + 2 * key.length + 2 * value.length;
     if (size > this.budget) return;
     this.#entries.set(key, { value, size, generation });
     this.#bytes += size;

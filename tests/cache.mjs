@@ -16,23 +16,3 @@ assert.equal(cache.get("11:c"), "other");
 cache.put("2:x", "x".repeat(300));
 assert.equal(cache.get("11:c"), undefined);
 console.log("Cache bounds and invalidation passed");
-
-import { diffRows } from "../src/desktop/diff.js";
-for (const raw of [
-  "",
-  "\n",
-  "one\ntwo",
-  "one\n\n",
-  "+🌲\n-二\n",
-  "a\n".repeat(100000),
-]) {
-  const expected = raw.split("\n");
-  if (!expected.at(-1)) expected.pop();
-  const rows = diffRows(raw);
-  assert.equal(rows.length, expected.length);
-  for (const start of [0, 1, 99990])
-    assert.deepEqual(
-      rows.slice(start, start + 20),
-      expected.slice(start, start + 20),
-    );
-}

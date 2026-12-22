@@ -9,7 +9,7 @@ import {
   KeyboardSensor,
 } from "@dnd-kit/core";
 
-// One element can be a drag source, a drop target, or both (tabs are both).
+// One element can be a drag source, a drop target, or both.
 // The render prop gets a ref, the sensor listeners and the drag state.
 export function Dnd({ drag, drop, children }) {
   const source = useDraggable({
@@ -20,7 +20,7 @@ export function Dnd({ drag, drop, children }) {
   const target = useDroppable({
     id: drop?.id ?? "drag-only:" + drag.id,
     data: drop?.data,
-    disabled: !drop,
+    disabled: !drop || drop.disabled,
   });
   const { setNodeRef: setSource } = source,
     { setNodeRef: setTarget } = target;
@@ -71,7 +71,7 @@ export function dragPoint({ active, activatorEvent, delta }) {
   return keyPoint ?? (rect ? center(rect) : null);
 }
 
-// The smallest drop target under the point wins, so a tab beats the pane around it.
+// The pane under the point is the target.
 export function underPoint({
   pointerCoordinates,
   collisionRect,
@@ -79,20 +79,12 @@ export function underPoint({
   droppableContainers,
 }) {
   const p = pointerCoordinates ?? keyPoint ?? center(collisionRect);
-  const contains = (r) =>
-    r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   return droppableContainers
     .map((c) => ({ c, r: droppableRects.get(c.id) }))
-    .filter(({ c, r }) => {
-      if (!contains(r)) return false;
-      // A scrolled tab can extend over its neighbor in the measured rectangles.
-      const data = c.data.current;
-      return (
-        data?.type !== "tab" ||
-        contains(droppableRects.get("strip:" + data.target))
-      );
-    })
-    .sort((a, b) => a.r.width * a.r.height - b.r.width * b.r.height)
+    .filter(
+      ({ r }) =>
+        r && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom,
+    )
     .map(({ c, r }) => ({
       id: c.id,
       data: { droppableContainer: c, value: r },
@@ -127,10 +119,8 @@ function snapToSpots(event, { context }) {
     const r = droppableRects.get(c.id);
     if (!r) continue;
     for (const [fx, fy] of spots) {
-      const strip = droppableRects.get("strip:" + c.data.current.target);
-      const top = strip?.bottom ?? r.top;
       const dx = r.left + r.width * fx - from.x,
-        dy = top + (r.bottom - top) * fy - from.y,
+        dy = r.top + r.height * fy - from.y,
         along = dx * dir[0] + dy * dir[1],
         across = Math.abs(dx * dir[1] - dy * dir[0]);
       if (along > 4 && along + across * 2 < score) {
@@ -151,7 +141,7 @@ export function useRelaySensors() {
   return useSensors(
     // A short move before a drag starts keeps plain clicks working.
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    // A long press on touch, so the sidebar still scrolls with a swipe.
+    // A long press on touch, so lists still scroll with a swipe.
     useSensor(TouchSensor, {
       activationConstraint: { delay: 220, tolerance: 6 },
     }),

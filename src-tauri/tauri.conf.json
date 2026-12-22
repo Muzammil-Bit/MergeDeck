@@ -15,14 +15,14 @@
         "title": "Relay",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 12, "y": 23 },
-        "backgroundColor": "#14171b",
+        "trafficLightPosition": { "x": 18, "y": 28 },
+        "backgroundColor": "#1c1e21",
         "width": 1240,
         "height": 800,
         "resizable": true,
         "fullscreen": false,
         "minWidth": 700,
-        "minHeight": 665
+        "minHeight": 480
       }
     ],
     "security": {
