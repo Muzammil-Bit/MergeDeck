@@ -1,0 +1,88 @@
+<p align="center">
+  <img src="docs/icon.png" width="112" alt="">
+</p>
+
+<h1 align="center">Merge Deck</h1>
+
+<p align="center">
+  A fast, calm Git client for work that spans more than one repository.
+</p>
+
+![Merge Deck showing changes in four repositories, with single lines picked for the next commit](docs/screenshots/changes.webp)
+
+One feature often touches the app, the API and the website. Most Git clients show you one repository at a time, so you switch windows, repeat the same commit message and hope that no push was forgotten.
+
+Merge Deck puts those repositories into one project. You see every branch, change and unpushed commit together, and you can act on all of them at once.
+
+## Why Merge Deck
+
+### One feature, one commit message
+
+Write the message once and commit in every repository that has something ready. Push all and pull all work the same way. Repositories that need a decision from you are named, not guessed at.
+
+### Commit exactly what you mean
+
+Click line numbers to pick single lines, or tick whole files. Keep the fix, leave the experiment for later, and never open a staging prompt again.
+
+### See both sides of a change
+
+Open repositories next to each other and check that the endpoint and the button calling it agree. Drag them into any layout you like.
+
+![The API and the web app open next to each other in the light theme](docs/screenshots/side-by-side.webp)
+
+### Switch branches together
+
+If a branch exists in several repositories, one click moves all of them. If one cannot switch, none of them do, so you never end up halfway.
+
+![The branch menu offering to switch several repositories at once](docs/screenshots/branches.webp)
+
+### A history you can work with
+
+Search by message, author or hash, and compare branches. Drag commits to reorder them, squash them, or copy them to another branch.
+
+![The history of a repository with the details of one commit](docs/screenshots/history.webp)
+
+### Room for mistakes
+
+Undo the last commit, a discard or a reset. Resolve merge conflicts one at a time and reopen a file if you chose wrong.
+
+## Built to stay out of the way
+
+- **Quick with big diffs.** Only the lines on screen are drawn, however long the file is.
+- **Always current.** Changes from your editor or terminal show up by themselves.
+- **Made for the keyboard.** <kbd>⌘K</kbd> finds any action, <kbd>⌘P</kbd> any repository and <kbd>⌘B</kbd> any branch.
+- **Your own Git.** It uses the Git you have installed, with your hooks, credentials and settings.
+- **No account.** Your code goes only to your own remotes. To show profile pictures, the history asks GitHub using the email addresses of commit authors.
+
+It also covers stashes, tags, worktrees, rebasing, image diffs, Git LFS, co-authors, and light and dark themes.
+
+## Try it
+
+Merge Deck is at version 0.1 and has no ready-made downloads yet, so you build it yourself. It is developed on macOS. The code has support for Windows and Linux, but expect rough edges there.
+
+You need [Git](https://git-scm.com), [Node.js](https://nodejs.org), [Rust](https://rustup.rs) 1.92 or newer, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
+```sh
+git clone https://github.com/Muzammil-Bit/Relay.git
+cd Relay
+npm install
+npm run desktop
+```
+
+Not ready to open your own work? Choose **Try a sample project** on the first screen. It never touches your files.
+
+For an optimised build, run `npm run desktop:build`. The app ends up in `src-tauri/target/release`.
+
+## Development
+
+Merge Deck is a [Tauri](https://tauri.app) app: React draws the interface, and Rust runs Git.
+
+| Command | What it does |
+| --- | --- |
+| `npm run desktop` | Starts the app and reloads it as you edit |
+| `npm run dev` | Opens the interface with sample data in a browser |
+| `npm test` | Builds the interface and runs its tests |
+| `cargo test` | Tests the Git backend. Run it in `src-tauri` |
+| `npm run bench` | Measures start-up, file switching and memory |
+
+<sub>The project and people in the screenshots are made up.</sub>
