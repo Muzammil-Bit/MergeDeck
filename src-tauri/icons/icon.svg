@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- An R made of branches: one leaves the line and comes back, and a new one starts there. -->
+  <!-- A deck of layers, with two branches that merge on the top one. -->
   <defs>
     <linearGradient id="tile" x1=".3" y1="0" x2=".7" y2="1">
       <stop offset="0" stop-color="#7db0ff"/><stop offset=".45" stop-color="#3478ea"/><stop offset="1" stop-color="#1a4bb0"/>
@@ -16,12 +16,13 @@
   <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)" filter="url(#drop)"/>
   <path d="M286 100H738A186 186 0 0 1 924 286V400C924 474 770 506 512 506S100 474 100 400V286A186 186 0 0 1 286 100Z" fill="url(#light)"/>
   <rect x="106" y="106" width="812" height="812" rx="180" fill="none" stroke="url(#edge)" stroke-width="12"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#raise)" transform="translate(35 35) scale(.93)">
-    <path d="M372 300V738" stroke="#fff" stroke-width="74"/>
-    <path d="M372 300H530C616 300 664 348 664 416S616 532 530 532H372" stroke="#fff" stroke-width="74"/>
-    <path d="M520 532C600 548 650 600 660 724" stroke="#fff" stroke-width="74"/>
-    <circle cx="372" cy="300" r="62" fill="#2f6fe0" stroke="#fff" stroke-width="44"/>
-    <circle cx="372" cy="738" r="62" fill="#2f6fe0" stroke="#fff" stroke-width="44"/>
-    <circle cx="662" cy="738" r="62" fill="#2f6fe0" stroke="#fff" stroke-width="44"/>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none" filter="url(#raise)">
+    <path d="M512 516 806 676 512 836 218 676Z" fill="#7fa9f0" stroke="#7fa9f0" stroke-width="52" opacity="1"/>
+    <path d="M512 386 806 546 512 706 218 546Z" fill="#bcd3fa" stroke="#bcd3fa" stroke-width="52" opacity="1"/>
+    <path d="M512 256 806 416 512 576 218 416Z" fill="#fff" stroke="#fff" stroke-width="52" opacity="1"/>
+    <g stroke="#2563d0" stroke-width="42">
+      <path d="M344 424H676M430 336H462C530 336 520 424 590 424"/>
+      <g fill="#2563d0" stroke="none"><circle cx="340" cy="424" r="42"/><circle cx="436" cy="336" r="42"/><circle cx="676" cy="424" r="54"/></g>
+    </g>
   </g>
 </svg>
