@@ -3,7 +3,7 @@ use crate::{
     avatar,
     branches::{self, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
-    conflict::{self, Finish, Operation, Side},
+    conflict::{self, Choice, Finish, Operation, Side},
     diff::{self, Ranges, Target, View},
     git::{self, R},
     history,
@@ -198,6 +198,20 @@ pub enum Call {
         id: usize,
         files: Vec<String>,
         side: Side,
+    },
+    Conflict {
+        id: usize,
+        file: String,
+    },
+    ResolveWith {
+        id: usize,
+        file: String,
+        tag: String,
+        choices: Vec<Choice>,
+    },
+    Reopen {
+        id: usize,
+        file: String,
     },
     Finish {
         id: usize,
@@ -468,6 +482,14 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         Call::Merge { id, other, squash } => json(branches::merge(&at(id)?, &other, squash)?),
         Call::Rebase { id, onto } => json(branches::rebase(&at(id)?, &onto)?),
         Call::Resolve { id, files, side } => json(conflict::resolve(&at(id)?, &files, side)?),
+        Call::Conflict { id, file } => json(conflict::pieces(&at(id)?, &file)?),
+        Call::ResolveWith {
+            id,
+            file,
+            tag,
+            choices,
+        } => json(conflict::resolve_with(&at(id)?, &file, &tag, &choices)?),
+        Call::Reopen { id, file } => json(conflict::reopen(&at(id)?, &file)?),
         Call::Finish { id, action } => json(conflict::finish(&at(id)?, action)?),
         Call::Worktrees { id } => json(branches::worktrees(&at(id)?)?),
         Call::AddWorktree {

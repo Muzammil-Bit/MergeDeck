@@ -444,6 +444,10 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
     if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
     if (cmd === "diff") return { raw: "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
+    if (cmd === "conflict") {
+      const clash = (n) => ({ ours: `our ${n}\n`, theirs: `their ${n}\n` });
+      return { tag: "c1", pieces: [clash(1), { text: "same\n".repeat(50) }, clash(2)] };
+    }
     if (cmd === "status") {
       if (broken[args.id]) throw broken[args.id];
       return statusOf("trunk", [], { upstream: null, remotes: [], ...status });
@@ -485,5 +489,22 @@ await stuck.until(() => stuck.$(".operation"));
 assert.match(stuck.$(".operation").textContent, /Rebasing topic onto main \(2 of 3\).*1 conflict left/);
 assert.ok(stuck.byText(".operation button", "Continue").disabled);
 assert.equal(stuck.$(".commit"), null);
+// Every conflict gets its own answer, and only then the file can be resolved.
+await stuck.until(() => stuck.$$(".clash").length === 2);
+assert.match(stuck.$(".fold").textContent, /Show 44 lines/);
+const answers = (i) => [...stuck.$$(".clash")[i].querySelectorAll("header button")];
+assert.deepEqual(answers(0).map((b) => b.textContent), ["Use main", "Use topic", "Use both"]);
+const resolveFile = () => stuck.byText(".conflict button", "Resolve file");
+answers(0)[1].click();
+await stuck.until(() => /1 of 2 conflicts decided/.test(stuck.$(".conflict").textContent));
+assert.ok(resolveFile().disabled);
+answers(1)[2].click();
+await stuck.until(() => !resolveFile().disabled);
+resolveFile().click();
+await stuck.until(() => /Resolved a.txt/.test(stuck.$(".notice")?.textContent));
+const resolved = stuck.heard.find(([cmd]) => cmd === "resolveWith")[1];
+assert.deepEqual(plain(resolved), { id: 0, file: "a.txt", tag: "c1", choices: ["theirs", "both"] });
+stuck.byText(".notice button", "Undo").click();
+await stuck.until(() => stuck.heard.some(([cmd]) => cmd === "reopen"));
 for (const { w } of [back, gaps, damaged, stuck]) w.close();
 console.log("Desktop interactions passed");

@@ -144,7 +144,8 @@ fn working(root: &Path, file: &Target, unborn: bool, view: View) -> R<Vec<u8>> {
     }
 }
 
-fn tag(raw: &[u8]) -> String {
+/// Proves later that both sides still mean the same content.
+pub fn tag(raw: &[u8]) -> String {
     let mut hasher = DefaultHasher::new();
     hasher.write(raw);
     format!("{:016x}", hasher.finish())

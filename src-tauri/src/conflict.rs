@@ -1,5 +1,5 @@
 //! Merges, rebases and other operations that can stop halfway.
-use crate::diff::inside;
+use crate::diff::{content, inside, tag};
 use crate::git::{LIMIT, Login, Options, R, dirs, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -132,6 +132,138 @@ pub fn resolve(root: &Path, files: &[String], side: Side) -> R {
         }
     }
     Ok(())
+}
+
+/// A part of a file with conflicts: text both sides agree on, or a place to decide.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(untagged)]
+pub enum Piece {
+    Same { text: String },
+    Clash { ours: String, theirs: String },
+}
+
+#[derive(Serialize)]
+pub struct Pieces {
+    pub tag: String,
+    pub pieces: Vec<Piece>,
+}
+
+const UNCLEAR: &str = "The conflict markers in this file are incomplete.";
+
+pub fn split(text: &str) -> R<Vec<Piece>> {
+    enum At {
+        Same,
+        Ours,
+        Base,
+        Theirs,
+    }
+    let mut pieces = vec![];
+    let (mut same, mut ours, mut theirs) = (String::new(), String::new(), String::new());
+    let mut at = At::Same;
+    for line in text.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\r', '\n']);
+        let marks = |mark: &str| {
+            bare.strip_prefix(mark)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+        };
+        match at {
+            At::Same if marks("<<<<<<<") => {
+                if !same.is_empty() {
+                    let text = std::mem::take(&mut same);
+                    pieces.push(Piece::Same { text });
+                }
+                at = At::Ours;
+            }
+            At::Same => same += line,
+            At::Ours if marks("|||||||") => at = At::Base,
+            At::Ours | At::Base if bare == "=======" => at = At::Theirs,
+            At::Theirs if marks(">>>>>>>") => {
+                pieces.push(Piece::Clash {
+                    ours: std::mem::take(&mut ours),
+                    theirs: std::mem::take(&mut theirs),
+                });
+                at = At::Same;
+            }
+            // The text itself has a line like a marker, so nobody can tell the sides apart.
+            _ if bare == "=======" || marks("<<<<<<<") || marks(">>>>>>>") => {
+                return Err(UNCLEAR.into());
+            }
+            At::Ours => ours += line,
+            At::Base => {}
+            At::Theirs => theirs += line,
+        }
+    }
+    if !matches!(at, At::Same) {
+        return Err(UNCLEAR.into());
+    }
+    if !same.is_empty() {
+        pieces.push(Piece::Same { text: same });
+    }
+    Ok(pieces)
+}
+
+pub fn pieces(root: &Path, file: &str) -> R<Pieces> {
+    let raw = content(root, None, file)?;
+    let text = std::str::from_utf8(&raw).map_err(|_| "This is not a text file.")?;
+    Ok(Pieces {
+        tag: tag(&raw),
+        pieces: split(text)?,
+    })
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub enum Choice {
+    Ours,
+    Theirs,
+    /// Our lines first, then theirs.
+    Both,
+}
+
+fn unmerged(root: &Path, file: &str) -> R<bool> {
+    Ok(!run(root, &["ls-files", "--unmerged", "--", file])?.is_empty())
+}
+
+/// Write the file with one choice for every conflict, in order.
+pub fn resolve_with(root: &Path, file: &str, expected: &str, choices: &[Choice]) -> R {
+    let Pieces { tag, pieces } = self::pieces(root, file)?;
+    let clashes = pieces
+        .iter()
+        .filter(|p| matches!(p, Piece::Clash { .. }))
+        .count();
+    if tag != expected || clashes != choices.len() {
+        return Err("This file changed. Review its conflicts again.".into());
+    }
+    if !unmerged(root, file)? {
+        return Err("This conflict is already resolved.".into());
+    }
+    let mut choices = choices.iter();
+    let text: String = pieces
+        .iter()
+        .map(|piece| match piece {
+            Piece::Same { text } => text.clone(),
+            Piece::Clash { ours, theirs } => match choices.next() {
+                Some(Choice::Theirs) => theirs.clone(),
+                Some(Choice::Both) => format!("{ours}{theirs}"),
+                _ => ours.clone(),
+            },
+        })
+        .collect();
+    std::fs::write(root.join(file), text).map_err(|e| e.to_string())?;
+    run_login(root, &["add", "--", file]).map(drop)
+}
+
+/// Bring the conflicts of a file back after it was resolved.
+pub fn reopen(root: &Path, file: &str) -> R {
+    inside(file)?;
+    // Git remembers conflicts even after the commit. Then, or without that record,
+    // a checkout would overwrite the file with something else.
+    if operation(root).is_none()
+        || run(root, &["ls-files", "--resolve-undo", "--", file])?.is_empty()
+    {
+        return Err("This conflict can no longer be brought back.".into());
+    }
+    run_login(root, &["checkout", "-q", "--merge", "--", file]).map(drop)
 }
 
 #[derive(Deserialize, PartialEq, Clone, Copy)]

@@ -3,7 +3,7 @@ use crate::{
     avatar,
     branches::{self, Blocked, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
-    conflict::{self, Finish, Side, operation},
+    conflict::{self, Choice, Finish, Piece, Side, operation},
     diff::{self, Patch, Ranges, Target, View},
     git::{Change, LIMIT, R, Snapshot, dirs, root, run, status},
     history, setup,
@@ -731,6 +731,62 @@ fn compares_and_merges_with_conflicts() {
     assert_eq!(repo.read("base"), "topic\n");
     assert_eq!(repo.titles()[0], "Merge branch 'topic' into main");
     assert_eq!(branches::compare(&repo, topic).unwrap().behind, 0);
+}
+
+#[test]
+fn resolves_each_conflict_on_its_own() {
+    let repo = repo();
+    let text = |a: &str, b: &str| format!("top\r\n{a}\r\n1\r\n2\r\n3\r\n4\r\n{b}\r\nend\r\n");
+    repo.commit("f", &text("a", "b"), "start");
+    go(&repo, "topic", true).unwrap();
+    repo.commit("f", &text("their a", "their b"), "theirs");
+    go(&repo, "main", false).unwrap();
+    repo.commit("f", &text("our a", "our b"), "ours");
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+
+    let found = conflict::pieces(&repo, "f").unwrap();
+    assert_eq!(found.pieces.len(), 5);
+    assert_eq!(
+        found.pieces[1],
+        Piece::Clash {
+            ours: "our a\r\n".into(),
+            theirs: "their a\r\n".into()
+        }
+    );
+    let with = |tag: &str, choices: &[Choice]| conflict::resolve_with(&repo, "f", tag, choices);
+    assert!(with(&found.tag, &[Choice::Ours]).is_err());
+    assert!(with("old", &[Choice::Ours, Choice::Ours]).is_err());
+    with(&found.tag, &[Choice::Theirs, Choice::Both]).unwrap();
+    assert_eq!(repo.read("f"), text("their a", "our b\r\ntheir b"));
+    assert_ne!(repo.file("f").code, "Conflict");
+
+    // The conflict can come back, but only while Git still knows it.
+    conflict::reopen(&repo, "f").unwrap();
+    assert_eq!(repo.file("f").code, "Conflict");
+    let again = conflict::pieces(&repo, "f").unwrap();
+    assert_eq!(again.pieces.len(), 5);
+    with(&again.tag, &[Choice::Ours, Choice::Ours]).unwrap();
+    conflict::finish(&repo, Finish::Continue).unwrap();
+    assert!(conflict::reopen(&repo, "f").is_err());
+    assert_eq!(repo.read("f"), text("our a", "our b"));
+}
+
+#[test]
+fn never_guesses_where_a_conflict_ends() {
+    let ok = "<<<<<<< a\n1\n||||||| base\n0\n=======\n2\n>>>>>>> b\n";
+    let clash = Piece::Clash {
+        ours: "1\n".into(),
+        theirs: "2\n".into(),
+    };
+    assert_eq!(conflict::split(ok).unwrap(), [clash]);
+    assert_eq!(conflict::split("title\n=======\n").unwrap().len(), 1);
+    for unclear in [
+        "<<<<<<< a\n1\n",
+        "<<<<<<< a\ntitle\n=======\n1\n=======\n2\n>>>>>>> b\n",
+        "<<<<<<< a\n1\n>>>>>>> b\n",
+    ] {
+        assert!(conflict::split(unclear).is_err(), "{unclear}");
+    }
 }
 
 #[test]

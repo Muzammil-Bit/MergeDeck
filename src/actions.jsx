@@ -102,6 +102,19 @@ export function createActions(ctx) {
   }
   const noDraft = { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] };
 
+  const resolved = (repo, files) =>
+    notify(`Resolved ${files.length === 1 ? nameOf(files[0]) : plural(files.length, "file")}`, false, {
+      label: "Undo",
+      run: () =>
+        write(
+          repo.id,
+          async () => {
+            for (const file of files) await git("reopen", { id: repo.id, file });
+          },
+          { file: files[0] },
+        ),
+    });
+
   const quietly = (work) => work.catch((e) => notify(problem(e).text, true));
 
   const act = {
@@ -584,8 +597,17 @@ export function createActions(ctx) {
         run: () => perform(repo.id, () => git("finish", { id: repo.id, action })),
       });
     },
-    resolve(repo, files, side) {
-      return write(repo.id, () => git("resolve", { id: repo.id, files, side }));
+    async resolve(repo, files, side) {
+      if (!(await write(repo.id, () => git("resolve", { id: repo.id, files, side })))) return false;
+      // Bringing back a file that was edited by hand would lose those edits.
+      if (side !== "done") resolved(repo, files);
+      return true;
+    },
+    // One choice for every conflict in a file.
+    async resolveWith(repo, file, tag, choices) {
+      if (!(await write(repo.id, () => git("resolveWith", { id: repo.id, file, tag, choices })))) return false;
+      resolved(repo, [file]);
+      return true;
     },
 
     // Remotes

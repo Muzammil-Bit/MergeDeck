@@ -5,6 +5,7 @@ import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { Dot, Path, useSelection } from "./Side";
 import { Benchmark } from "./desktop/benchmark";
+import ConflictView from "./diff/ConflictView";
 import DiffView, { DiffOptions } from "./diff/DiffView";
 import { targetOf } from "./actions";
 import { isBusy, isConflict, isLocked, plural, problem, short } from "./repo";
@@ -62,6 +63,42 @@ function Working({ client, repo, file, head, act, update, openMenu, openInside, 
   const selectable = !conflict && !file.from && !file.sub && file.code !== "T" && !file.name.endsWith("/");
   const deep = file.name.endsWith("/");
   const marked = conflict && parsed ? (parsed.raw.match(/^\+<{7}( |$)/gm)?.length ?? 0) : 0;
+  const diff = (
+    <DiffView
+      client={client}
+      id={repo.id}
+      name={file.name}
+      generation={repo.seen}
+      source={{
+        key: repo.id + ":" + file.name,
+        load: (view) =>
+          client.git("diff", { id: repo.id, file: targetOf(file), unborn: repo.status.unborn, view }),
+      }}
+      lines={
+        selectable && {
+          locked: isLocked(repo),
+          stage: (lines, tag, view) =>
+            act.write(repo.id, () => client.git("stageLines", { id: repo.id, file: file.name, tag, view, lines }), {
+              file: file.name,
+            }),
+          discard:
+            file.code === "M"
+              ? (what, lines, tag, view) => act.discardLines(repo, file, what, lines, tag, view)
+              : null,
+        }
+      }
+      pictures={{
+        before: file.code !== "?" && file.code !== "A" && { at: "HEAD", file: file.from ?? file.name },
+        after: file.code !== "D" && { at: null, file: file.name },
+      }}
+      actions={conflict && <Conflict {...{ repo, file, act, marked }} />}
+      openInside={file.sub && openInside ? () => openInside(repo, file.name) : null}
+      launch={file.code !== "D" && (() => act.launch(repo, file.name))}
+      finding={repo.finding}
+      onRead={setParsed}
+      {...{ setFinding, whole, memory, openMenu }}
+    />
+  );
   return (
     <>
       {head(
@@ -78,41 +115,10 @@ function Working({ client, repo, file, head, act, update, openMenu, openInside, 
         <div className="empty card">
           <p>This folder is a Git repository of its own.</p>
         </div>
+      ) : conflict ? (
+        <ConflictView {...{ client, repo, file, act, memory }} sides={sidesOf(repo.status)} fallback={diff} />
       ) : (
-        <DiffView
-          client={client}
-          id={repo.id}
-          name={file.name}
-          generation={repo.seen}
-          source={{
-            key: repo.id + ":" + file.name,
-            load: (view) =>
-              client.git("diff", { id: repo.id, file: targetOf(file), unborn: repo.status.unborn, view }),
-          }}
-          lines={
-            selectable && {
-              locked: isLocked(repo),
-              stage: (lines, tag, view) =>
-                act.write(repo.id, () => client.git("stageLines", { id: repo.id, file: file.name, tag, view, lines }), {
-                  file: file.name,
-                }),
-              discard:
-                file.code === "M"
-                  ? (what, lines, tag, view) => act.discardLines(repo, file, what, lines, tag, view)
-                  : null,
-            }
-          }
-          pictures={{
-            before: file.code !== "?" && file.code !== "A" && { at: "HEAD", file: file.from ?? file.name },
-            after: file.code !== "D" && { at: null, file: file.name },
-          }}
-          actions={conflict && <Conflict {...{ repo, file, act, marked }} />}
-          openInside={file.sub && openInside ? () => openInside(repo, file.name) : null}
-          launch={file.code !== "D" && (() => act.launch(repo, file.name))}
-          finding={repo.finding}
-          onRead={setParsed}
-          {...{ setFinding, whole, memory, openMenu }}
-        />
+        diff
       )}
     </>
   );
