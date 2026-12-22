@@ -969,8 +969,23 @@ small {
   align-items: center;
   gap: 6px;
 }
+/* The options button and the length count sit inside the field, centred by the row. */
+.summary {
+  position: relative;
+}
+.summary input {
+  padding-right: 32px;
+}
+.summary input:has(+ .warn) {
+  padding-right: 60px;
+}
 .summary .icon {
-  margin-right: -4px;
+  position: absolute;
+  right: 4px;
+}
+.summary .warn {
+  position: absolute;
+  right: 32px;
 }
 .coauthors svg {
   color: var(--dim);
