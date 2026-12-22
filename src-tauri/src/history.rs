@@ -1,9 +1,9 @@
 //! Reading and rewriting history.
 use crate::branches::{Switch, commit_of, switch};
 use crate::conflict::settle;
-use crate::diff::{empty_tree, valid_hash};
+use crate::diff::{empty_tree, inside, valid_hash};
 use crate::git::{LIMIT, Login, Options, R, dirs, run, run_login, run_with};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Serialize)]
@@ -16,6 +16,17 @@ pub struct Commit {
     pub time: u64,
     pub tags: Vec<String>,
     pub title: String,
+    /// The name a file had in this commit, when the history of that file is shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
+}
+
+/// Narrows the history down to a text or to one file.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Only {
+    pub search: Option<String>,
+    pub file: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -28,10 +39,54 @@ pub struct Page {
 
 const PAGE: usize = 100;
 
-pub fn history(root: &Path, tip: &str, without: Option<&str>, skip: usize) -> R<Page> {
+// Commits whose message or author has the text, or whose hash starts with it.
+fn matching(root: &Path, tip: &str, hidden: Option<&str>, text: &str) -> R<Vec<String>> {
+    let list = |filter: String| {
+        let mut args = vec!["rev-list", "-i", "--fixed-strings", &filter, tip];
+        args.extend(hidden);
+        args.push("--");
+        let options = Options {
+            limit: 32 * LIMIT,
+            ..Options::default()
+        };
+        run_with(root, &args, options)
+    };
+    // Git only finds commits that match all of its filters, so ask for each one separately.
+    let (by_text, by_author) = std::thread::scope(|s| {
+        let by_text = s.spawn(|| list(format!("--grep={text}")));
+        (by_text.join().unwrap(), list(format!("--author={text}")))
+    });
+    let mut found: Vec<_> = by_text?.lines().map(str::to_owned).collect();
+    found.extend(by_author?.lines().map(str::to_owned));
+    if text.len() >= 4
+        && text.bytes().all(|b| b.is_ascii_hexdigit())
+        && let Ok(hash) = commit_of(root, text)
+        && run(root, &["merge-base", "--is-ancestor", &hash, tip]).is_ok()
+    {
+        found.push(hash);
+    }
+    Ok(found)
+}
+
+pub fn history(root: &Path, tip: &str, without: Option<&str>, skip: usize, only: &Only) -> R<Page> {
     let tip = commit_of(root, tip)?;
     let hidden = without.map(|name| commit_of(root, name)).transpose()?;
     let hidden = hidden.map(|id| format!("^{id}"));
+    let search = only.search.as_deref().map(str::trim);
+    let found = match search.filter(|text| !text.is_empty()) {
+        Some(text) => Some(matching(root, &tip, hidden.as_deref(), text)?),
+        None => None,
+    };
+    if found.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(Page {
+            commits: vec![],
+            local: vec![],
+            more: false,
+        });
+    }
+    if let Some(file) = &only.file {
+        inside(file)?;
+    }
     let (log, local) = std::thread::scope(|s| {
         let local = s.spawn(|| {
             if skip > 0 || run(root, &["remote"]).is_ok_and(|r| r.is_empty()) {
@@ -52,34 +107,53 @@ pub fn history(root: &Path, tip: &str, without: Option<&str>, skip: usize) -> R<
             "--decorate=full",
             "--decorate-refs=refs/tags/",
             "--format=%H%x00%P%x00%aN%x00%aE%x00%at%x00%D%x00%s",
-            &tip,
         ];
-        args.extend(hidden.as_deref());
-        args.push("--");
-        (run(root, &args), local.join().unwrap())
+        let input = found.map(|list| list.join("\n"));
+        if input.is_some() {
+            args.extend(["--no-walk=sorted", "--stdin"]);
+        } else {
+            args.push(&tip);
+            args.extend(hidden.as_deref());
+            if only.file.is_some() {
+                args.extend(["--follow", "--name-only"]);
+            }
+            args.push("--");
+            args.extend(only.file.as_deref());
+        }
+        let options = Options {
+            input: input.as_deref().map(str::as_bytes),
+            ..Options::default()
+        };
+        (run_with(root, &args, options), local.join().unwrap())
     });
-    let mut commits = log?
-        .lines()
-        .map(|line| {
-            let fields: Vec<_> = line.splitn(7, '\0').collect();
-            let [hash, parents, author, email, time, refs, title] = fields[..] else {
-                return Err("Cannot read the history".to_owned());
-            };
-            Ok(Commit {
-                hash: hash.into(),
-                parents: parents.split_whitespace().count(),
-                author: author.into(),
-                email: email.into(),
-                time: time.parse().unwrap_or(0),
-                tags: refs
-                    .split(", ")
-                    .filter_map(|r| r.strip_prefix("tag: refs/tags/"))
-                    .map(str::to_owned)
-                    .collect(),
-                title: title.into(),
-            })
+    let log = log?;
+    let mut lines = log.lines().filter(|line| !line.is_empty()).peekable();
+    let mut commits = std::iter::from_fn(|| {
+        let line = lines.next()?;
+        // The file name follows its commit. Merges come without one.
+        Some((line, lines.next_if(|next| !next.contains('\0'))))
+    })
+    .map(|(line, file)| {
+        let fields: Vec<_> = line.splitn(7, '\0').collect();
+        let [hash, parents, author, email, time, refs, title] = fields[..] else {
+            return Err("Cannot read the history".to_owned());
+        };
+        Ok(Commit {
+            hash: hash.into(),
+            parents: parents.split_whitespace().count(),
+            author: author.into(),
+            email: email.into(),
+            time: time.parse().unwrap_or(0),
+            tags: refs
+                .split(", ")
+                .filter_map(|r| r.strip_prefix("tag: refs/tags/"))
+                .map(str::to_owned)
+                .collect(),
+            title: title.into(),
+            file: file.map(str::to_owned),
         })
-        .collect::<R<Vec<_>>>()?;
+    })
+    .collect::<R<Vec<_>>>()?;
     let more = commits.len() > PAGE;
     commits.truncate(PAGE);
     Ok(Page {

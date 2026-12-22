@@ -242,6 +242,8 @@ pub enum Call {
         tip: String,
         without: Option<String>,
         skip: usize,
+        #[serde(default)]
+        only: history::Only,
     },
     Details {
         id: usize,
@@ -511,7 +513,14 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
             tip,
             without,
             skip,
-        } => json(history::history(&at(id)?, &tip, without.as_deref(), skip)?),
+            only,
+        } => json(history::history(
+            &at(id)?,
+            &tip,
+            without.as_deref(),
+            skip,
+            &only,
+        )?),
         Call::Details { id, from, to } => json(history::details(&at(id)?, from.as_deref(), &to)?),
         Call::Between {
             id,

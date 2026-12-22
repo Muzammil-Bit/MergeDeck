@@ -582,10 +582,15 @@ export function createActions(ctx) {
       update(repo.id, {
         tab: "history",
         compare: branch && { ref: refOf(branch), name: labelOf(branch), side: "behind" },
+        track: null,
         log: null,
         hash: null,
         hashes: [],
       });
+    },
+    // Every commit that changed this file, or the whole history again without one.
+    trackFile(repo, file) {
+      update(repo.id, { tab: "history", track: file, search: "", compare: null, log: null, hash: null, hashes: [] });
     },
     async finish(repo, action) {
       if (action !== "abort") return write(repo.id, () => git("finish", { id: repo.id, action }));

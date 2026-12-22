@@ -6,7 +6,8 @@ use crate::{
     conflict::{self, Choice, Finish, Piece, Side, operation},
     diff::{self, Patch, Ranges, Target, View},
     git::{Change, LIMIT, R, Snapshot, dirs, root, run, status},
-    history, setup,
+    history::{self, Only},
+    setup,
 };
 use std::{fs, path::Path};
 
@@ -39,7 +40,7 @@ impl Repo {
         self.git(&["rev-parse", "HEAD"])
     }
     fn titles(&self) -> Vec<String> {
-        let page = history::history(self, "HEAD", None, 0).unwrap();
+        let page = history::history(self, "HEAD", None, 0, &Only::default()).unwrap();
         page.commits.into_iter().map(|c| c.title).collect()
     }
     fn status(&self) -> Snapshot {
@@ -708,7 +709,7 @@ fn compares_and_merges_with_conflicts() {
         (result.ahead, result.behind, result.conflicts),
         (1, 2, strings(&["base"]))
     );
-    let behind = history::history(&repo, topic, Some("HEAD"), 0).unwrap();
+    let behind = history::history(&repo, topic, Some("HEAD"), 0, &Only::default()).unwrap();
     assert_eq!(behind.commits.len(), 2);
 
     branches::merge(&repo, topic, false).unwrap();
@@ -852,12 +853,12 @@ fn pages_through_history_with_tags_and_unpushed_commits() {
     history::tag(&repo, "v1, final", &head, "", None).unwrap_err();
     history::tag(&repo, "v1", &head, "", Some("origin")).unwrap();
     assert_eq!(remote.git(&["tag"]), "v1");
-    let first = history::history(&repo, "HEAD", None, 0).unwrap();
+    let first = history::history(&repo, "HEAD", None, 0, &Only::default()).unwrap();
     assert!(first.more);
     assert_eq!((first.commits.len(), first.local.len()), (100, 120));
     assert_eq!(first.commits[0].tags, ["v1"]);
     assert_eq!(first.commits[0].author, "Test");
-    let second = history::history(&repo, "HEAD", None, 100).unwrap();
+    let second = history::history(&repo, "HEAD", None, 100, &Only::default()).unwrap();
     assert_eq!((second.commits.len(), second.more), (21, false));
     assert_eq!(second.commits[20].parents, 0);
     history::tag(&repo, "v2", &head, "", None).unwrap();
@@ -867,6 +868,57 @@ fn pages_through_history_with_tags_and_unpushed_commits() {
     assert_eq!(
         (repo.git(&["tag"]), remote.git(&["tag"])),
         ("v2".into(), "v2".into())
+    );
+}
+
+#[test]
+fn finds_commits_by_text_author_and_file() {
+    let repo = repo();
+    repo.commit("old name", "1\n2\n3\n4\n", "Add [scan] list");
+    repo.git(&["mv", "old name", "new"]);
+    repo.git(&["commit", "-qm", "Rename it"]);
+    repo.commit("other", "x\n", "Other work\n\nBecause of the scanner");
+    repo.git(&[
+        "-c",
+        "user.name=Sara Malik",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "By Sara",
+    ]);
+    let ask = |only: Only| {
+        let page = history::history(&repo, "HEAD", None, 0, &only).unwrap();
+        page.commits
+    };
+    let search = |text: &str| -> Vec<String> {
+        let only = Only {
+            search: Some(text.into()),
+            file: None,
+        };
+        ask(only).into_iter().map(|c| c.title).collect()
+    };
+    // The text is no pattern, and the description counts, too.
+    assert_eq!(search("[SCAN]"), ["Add [scan] list"]);
+    let mut both = search("scan");
+    both.sort();
+    assert_eq!(both, ["Add [scan] list", "Other work"]);
+    assert_eq!(search(" malik "), ["By Sara"]);
+    assert!(search("nowhere").is_empty());
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    assert_eq!(search(&head[..8]), ["By Sara"]);
+
+    let of_file = ask(Only {
+        search: None,
+        file: Some("new".into()),
+    });
+    let of_file: Vec<_> = of_file
+        .iter()
+        .map(|c| (c.title.as_str(), c.file.as_deref().unwrap()))
+        .collect();
+    assert_eq!(
+        of_file,
+        [("Rename it", "new"), ("Add [scan] list", "old name")]
     );
 }
 

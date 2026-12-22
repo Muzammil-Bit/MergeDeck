@@ -34,6 +34,9 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
     hashes: [],
     log: null,
     compare: null,
+    // The history can be narrowed down to a text or to one file.
+    search: "",
+    track: null,
     stashes: null,
     stash: null,
     summary: "",

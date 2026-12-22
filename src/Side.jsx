@@ -408,6 +408,7 @@ function Changes({ repo, repos, files, selected, act, update, openMenu, client, 
           extension && { text: `All ${extension} files`, run: () => act.ignore(repo, file.name, "extension") },
         ].filter(Boolean),
       },
+      one && { text: "Show its history", off: ["?", "A"].includes(file.code), run: () => act.trackFile(repo, file.from ?? file.name) },
       { text: "Copy path", run: () => act.copy(group.map((f) => repo.path + "/" + f.name).join("\n"), one ? "the path" : "the paths") },
       { text: "Copy path in repository", run: () => act.copy(group.map((f) => f.name).join("\n"), one ? "the path" : "the paths") },
       null,
@@ -612,17 +613,64 @@ function Compare({ repo, act, update, pickBranch, client }) {
   );
 }
 
+// Looks through messages, authors and hashes once the typing pauses.
+function CommitSearch({ repo, update }) {
+  const { id, search } = repo;
+  const [text, setText] = useState(search);
+  const find = (search) => update(id, { search, hash: null, hashes: [] });
+  useEffect(() => {
+    if (text === search) return;
+    const timer = setTimeout(() => find(text), 180);
+    return () => clearTimeout(timer);
+  }, [text]);
+  const clear = () => {
+    setText("");
+    if (search) find("");
+  };
+  return (
+    <label className="filter">
+      <Search />
+      <input
+        data-search=""
+        aria-label="Find commits"
+        placeholder="Find by message, author or hash"
+        spellCheck={false}
+        autoComplete="off"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && text) {
+            e.stopPropagation();
+            clear();
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            e.currentTarget.closest(".side").querySelector(".list")?.focus();
+          }
+        }}
+      />
+      {text && (
+        <button type="button" className="icon" aria-label="Clear search" title="Clear search" onClick={clear}>
+          <X />
+        </button>
+      )}
+    </label>
+  );
+}
+
 function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hint, client, memory }) {
-  const { id, log, compare, status } = repo;
+  const { id, log, compare, status, search, track } = repo;
   const commits = log?.commits ?? [];
   const hashes = useMemo(() => commits.map((c) => c.hash), [commits]);
   const chosen = new Set(picked.commits?.map((c) => c.hash));
   const focus = picked.commit?.hash;
   const locked = isBusy(repo) || !!status?.operation;
-  // Only a plain list of the current branch can be rearranged.
-  const movable = !compare && !locked && !client.sample;
+  // Only a plain list of the current branch can be rearranged. In any other one,
+  // neighbours in the list are no neighbours in the history.
+  const plain = !compare && !search && !track;
+  const gaps = !!(search || track);
+  const movable = plain && !locked && !client.sample;
   const choose = (hash, event, everything) =>
-    update(id, { hash, hashes: everything ?? select(hashes, repo.hashes, focus, hash, event) });
+    update(id, { hash, hashes: gaps ? [hash] : (everything ?? select(hashes, repo.hashes, focus, hash, event)) });
   function menu(e, item) {
     const inside = chosen.has(item.hash);
     if (!inside) choose(item.hash, {});
@@ -637,17 +685,17 @@ function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hi
         { text: "Copy hashes", run: () => act.copy(group.map((c) => c.hash).join("\n"), "the hashes") },
       ]);
     openMenu(e, [
-      !compare && at === 0 && { text: "Undo commit…", off: locked || status.last?.hash !== item.hash, run: () => act.undoCommit(repo) },
-      !compare && at === 0 && { text: "Amend commit…", off: locked, run: () => act.amend(repo) },
+      plain && at === 0 && { text: "Undo commit…", off: locked || status.last?.hash !== item.hash, run: () => act.undoCommit(repo) },
+      plain && at === 0 && { text: "Amend commit…", off: locked, run: () => act.amend(repo) },
       { text: "Revert changes in a new commit", off: locked || compare?.side === "behind", run: () => act.revert(repo, item) },
-      !compare && { text: "Reset to this commit…", off: locked || at === 0, run: () => act.reset(repo, item) },
+      plain && { text: "Reset to this commit…", off: locked || at === 0, run: () => act.reset(repo, item) },
       { text: "Check out this commit…", off: locked, run: () => act.checkout(repo, item) },
       null,
       { text: "Create branch from here…", off: locked, run: () => act.newBranch(repo, item) },
       { text: "Copy commit to a branch…", off: locked, run: () => pickBranch("cherryPick", [item]) },
-      !compare && { text: "Squash into the commit below…", off: !movable || !commits[at + 1] || item.parents > 1, run: () => act.squash(repo, [item], commits[at + 1]) },
-      !compare && { text: "Move up", off: !movable || at === 0, run: () => act.reorder(repo, [item], commits[at - 1]) },
-      !compare && { text: "Move down", off: !movable || !commits[at + 1] || (!commits[at + 2] && log.more), run: () => act.reorder(repo, [item], commits[at + 2]) },
+      plain && { text: "Squash into the commit below…", off: !movable || !commits[at + 1] || item.parents > 1, run: () => act.squash(repo, [item], commits[at + 1]) },
+      plain && { text: "Move up", off: !movable || at === 0, run: () => act.reorder(repo, [item], commits[at - 1]) },
+      plain && { text: "Move down", off: !movable || !commits[at + 1] || (!commits[at + 2] && log.more), run: () => act.reorder(repo, [item], commits[at + 2]) },
       null,
       { text: "Create tag…", off: locked, run: () => act.tag(repo, item) },
       item.tags.length > 0 && {
@@ -665,15 +713,29 @@ function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hi
   }
   return (
     <>
-      <Compare {...{ repo, act, update, pickBranch, client }} />
+      {track ? (
+        <div className="all">
+          <span className="names">
+            <b title={track}>History of {nameOf(track)}</b>
+          </span>
+          <button className="icon" aria-label="Show all commits" title="Show all commits" onClick={() => act.trackFile(repo, null)}>
+            <X />
+          </button>
+        </div>
+      ) : (
+        <>
+          <CommitSearch key={id} repo={repo} update={update} />
+          <Compare {...{ repo, act, update, pickBranch, client }} />
+        </>
+      )}
       {commits.length ? (
         <Rows
-          key={id + (compare?.ref ?? "") + (compare?.side ?? "")}
+          key={id + (compare?.ref ?? "") + (compare?.side ?? "") + search + track}
           count={commits.length}
           height={46}
           className="list"
           memory={memory}
-          place={id + ":history:" + (compare ? compare.ref + compare.side : "")}
+          place={id + ":history:" + (compare ? compare.ref + compare.side : "") + search + (track ?? "")}
           role="listbox"
           aria-label="Commits"
           aria-multiselectable="true"
@@ -780,7 +842,7 @@ function Stashes({ repo, picked, act, update, openMenu, memory }) {
 
 // What the side column highlights and the repository's pane displays.
 export function selection(repo) {
-  const { status, error, log, compare } = repo;
+  const { status, error, log, compare, search, track } = repo;
   if (repo.tab === "history") {
     if (status?.unborn) return { empty: "No commits yet" };
     if (log?.error) return { empty: log.error };
@@ -788,11 +850,14 @@ export function selection(repo) {
     const commit = log.commits.find((c) => c.hash === repo.hash) ?? log.commits[0];
     if (!commit)
       return {
-        empty: compare
-          ? compare.side === "behind"
-            ? `Nothing new on ${compare.name}`
-            : `Everything is on ${compare.name}`
-          : "No commits yet",
+        empty:
+          search || track
+            ? "No commits found"
+            : compare
+              ? compare.side === "behind"
+                ? `Nothing new on ${compare.name}`
+                : `Everything is on ${compare.name}`
+              : "No commits yet",
       };
     const chosen = new Set(repo.hashes);
     const commits = log.commits.filter((c) => chosen.has(c.hash));
@@ -813,10 +878,10 @@ export function selection(repo) {
 }
 
 export const useSelection = (repo) => {
-  const { tab, status, error, file, filter, log, hash, hashes, compare, stashes, stash } = repo;
+  const { tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash } = repo;
   return useMemo(
     () => selection(repo),
-    [tab, status, error, file, filter, log, hash, hashes, compare, stashes, stash],
+    [tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash],
   );
 };
 

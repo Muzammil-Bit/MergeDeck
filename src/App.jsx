@@ -44,12 +44,15 @@ function joinLog(old, page, key) {
   return same ? { ...fresh, commits: [...page.commits, ...old.commits.slice(page.commits.length)], more: old.more } : fresh;
 }
 
-const queryOf = ({ compare }) =>
-  !compare
+const queryOf = ({ compare, search, track }) => ({
+  ...(!compare
     ? { tip: "HEAD", without: null }
     : compare.side === "behind"
       ? { tip: compare.ref, without: "HEAD" }
-      : { tip: "HEAD", without: compare.ref };
+      : { tip: "HEAD", without: compare.ref }),
+  only: { search: search.trim() || null, file: track },
+});
+const keyOf = (repo) => JSON.stringify(queryOf(repo));
 
 // One of these runs for every repository in the open project, so all of their
 // branches and changes stay current and not only the selected one's.
@@ -65,7 +68,7 @@ function Live({ client, repo, refresh, change, notify }) {
   }, [id]);
   const unborn = repo.status?.unborn;
   const query = queryOf(repo);
-  const key = query.tip + " " + query.without;
+  const key = keyOf(repo);
   useEffect(() => {
     if (tab !== "history" || !seen || unborn !== false) return;
     let active = true;
@@ -299,7 +302,8 @@ export default function App({ client, initial, onExitSample }) {
   const loading = useRef(new Set());
   async function readMore(id) {
     const { log } = repoOf(id);
-    if (!log?.more || loading.current.has(id)) return;
+    // The next page of an older search does not belong to the new one.
+    if (!log?.more || log.key !== keyOf(repoOf(id)) || loading.current.has(id)) return;
     loading.current.add(id);
     try {
       const page = await client.git("history", { id, ...queryOf(repoOf(id)), skip: log.commits.length });
@@ -587,6 +591,10 @@ export default function App({ client, initial, onExitSample }) {
     focusFilter() {
       update(current, { tab: "changes" });
       setTimeout(() => document.querySelector("[data-filter]")?.select());
+    },
+    focusSearch() {
+      update(current, { tab: "history", track: null });
+      setTimeout(() => document.querySelector("[data-search]")?.select());
     },
     focusSummary() {
       update(current, { tab: "changes" });

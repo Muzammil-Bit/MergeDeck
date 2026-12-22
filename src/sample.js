@@ -383,10 +383,13 @@ export function sampleClient() {
         repo.ahead = 0;
       }
     },
-    history({ id }) {
+    history({ id, only }) {
       const repo = repos[id];
+      const text = only.search?.toLowerCase();
+      const wanted = ({ title, author, files }) =>
+        (!text || (title + "\n" + author).toLowerCase().includes(text)) && (!only.file || files.some((f) => f.name === only.file));
       return {
-        commits: repo.commits.map(({ title, time, author }, i) => ({
+        commits: repo.commits.flatMap((commit, i) => !wanted(commit) ? [] : [commit].map(({ title, time, author }) => ({
           title,
           time,
           author,
@@ -394,7 +397,8 @@ export function sampleClient() {
           parents: 1,
           tags: [],
           hash: hash(repo, i),
-        })),
+          ...(only.file && { file: only.file }),
+        }))),
         local: repo.commits.slice(0, repo.ahead).map((_, i) => hash(repo, i)),
         more: false,
       };

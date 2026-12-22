@@ -145,9 +145,9 @@ function useFiles(client, key, load) {
 }
 
 // The files of a commit, of several commits or of a stash, and the diff of one of them.
-function Files({ client, repo, id, title, load, about, head, act, update, openMenu, memory }) {
+function Files({ client, repo, id, focus, title, load, about, head, act, update, openMenu, memory }) {
   const { value, error } = useFiles(client, id, load);
-  const [name, setName] = useState(() => memory.get(id));
+  const [name, setName] = useState(() => focus ?? memory.get(id));
   const [whole, setWhole] = useState(false);
   const [parsed, setParsed] = useState(null);
   const files = value?.files ?? [];
@@ -206,6 +206,7 @@ function Files({ client, repo, id, title, load, about, head, act, update, openMe
                     onClick={() => choose(f)}
                     onContextMenu={(e) =>
                       openMenu(e, [
+                        { text: "Show its history", run: () => act.trackFile(repo, f.name) },
                         { text: "Open in editor", run: () => act.openEditor(repo, f.name) },
                         { text: "Show in folder", run: () => act.reveal(repo, f.name) },
                         { text: "Copy path in repository", run: () => act.copy(f.name, "the path") },
@@ -321,8 +322,9 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
     const id = `${repo.id}:commit:${from}:${to}`;
     content = (
       <Files
-        key={id}
+        key={id + (commit.file ?? "")}
         id={id}
+        focus={commit.file}
         title={from ? plural(commits.length, "commit") : commit.title}
         load={() => client.git("details", { id: repo.id, from, to })}
         about={(details) =>

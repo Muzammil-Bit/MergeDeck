@@ -50,6 +50,7 @@ export function createCommands(app) {
         ...["undo", "redo", null, "cut", "copy", "paste", "selectAll", null].map((role) => role && { role }),
         command("find", "Find in Diff…", "CmdOrCtrl+F", () => update(repo.id, { finding: "" })),
         command("filter", "Filter Files…", "CmdOrCtrl+Alt+F", app.focusFilter),
+        command("search", "Find a Commit…", "CmdOrCtrl+Alt+G", app.focusSearch, status?.unborn),
       ],
     },
     {

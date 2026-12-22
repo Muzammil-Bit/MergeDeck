@@ -281,6 +281,25 @@ w.close();
   await until(() => window.document.activeElement === $(".commit input"));
   row("Mobile app").querySelector("button").click();
   await until(() => $(".pane.active").getAttribute("aria-label") === "Mobile app");
+
+  // The history can be searched, and narrowed down to one file.
+  const entries = () => $$(".entry").map((e) => e.querySelector(".names > span").textContent);
+  $$(".tabs button")[1].click();
+  await until(() => entries().length === 3);
+  type($('input[aria-label="Find commits"]'), "TORCH");
+  await until(() => String(entries()) === "Add torch button to scanner");
+  type($('input[aria-label="Find commits"]'), "nothing like it");
+  await until(() => /No commits found/.test($(".side .empty")?.textContent));
+  $('[aria-label="Clear search"]').click();
+  await until(() => entries().length === 3);
+  const file = $('[aria-label="Files in this commit"] .file');
+  file.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await until(() => byText('[role="menuitem"]', "Show its history"));
+  byText('[role="menuitem"]', "Show its history").click();
+  await until(() => /History of pubspec.yaml/.test($(".side .all")?.textContent) && entries().length === 1);
+  $('[aria-label="Show all commits"]').click();
+  await until(() => entries().length === 3);
+  $$(".tabs button")[0].click();
   // Work that waits in another repository is offered once this one has nothing to sync.
   $(".sync button").click();
   await until(() => $(".sync b").textContent === "Pull Landing page");
