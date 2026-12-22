@@ -66,6 +66,7 @@ fn main() {
     }
     tauri::Builder::default()
         .manage(watch::Watches::default())
+        .manage(window::MenuBar::default())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             #[cfg(feature = "benchmark")]

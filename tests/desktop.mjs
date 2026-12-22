@@ -319,6 +319,14 @@ await until(() => settings.signs === false);
 $(".prefs .primary").click();
 await until(() => !$(".prefs"));
 
+// Menus only change entry by entry. Another structure would rebuild the menu bar, and that flashes.
+byText(".tabs button", "History").click();
+await until(() => $(".tabs [aria-selected=true]").textContent === "History");
+byText(".tabs button", "Changes").click();
+const shape = ({ menus }) => JSON.stringify(menus.map((m) => [m.text, m.items.map((i) => [i.id, i.role, i.key, i.checked === undefined])]));
+assert.ok(count("set_menu") > 1);
+assert.equal(new Set(calls.filter(([cmd]) => cmd === "set_menu").map(([, args]) => shape(args))).size, 1);
+
 // A project shows its repositories and their branches together.
 press("o", { metaKey: true });
 await until(() => $(".project b").textContent === "Two");
