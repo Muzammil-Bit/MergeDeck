@@ -121,7 +121,7 @@ press("ArrowRight", {}, $('.viewport [role="separator"]'));
 await until(() => $(".slot").style.width === "54%");
 $('.viewport [role="separator"]').dispatchEvent(new w.MouseEvent("dblclick", { bubbles: true }));
 await until(() => $(".slot").style.width === "50%");
-// No room for another pane, so the layout stays and Relay says why.
+// No room for another pane, so the layout stays and Merge Deck says why.
 w.resizeEditor(620, 390);
 await wait();
 button("Open Landing page beside").click();

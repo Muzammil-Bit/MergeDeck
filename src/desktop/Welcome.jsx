@@ -63,7 +63,7 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
     <main className="welcome">
       <div className="welcome-drag" data-tauri-drag-region="" />
       <Hero />
-      <h1>Welcome to Relay</h1>
+      <h1>Welcome to Merge Deck</h1>
       <p>
         Open a repository, then group the ones you work on together into a
         project.
@@ -95,7 +95,7 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
         Try a sample project
       </button>
       {error && <p role="alert">{error}</p>}
-      <small>The sample stays inside Relay and never touches your files.</small>
+      <small>The sample stays inside Merge Deck and never touches your files.</small>
       {View && (
         <Presence value={{ closing: dialog.closing, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
           <View key={dialog.key} client={client} close={close} added={onAdded} {...dialog.props} />

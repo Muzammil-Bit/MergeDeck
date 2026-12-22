@@ -180,7 +180,7 @@ assert.deepEqual(plain(last("switch")), {
   to: { branch: "topic/search", create: false, base: null, stash: false },
 });
 
-// A change made outside of Relay.
+// A change made outside of Merge Deck.
 branches[0] = "external-change";
 const reads = count("diff");
 events[0].onmessage();

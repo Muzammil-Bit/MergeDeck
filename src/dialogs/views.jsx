@@ -273,7 +273,7 @@ export function Config({ client, repo, perform, close, tab: first = "avatar" }) 
                   {
                     value: "global",
                     label: "My usual name and email",
-                    hint: [config.global.name, config.global.email].filter(Boolean).join(", ") || "Not set yet. You can set them in Relay's settings.",
+                    hint: [config.global.name, config.global.email].filter(Boolean).join(", ") || "Not set yet. You can set them in Merge Deck's settings.",
                   },
                   { value: "own", label: "Another name and email" },
                 ]}

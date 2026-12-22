@@ -99,5 +99,5 @@ fn main() {
             watch::unwatch,
         ])
         .run(tauri::generate_context!())
-        .expect("failed to start Relay");
+        .expect("failed to start Merge Deck");
 }

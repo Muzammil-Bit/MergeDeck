@@ -21,7 +21,7 @@ export function score(name, words) {
   return total - text.length / 1000;
 }
 
-// Everything Relay can do, open or switch to, found by typing.
+// Everything Merge Deck can do, open or switch to, found by typing.
 export default function Palette({ client, act, close, commands, manage, notify }) {
   const { repo, group, repos, projects } = manage;
   const [query, setQuery] = useState("");

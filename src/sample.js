@@ -1,7 +1,7 @@
 import { RepositoryCache } from "./desktop/cache";
 import { ADD, CONTEXT, DEL, marksOf, parse, rangesOf, textOf } from "./diff/model";
 
-// A pretend Git backend, so people can try Relay without opening their own work.
+// A pretend Git backend, so people can try Merge Deck without opening their own work.
 // It answers the same calls as the desktop client.
 const hunk = (at, title, text) => {
   const lines = text.replace(/^\n|\n$/g, "").split("\n");

@@ -11,7 +11,7 @@ const release = process.argv.includes("--release");
 const profile = release ? "release" : "debug";
 const config = JSON.stringify({
   identifier: "app.relay.benchmark",
-  productName: "Relay Benchmark",
+  productName: "Merge Deck Benchmark",
 });
 execFileSync(
   process.execPath,
@@ -43,7 +43,7 @@ function residentMiB(pid) {
 }
 
 // WebKit helpers are launched by launchd, so a child-process walk misses them.
-// Refuse ambiguous samples when another WebKit app starts alongside Relay.
+// Refuse ambiguous samples when another WebKit app starts alongside Merge Deck.
 function webkitProcesses() {
   if (process.platform !== "darwin") return new Map();
   const rows = execFileSync("ps", ["-axo", "pid=,comm="], { encoding: "utf8" });
@@ -95,7 +95,7 @@ try {
     "src-tauri",
     "target",
     profile,
-    windows ? "relay.exe" : "relay",
+    windows ? "mergedeck.exe" : "mergedeck",
   );
   const previous = webkitProcesses();
   const start = performance.now();

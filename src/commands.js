@@ -24,7 +24,7 @@ export function createCommands(app) {
   const line = null;
   return [
     mac && {
-      text: "Relay",
+      text: "Merge Deck",
       items: [
         { role: "about" },
         line,
@@ -95,7 +95,7 @@ export function createCommands(app) {
         real(command("editor", "Open in Editor", "CmdOrCtrl+Shift+A", () => act.openEditor(repo))),
         line,
         real(command("worktrees", "Worktrees…", null, () => openView("worktrees", { repo }), !status)),
-        real(command("rename", "Rename in Relay…", null, () => app.renameRepo(repo))),
+        real(command("rename", "Rename in Merge Deck…", null, () => app.renameRepo(repo))),
         real(command("remove", "Remove Repository…", null, () => app.removeRepo(repo))),
         real(command("config", "Repository Settings…", "CmdOrCtrl+Alt+,", () => openView("config", { repo }), !status)),
       ],

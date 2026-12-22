@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-// What Relay found inside of repositories: their own logos, made small, and their kind.
+// What Merge Deck found inside of repositories: their own logos, made small, and their kind.
 // It is kept between starts, so avatars are there with the first paint and never change in front of people.
 const storageKey = "relay.avatars.v1";
 const SIZE = 152;

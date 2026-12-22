@@ -35,7 +35,7 @@ function Entry({ icon, name, note, warn, title, label, onClick, off, menu, openM
   );
 }
 
-// Every project and repository Relay knows, also those that are not open right now.
+// Every project and repository Merge Deck knows, also those that are not open right now.
 // `openOver` shows a dialog on top of the settings, so they are still there afterwards.
 export default function Projects({ client, act, openMenu, manage, openOver, leave }) {
   const { projects, repos, project: current } = manage;
@@ -81,7 +81,7 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
     openOver({
       config: {
         title: `Remove ${project.name}?`,
-        text: "Only the project goes away. Its repositories stay in Relay.",
+        text: "Only the project goes away. Its repositories stay in Merge Deck.",
         confirm: "Remove project",
         danger: true,
         run: async () => manage.removeProject(project),
@@ -118,7 +118,7 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
       { text: "Show in folder", off: sample || r.missing, run: () => act.reveal(r) },
       { text: "Copy path", run: () => act.copy(r.path, "the path") },
       null,
-      { text: "Rename in Relay…", off: sample, run: () => openOver({ config: manage.renaming(r) }) },
+      { text: "Rename in Merge Deck…", off: sample, run: () => openOver({ config: manage.renaming(r) }) },
       { text: "Change avatar…", off: sample || !r.status, run: () => configure(r, "avatar") },
       { text: "Repository settings…", off: sample || !r.status, run: () => configure(r) },
       lost(r) && { text: "Locate folder…", off: sample, run: () => locate(r) },

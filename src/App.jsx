@@ -394,7 +394,7 @@ export default function App({ client, initial, onExitSample }) {
   function removal(target) {
     return {
       title: `Remove ${target.name}?`,
-      text: "Relay forgets this repository. Its files stay where they are.",
+      text: "Merge Deck forgets this repository. Its files stay where they are.",
       fields: target.missing || target.error ? [] : [{ name: "trash", type: "check", label: "Also move the folder to the Trash", value: false }],
       confirm: "Remove repository",
       danger: true,
@@ -407,7 +407,7 @@ export default function App({ client, initial, onExitSample }) {
   function renaming(target) {
     return {
       title: `Rename ${target.name}`,
-      text: "Only Relay shows this name. The folder and the remote keep theirs.",
+      text: "Only Merge Deck shows this name. The folder and the remote keep theirs.",
       fields: [{ name: "name", label: "Name", value: target.name, placeholder: nameOf(target.path), select: true }],
       confirm: "Rename",
       run: async ({ name }) => {
@@ -454,7 +454,7 @@ export default function App({ client, initial, onExitSample }) {
       { text: "Worktrees…", off: off || !r.status, run: () => openView("worktrees", { repo: r }) },
       { text: "Copy path", run: () => act.copy(r.path, "the path") },
       null,
-      { text: "Rename in Relay…", off, run: () => renameRepo(r) },
+      { text: "Rename in Merge Deck…", off, run: () => renameRepo(r) },
       { text: "Change avatar…", off: off || !r.status, run: () => openView("config", { repo: r, tab: "avatar" }) },
       { text: "Repository settings…", off: off || !r.status, run: () => openView("config", { repo: r }) },
       project?.repos.includes(r.id) &&

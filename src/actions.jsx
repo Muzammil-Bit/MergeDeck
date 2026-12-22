@@ -144,7 +144,7 @@ export function createActions(ctx) {
     browse(repo, at) {
       const url = webAddress(repo, at);
       if (url) quietly(git("browse", { url }));
-      else notify("The remote of this repository has no website Relay knows.");
+      else notify("The remote of this repository has no website Merge Deck knows.");
     },
 
     // Files
@@ -504,7 +504,7 @@ export function createActions(ctx) {
           confirm: "Switch branch",
           run: async ({ how }) => {
             const blocked = await act.switchTo(ids, branch, { create, base, stash: how === "leave" });
-            if (blocked.length) throw blocked.map((b) => `${repoOf(b.id)?.name ?? "Relay"}: ${b.reason}`).join("\n");
+            if (blocked.length) throw blocked.map((b) => `${repoOf(b.id)?.name ?? "Merge Deck"}: ${b.reason}`).join("\n");
           },
         });
         return [];
@@ -728,7 +728,7 @@ export function createActions(ctx) {
       const { target, behind } = tracking(repo);
       const config = {
         title: `Force push to ${target}?`,
-        text: `${behind ? `${plural(behind, "commit")} on the remote will be replaced. ` : ""}Relay stops if somebody pushed since your last fetch.`,
+        text: `${behind ? `${plural(behind, "commit")} on the remote will be replaced. ` : ""}Merge Deck stops if somebody pushed since your last fetch.`,
         confirm: "Force push",
         danger: true,
         remember: "force",

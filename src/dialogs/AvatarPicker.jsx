@@ -24,7 +24,7 @@ export default function AvatarPicker({ repo, value, onChange }) {
         <div>
           <strong>{repo.name}</strong>
           <small>
-            {value ? "Your own choice" : now.picture ? "Found in " + now.picture : "Chosen by Relay from the name and the files"}
+            {value ? "Your own choice" : now.picture ? "Found in " + now.picture : "Chosen by Merge Deck from the name and the files"}
           </small>
           {value && (
             <button type="button" className="link" onClick={() => onChange(null)}>
