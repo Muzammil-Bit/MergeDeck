@@ -73,13 +73,17 @@ export function dragPoint({ active, activatorEvent, delta }) {
 
 // The pane under the point is the target.
 export function underPoint({
+  active,
   pointerCoordinates,
   collisionRect,
   droppableRects,
   droppableContainers,
 }) {
   const p = pointerCoordinates ?? keyPoint ?? center(collisionRect);
+  // Commits drop onto commits and the branch button, repositories onto panes.
+  const commit = active.data.current?.type === "commit";
   return droppableContainers
+    .filter((c) => (c.data.current?.type === "pane") !== commit)
     .map((c) => ({ c, r: droppableRects.get(c.id) }))
     .filter(
       ({ r }) =>

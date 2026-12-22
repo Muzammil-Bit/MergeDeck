@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import { X } from "lucide-react";
 import {
@@ -22,19 +15,45 @@ import {
 } from "./workspace";
 import { Dnd, dragPoint, resetKeyPoint, underPoint, useRelaySensors, zoneAt } from "./dnd";
 import DiffPane from "./DiffPane";
-import Side from "./Side";
+import Menu, { menuAt } from "./Menu";
+import Side, { selection } from "./Side";
 import TopBar from "./TopBar";
-import { newRepo, tracking } from "./repo";
+import { createActions } from "./actions";
+import { createCommands, describe, flat, matches } from "./commands";
+import { nameOf, newRepo, plural, problem, tracking } from "./repo";
+import { getSettings, setSettings, useSettings } from "./settings";
 import "./app.css";
+
+// Dialogs are never the first thing on screen, so they load after it. React's own way of waiting
+// for code can hold a dialog back for 300 ms, so this only opens one once its code is there.
+let views;
+const dialogs = async () => (views ??= await import("./dialogs/views"));
 
 const storageKey = "relay.session.v2";
 const sideLimits = [220, 460];
 const clamp = (value, [min, max]) => Math.min(max, Math.max(min, value));
+const FETCH_EVERY = 10 * 60 * 1000;
+
+// Reads the first page again and keeps the older pages if nothing below it changed.
+function joinLog(old, page, key) {
+  const local = new Set(page.local);
+  const fresh = { key, commits: page.commits, local, more: page.more, error: null };
+  if (old?.key !== key || old.commits.length <= page.commits.length) return fresh;
+  const same = page.commits.every((c, i) => c.hash === old.commits[i].hash);
+  return same ? { ...fresh, commits: [...page.commits, ...old.commits.slice(page.commits.length)], more: old.more } : fresh;
+}
+
+const queryOf = ({ compare }) =>
+  !compare
+    ? { tip: "HEAD", without: null }
+    : compare.side === "behind"
+      ? { tip: compare.ref, without: "HEAD" }
+      : { tip: "HEAD", without: compare.ref };
 
 // One of these runs for every repository in the open project, so all of their
 // branches and changes stay current and not only the selected one's.
-function Live({ client, repo, refresh, update, notify }) {
-  const { id, name, tab, seen } = repo;
+function Live({ client, repo, refresh, change, notify }) {
+  const { id, name, tab, seen, compare } = repo;
   useEffect(() => {
     refresh(id);
     return client.watch(
@@ -44,17 +63,30 @@ function Live({ client, repo, refresh, update, notify }) {
     );
   }, [id]);
   const unborn = repo.status?.unborn;
+  const query = queryOf(repo);
+  const key = query.tip + " " + query.without;
   useEffect(() => {
-    if (tab !== "history" || !seen || unborn) return;
+    if (tab !== "history" || !seen || unborn !== false) return;
     let active = true;
-    client.history(id).then(
-      (commits) => active && update(id, { commits, historyError: null }),
-      (e) => active && update(id, { historyError: String(e) }),
+    client.git("history", { id, ...query, skip: 0 }).then(
+      (page) => active && change(id, (r) => ({ log: joinLog(r.log, page, key) })),
+      (e) => active && change(id, () => ({ log: { key, commits: [], local: new Set(), error: problem(e).text } })),
     );
     return () => {
       active = false;
     };
-  }, [id, tab, seen, unborn]);
+  }, [id, tab, seen, unborn, key]);
+  useEffect(() => {
+    if (tab !== "stash" || !seen) return;
+    let active = true;
+    client.git("stashes", { id }).then(
+      (stashes) => active && change(id, () => ({ stashes })),
+      (e) => active && notify(problem(e).text, true),
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, tab, seen]);
   return null;
 }
 
@@ -79,21 +111,22 @@ function readSession(client) {
 }
 
 export default function App({ client, initial, onExitSample }) {
+  const settings = useSettings();
   const [saved] = useState(() => readSession(client));
-  const [repos, setRepos] = useState(() => initial.repos.map(newRepo));
+  const named = (r) => newRepo({ ...r, ...(getSettings().names[r.id] && !client.sample && { name: getSettings().names[r.id] }) });
+  const [repos, setRepos] = useState(() => initial.repos.map(named));
   const [projects, setProjects] = useState(initial.projects);
-  const [view, setView] = useState(() =>
-    restore(saved?.view, initial.repos, initial.projects),
-  );
+  const [view, setView] = useState(() => restore(saved?.view, initial.repos, initial.projects));
   const [layouts, setLayouts] = useState(() => saved?.layouts ?? {});
-  const [width, setWidth] = useState(() =>
-    clamp(Number(saved?.width) || 272, sideLimits),
-  );
+  const [width, setWidth] = useState(() => clamp(Number(saved?.width) || 272, sideLimits));
   const [menu, setMenu] = useState(null);
+  const [context, setContext] = useState(null);
+  const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState(null);
   const [hint, setHint] = useState(null);
   const [moving, setMoving] = useState(null);
   const [showKeys, setShowKeys] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const [memory] = useState(() => new Map());
 
   const project = projects.find((p) => p.id === view.project);
@@ -106,9 +139,7 @@ export default function App({ client, initial, onExitSample }) {
   );
   const ids = group.map((r) => r.id);
   const key = project ? "p" + project.id : "r" + view.repo;
-  const layout = validWorkspace(layouts[key], ids)
-    ? layouts[key]
-    : createWorkspace(ids[0]);
+  const layout = validWorkspace(layouts[key], ids) ? layouts[key] : createWorkspace(ids[0]);
   const visible = leaves(layout.root).map((p) => p.id);
   const current = leaves(layout.root).find((p) => p.key === layout.focus).id;
   const repo = group.find((r) => r.id === current);
@@ -123,23 +154,28 @@ export default function App({ client, initial, onExitSample }) {
   }, [view, layouts, width]);
 
   const notify = useCallback(
-    (text, error = false) => setNotice(text ? { text, error } : null),
+    (text, error = false, action) => setNotice(text ? { text, error, action } : null),
     [],
   );
   useEffect(() => {
     // Problems stay until they are dismissed.
     if (!notice || notice.error) return;
-    const timer = setTimeout(() => setNotice(null), 4000);
+    const timer = setTimeout(() => setNotice(null), notice.action ? 9000 : 4000);
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const update = useCallback(
-    (id, changes) =>
-      setRepos((list) =>
-        list.map((r) => (r.id === id ? { ...r, ...changes } : r)),
-      ),
+  // Actions run across several steps, so they always read the newest state from here.
+  const live = useRef(repos);
+  const store = useCallback((next) => {
+    live.current = typeof next === "function" ? next(live.current) : next;
+    setRepos(live.current);
+  }, []);
+  const change = useCallback(
+    (id, edit) => store((list) => list.map((r) => (r.id === id ? { ...r, ...edit(r) } : r))),
     [],
   );
+  const update = useCallback((id, changes) => change(id, () => changes), []);
+  const repoOf = useCallback((id) => live.current.find((r) => r.id === id), []);
   const revisions = useRef(new Map());
   const refresh = useCallback((id) => {
     const rev = (revisions.current.get(id) ?? 0) + 1;
@@ -147,9 +183,9 @@ export default function App({ client, initial, onExitSample }) {
     update(id, { rev });
     // Only the newest answer counts. Until it arrives, the last known state stays visible.
     const latest = () => revisions.current.get(id) === rev;
-    return client.status(id).then(
+    return client.git("status", { id }).then(
       (status) => latest() && update(id, { status, error: null, seen: rev }),
-      (e) => latest() && update(id, { status: null, error: String(e), seen: rev }),
+      (e) => latest() && update(id, { status: null, error: problem(e).text, seen: rev }),
     );
   }, []);
   useEffect(() => {
@@ -159,77 +195,115 @@ export default function App({ client, initial, onExitSample }) {
   }, [ids.join()]);
   // Repositories outside the open project are read when the menu needs them.
   useEffect(() => {
-    if (menu === "project")
-      for (const r of repos) if (!ids.includes(r.id)) refresh(r.id);
-  }, [menu]);
+    if (menu?.name === "project") for (const r of repos) if (!ids.includes(r.id)) refresh(r.id);
+  }, [menu?.name]);
+
+  const ask = useCallback((config) => {
+    if (config.remember && getSettings().silent[config.remember]) {
+      const next = (config) => config && ask(config);
+      return void Promise.resolve(config.run({})).then(next, (e) => notify(problem(e).text, true));
+    }
+    void dialogs().then(() => setDialog({ key: performance.now(), config }));
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(dialogs, 500);
+    return () => clearTimeout(timer);
+  }, []);
+  const openView = useCallback((name, props = {}) => {
+    void dialogs().then(() => setDialog({ key: performance.now(), name, props }));
+  }, []);
+  const openMenu = useCallback((event, items) => setContext(menuAt(event, items)), []);
 
   // A ref answers at once, so a double click cannot start the same Git command twice.
   const running = useRef(new Set());
-  async function write(id, action, next) {
-    if (running.current.has(id)) return;
-    running.current.add(id);
-    update(id, { busy: true, failure: null });
-    try {
-      await action();
-      update(id, next ?? {});
-    } catch (e) {
-      update(id, { failure: String(e) });
-    }
-    await refresh(id);
-    running.current.delete(id);
-    update(id, { busy: false });
-  }
-
-  async function sync(targets, action) {
-    const failed = [];
-    await Promise.all(
-      targets.map(async (r) => {
-        if (r.syncing || (r.busy && action !== "fetch")) return;
-        update(r.id, { syncing: action });
-        const { remote } = tracking(r);
-        try {
-          await client.sync(r.id, action, remote, r.status.branch);
-        } catch (e) {
-          failed.push(`${r.name}: ${e}`);
-        }
-        await refresh(r.id);
-        update(r.id, { syncing: null });
-      }),
-    );
-    if (failed.length) notify(`Could not ${action} ${failed.join("\n")}`, true);
-    else if (notice?.error) notify("");
-  }
-
-  // Answers with the repositories that stopped the switch. Then none of them moved.
-  async function switchBranches(targets, branch, create) {
-    const busy = targets.filter(
-      (id) =>
-        running.current.has(id) || repos.find((r) => r.id === id).syncing,
-    );
-    if (busy.length)
-      return busy.map((id) => ({ id, reason: "Another Git action is running." }));
-    for (const id of targets) {
+  const [act] = useState(() => {
+    // Runs one change to a repository at a time, then reads its state again. Fails like the change.
+    async function perform(id, work) {
+      if (running.current.has(id)) throw "Another Git action is running.";
       running.current.add(id);
-      update(id, { busy: true, failure: null });
+      update(id, { busy: true, progress: null });
+      try {
+        return await work((progress) => update(id, { progress }));
+      } finally {
+        await refresh(id);
+        running.current.delete(id);
+        update(id, { busy: false, progress: null });
+      }
     }
-    let blocked;
+    // The same for actions without a dialog. Answers whether it worked.
+    async function write(id, work, next) {
+      if (running.current.has(id)) return false;
+      try {
+        await perform(id, work);
+        if (next) update(id, next);
+        return true;
+      } catch (e) {
+        const { code, text } = problem(e);
+        if (code !== "cancelled") notify(text, true);
+        return false;
+      }
+    }
+    // Answers with the repositories that stopped the action. Then none of them moved.
+    async function lockAll(targets, work) {
+      const busy = targets.filter((id) => running.current.has(id) || (repoOf(id).syncing && repoOf(id).syncing !== "fetch"));
+      if (busy.length) return busy.map((id) => ({ id, reason: "Another Git action is running." }));
+      for (const id of targets) {
+        running.current.add(id);
+        update(id, { busy: true, failure: null });
+      }
+      let blocked;
+      try {
+        blocked = await work();
+      } catch (e) {
+        blocked = [{ id: null, reason: problem(e).text }];
+      }
+      await Promise.all(targets.map(refresh));
+      for (const id of targets) {
+        running.current.delete(id);
+        // The branch is another one, so its history starts at the top again.
+        change(id, (r) => ({
+          busy: false,
+          ...(!blocked.length && { hash: null, hashes: [], amend: null, ...r.amend?.draft }),
+        }));
+      }
+      return blocked;
+    }
+    const made = createActions({
+      client,
+      ask,
+      notify,
+      update,
+      refresh,
+      perform,
+      write,
+      lockAll,
+      repoOf,
+      openView,
+      openSettings: (tab) => openView("settings", { tab }),
+      clearProblem: () => setNotice((n) => (n?.error ? null : n)),
+    });
+    return Object.assign(made, { perform, openView });
+  });
+  const pickBranch = (mode, commits) => setMenu({ name: "branch", mode, commits });
+
+  const loading = useRef(new Set());
+  async function readMore(id) {
+    const { log } = repoOf(id);
+    if (!log?.more || loading.current.has(id)) return;
+    loading.current.add(id);
     try {
-      blocked = await client.switchBranches(targets, branch, create);
+      const page = await client.git("history", { id, ...queryOf(repoOf(id)), skip: log.commits.length });
+      change(id, (r) => (r.log === log ? { log: { ...log, commits: [...log.commits, ...page.commits], more: page.more } } : {}));
     } catch (e) {
-      blocked = [{ id: null, reason: String(e) }];
+      notify(problem(e).text, true);
     }
-    await Promise.all(targets.map(refresh));
-    for (const id of targets) {
-      running.current.delete(id);
-      update(id, { busy: false });
-    }
-    return blocked;
+    loading.current.delete(id);
   }
 
-  function change(next, at = key) {
+  function changeLayout(next, at = key) {
     setLayouts((all) => ({ ...all, [at]: next }));
   }
-  const showRepo = (id) => change(show(layout, id));
+  const showRepo = (id) => changeLayout(show(layout, id));
   function open(projectId, id) {
     const target = projects.find((p) => p.id === projectId);
     setView(target ? { project: target.id, repo: null } : { project: null, repo: id });
@@ -237,21 +311,17 @@ export default function App({ client, initial, onExitSample }) {
       const at = "p" + target.id;
       const members = target.repos.filter((r) => repos.some((x) => x.id === r));
       const known = validWorkspace(layouts[at], members);
-      change(show(known ? layouts[at] : createWorkspace(members[0]), id), at);
+      changeLayout(show(known ? layouts[at] : createWorkspace(members[0]), id), at);
     }
   }
   function storeProjects(next) {
     setProjects(next);
-    client.saveProjects(next).catch((e) => notify(String(e), true));
+    client.git("saveProjects", { projects: next }).catch((e) => notify(problem(e).text, true));
   }
   function saveProject(value) {
     const id = value.id ?? Math.max(-1, ...projects.map((p) => p.id)) + 1;
     const next = { ...value, id };
-    storeProjects(
-      value.id === undefined
-        ? [...projects, next]
-        : projects.map((p) => (p.id === id ? next : p)),
-    );
+    storeProjects(value.id === undefined ? [...projects, next] : projects.map((p) => (p.id === id ? next : p)));
     setView({ project: id, repo: null });
   }
   function removeProject({ id }) {
@@ -259,30 +329,179 @@ export default function App({ client, initial, onExitSample }) {
     setLayouts(({ ["p" + id]: _, ...rest }) => rest);
     setView({ project: null, repo: current });
   }
-  async function addFolder() {
+
+  // The list of repositories
+  async function added(id) {
+    const found = (await client.load()).repos.find((r) => r.id === id);
+    if (!live.current.some((r) => r.id === id)) store((list) => [...list, named(found)]);
+    if (!project) return setView({ project: null, repo: id });
+    if (!project.repos.includes(id))
+      storeProjects(projects.map((p) => (p === project ? { ...p, repos: [...p.repos, id] } : p)));
+    changeLayout(show(layout, id));
+  }
+  async function addPath(path) {
     try {
-      const found = await client.open();
-      if (!found) return;
-      if (!repos.some((r) => r.id === found.id))
-        setRepos((list) => [...list, newRepo(found)]);
-      if (!project) return setView({ project: null, repo: found.id });
-      if (!project.repos.includes(found.id))
-        storeProjects(
-          projects.map((p) =>
-            p === project ? { ...p, repos: [...p.repos, found.id] } : p,
-          ),
-        );
-      change(show(layout, found.id));
+      await added(await client.git("addRepository", { path }));
     } catch (e) {
-      const reason = String(e);
-      notify(
-        reason.includes("Git rev-parse failed")
-          ? "Choose a folder inside an existing Git repository."
-          : reason,
-        true,
-      );
+      const { text } = problem(e);
+      if (text.includes("inside an existing Git")) openView("create", { path, name: nameOf(path) });
+      else notify(text, true);
     }
   }
+  async function addFolder() {
+    try {
+      const path = await client.pickFolder("Add a repository");
+      if (path) await addPath(path);
+    } catch (e) {
+      notify(problem(e).text, true);
+    }
+  }
+  const openInside = (inside, file) => addPath(inside.path + "/" + file);
+  function forget(id) {
+    const rest = live.current.filter((r) => r.id !== id);
+    const { [id]: _, ...names } = getSettings().names;
+    setSettings({ names });
+    const left = projects.map((p) => ({ ...p, repos: p.repos.filter((r) => r !== id) })).filter((p) => p.repos.length);
+    if (projects.some((p) => p.repos.includes(id))) storeProjects(left);
+    if (!rest.length) return window.location.reload();
+    const stays = project && left.some((p) => p.id === project.id);
+    if (!stays && (project || view.repo === id)) setView(restore(null, rest, left));
+    store(rest);
+  }
+  function removeRepo(target) {
+    ask({
+      title: `Remove ${target.name}?`,
+      text: "Relay forgets this repository. Its files stay where they are.",
+      fields: target.missing || target.error ? [] : [{ name: "trash", type: "check", label: "Also move the folder to the Trash", value: false }],
+      confirm: "Remove repository",
+      danger: true,
+      run: async ({ trash = false }) => {
+        await client.git("removeRepository", { id: target.id, trash });
+        forget(target.id);
+      },
+    });
+  }
+  function renameRepo(target) {
+    ask({
+      title: `Rename ${target.name}`,
+      text: "Only Relay shows this name. The folder and the remote keep theirs.",
+      fields: [{ name: "name", label: "Name", value: target.name, placeholder: nameOf(target.path), select: true }],
+      confirm: "Rename",
+      run: async ({ name }) => {
+        const next = name.trim() || nameOf(target.path);
+        const { [target.id]: _, ...names } = getSettings().names;
+        setSettings({ names: next === nameOf(target.path) ? names : { ...names, [target.id]: next } });
+        update(target.id, { name: next });
+      },
+    });
+  }
+  async function moveTo(id, path) {
+    await client.git("relocate", { id, path });
+    const found = (await client.load()).repos.find((r) => r.id === id);
+    update(id, { path: found.path, missing: false, name: getSettings().names[id] ?? nameOf(found.path) });
+    await refresh(id);
+  }
+  async function relocate(target) {
+    try {
+      const path = await client.pickFolder("Where is " + target.name + " now?");
+      if (path) await moveTo(target.id, path);
+    } catch (e) {
+      notify(problem(e).text, true);
+    }
+  }
+  // Worktrees that are open here follow when their folder moves or goes.
+  const at = (path) => live.current.find((r) => r.path === path);
+  act.movedFolder = async (from, to) => at(from) && moveTo(at(from).id, to);
+  act.removedFolder = async (path) => {
+    const gone = at(path);
+    if (!gone) return;
+    await client.git("removeRepository", { id: gone.id, trash: false });
+    forget(gone.id);
+  };
+  const repoMenu = (r) => {
+    const off = client.sample;
+    return [
+      { text: "Open in editor", off, run: () => act.openEditor(r) },
+      { text: "Open in terminal", off, run: () => act.openTerminal(r) },
+      { text: "Show in folder", off, run: () => act.reveal(r) },
+      null,
+      ids.includes(r.id) && { text: "Open beside", off: visible.includes(r.id), run: () => beside(r.id) },
+      { text: "Worktrees…", off: off || !r.status, run: () => openView("worktrees", { repo: r }) },
+      { text: "Copy path", run: () => act.copy(r.path, "the path") },
+      null,
+      { text: "Rename in Relay…", off, run: () => renameRepo(r) },
+      { text: "Repository settings…", off: off || !r.status, run: () => openView("config", { repo: r }) },
+      project?.repos.includes(r.id) &&
+        project.repos.length > 1 && {
+          text: `Take out of ${project.name}`,
+          run: () => {
+            storeProjects(projects.map((p) => (p === project ? { ...p, repos: p.repos.filter((x) => x !== r.id) } : p)));
+          },
+        },
+      { text: "Remove repository…", off, danger: true, run: () => removeRepo(r) },
+    ];
+  };
+
+  // Look and size
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = settings.theme;
+    root.classList.toggle("underline", settings.underline);
+    root.classList.toggle("still", !settings.motion);
+    root.style.setProperty("--zoom", settings.zoom);
+  }, [settings.theme, settings.underline, settings.motion, settings.zoom]);
+  const zoomed = useRef(1);
+  useEffect(() => {
+    if (zoomed.current === settings.zoom) return;
+    zoomed.current = settings.zoom;
+    client.zoom?.(settings.zoom).catch(() => {});
+  }, [settings.zoom]);
+
+  // Background work
+  const fetchable = useRef([]);
+  fetchable.current = group;
+  useEffect(() => {
+    if (!settings.autoFetch || client.sample) return;
+    const run = () => {
+      // Skip what was fetched a moment ago, for example by hand.
+      const old = Date.now() / 1000 - FETCH_EVERY / 1000 + 30;
+      const targets = fetchable.current.filter((r) => tracking(r).remote && (r.status.fetched ?? 0) < old);
+      if (targets.length) act.sync(targets, "fetch", { silent: true });
+    };
+    const soon = setTimeout(run, 20000);
+    const timer = setInterval(run, FETCH_EVERY);
+    return () => {
+      clearTimeout(soon);
+      clearInterval(timer);
+    };
+  }, [settings.autoFetch]);
+  // Git or SSH needs a password, a passphrase or a yes.
+  useEffect(
+    () =>
+      client.on?.("question", ({ key, text }) => {
+        const yes = /\(yes\/no/.test(text);
+        const secret = /pass(word|phrase)|token|PIN/i.test(text);
+        const answer = (value) => client.git("answer", { key, value });
+        openQuestion({
+          title: yes ? "Do you trust this server?" : secret ? "Sign in" : "Git needs an answer",
+          text: <p className="question">{text.replace(/\s*\(yes\/no.*$/s, "").replace(/:\s*$/, "")}</p>,
+          fields: yes ? [] : [{ name: "value", label: secret ? (/passphrase/i.test(text) ? "Passphrase" : "Password or access token") : "User name", type: secret ? "password" : "text" }],
+          confirm: yes ? "Trust and continue" : "Continue",
+          run: ({ value }) => answer(yes ? "yes" : value),
+          dismissed: () => answer(null),
+        });
+      }),
+    [],
+  );
+  const [questions, setQuestions] = useState([]);
+  const openQuestion = useCallback((config) => dialogs().then(() => setQuestions((all) => [...all, { key: performance.now(), config }])), []);
+  const latest = useRef({});
+  latest.current = { addPath };
+  useEffect(() => {
+    if (!client.onDropFolders) return;
+    const stop = client.onDropFolders((paths) => paths.reduce((done, path) => done.then(() => latest.current.addPath(path)), Promise.resolve()), setDropping);
+    return () => stop.then((end) => end());
+  }, []);
 
   const viewportRef = useRef(null);
   const [viewport, setViewport] = useState({
@@ -308,30 +527,67 @@ export default function App({ client, initial, onExitSample }) {
     const next = ["right", "bottom"]
       .map((zone) => move(layout, id, layout.focus, zone))
       .find(fits);
-    if (next) change(next);
+    if (next) changeLayout(next);
     else notify(limit);
   }
 
+
+  const picked = repo.tab === "changes" ? selection(repo).file : null;
+  const commands = createCommands({
+    repo,
+    group,
+    act,
+    sample: client.sample,
+    openView,
+    pickBranch,
+    setMenu,
+    update,
+    addFolder,
+    renameRepo,
+    removeRepo,
+    selected: picked,
+    focusSummary() {
+      update(current, { tab: "changes" });
+      setTimeout(() => document.querySelector("[data-summary]")?.focus());
+    },
+  });
+  // The native menu and the page can both hear a shortcut. The second one is ignored.
+  const done = useRef({});
+  function run(id, from) {
+    const item = flat(commands).find((c) => c.id === id);
+    const { current: last } = done;
+    if (!item || item.off || (last.id === id && last.from !== from && performance.now() - last.at < 300)) return;
+    done.current = { id, from, at: performance.now() };
+    item.run();
+  }
+  const runRef = useRef(run);
+  runRef.current = run;
+  const bar = JSON.stringify(describe(commands));
+  useEffect(() => {
+    if (!client.setMenu) return;
+    const timer = setTimeout(() => client.setMenu(JSON.parse(bar)).catch(() => {}), 150);
+    return () => clearTimeout(timer);
+  }, [bar]);
+  useEffect(() => client.on?.("menu", (id) => runRef.current(id, "menu")), []);
+
   // Attach with the first paint so an early shortcut is never dropped.
+  const blocked = !!dialog || questions.length > 0;
   useLayoutEffect(() => {
     function keys(e) {
-      if (moving || e.isComposing || e.defaultPrevented) return;
-      if ((!e.metaKey && !e.ctrlKey) || e.shiftKey || e.altKey) return;
-      const pressed = e.key.toLowerCase();
-      const digit = /^[1-9]$/.test(e.key) && ids[e.key - 1];
-      let action;
-      if (pressed === "o" && !client.sample) action = addFolder;
-      else if (pressed === "p" || pressed === "b") {
-        const name = pressed === "p" ? "project" : "branch";
-        action = () => setMenu(menu === name ? null : name);
-      } else if (Number.isInteger(digit))
-        action = () => {
-          setMenu(null);
-          showRepo(digit);
-        };
-      if (!action) return;
+      if (moving || e.isComposing || e.defaultPrevented || blocked) return;
+      const digit = /^[1-9]$/.test(e.key) && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey ? ids[e.key - 1] : undefined;
+      if (digit !== undefined) {
+        e.preventDefault();
+        setMenu(null);
+        showRepo(digit);
+        return;
+      }
+      const item = flat(commands).find((c) => matches(e, c.key));
+      if (!item) return;
+      // Undo belongs to the text while somebody is typing.
+      if (item.id === "undoCommit" && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       e.preventDefault();
-      if (!e.repeat) action();
+      if (!e.repeat) run(item.id, "key");
     }
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
@@ -360,15 +616,43 @@ export default function App({ client, initial, onExitSample }) {
   }, []);
 
   const sensors = useRelaySensors();
-  const nameOf = (id) => repos.find((r) => r.id === id)?.name;
+  const titleOf = ({ type, id, hash, hashes }) => {
+    const r = repos.find((r) => r.id === id);
+    if (type !== "commit") return r?.name;
+    return hashes.length > 1 ? plural(hashes.length, "commit") : r?.log?.commits.find((c) => c.hash === hash)?.title;
+  };
+  // Commits move within the list or onto the branch button. Repositories move between panes.
+  function planCommit(e) {
+    const from = e.active.data.current;
+    const to = e.over?.data.current;
+    if (to?.type === "branches") return { branch: true };
+    if (to?.type !== "commit" || from.hashes.includes(to.hash)) return null;
+    const { top, height } = e.over.rect;
+    const y = (dragPoint(e).y - top) / height;
+    return { commit: to.hash, zone: y < 0.25 ? "above" : y > 0.75 ? "below" : "onto" };
+  }
   function plan(e) {
-    const id = e.active.data.current?.id;
+    const { type, id } = e.active.data.current ?? {};
+    if (type === "commit") return planCommit(e);
     const target = e.over?.data.current?.target;
     if (id === undefined || target === undefined) return null;
     const zone = zoneAt(dragPoint(e), e.over.rect);
     const next = move(layout, id, target, zone);
     if (!next) return null;
     return fits(next) ? { zone, target, next } : { blocked: true };
+  }
+  function dropCommits({ hashes, id }, drop) {
+    const target = repoOf(id);
+    const { commits } = target.log;
+    const chosen = commits.filter((c) => hashes.includes(c.hash));
+    if (drop.branch) return pickBranch("cherryPick", chosen);
+    const onto = commits.find((c) => c.hash === drop.commit);
+    if (drop.zone === "onto") return act.squash(target, chosen, onto);
+    // The commit that ends up right below the moved ones.
+    let below = commits.indexOf(onto) + (drop.zone === "below" ? 1 : 0);
+    while (hashes.includes(commits[below]?.hash)) below++;
+    if (!commits[below] && target.log.more) return notify("Scroll further down before you move a commit there.");
+    act.reorder(target, chosen, commits[below]);
   }
   const zones = {
     center: "Open here",
@@ -377,10 +661,10 @@ export default function App({ client, initial, onExitSample }) {
     top: "Open above",
     bottom: "Open below",
   };
+  const said = { above: "Move above", below: "Move below", onto: "Squash into" };
   const track = (e) => {
     const next = plan(e);
-    if (next?.zone !== hint?.zone || next?.target !== hint?.target || next?.blocked !== hint?.blocked)
-      setHint(next);
+    if (["zone", "target", "blocked", "commit", "branch"].some((k) => next?.[k] !== hint?.[k])) setHint(next);
   };
   const stop = () => {
     setMoving(null);
@@ -390,16 +674,22 @@ export default function App({ client, initial, onExitSample }) {
   const landing = preview?.panes.find((p) => p.key === hint.next.focus);
   const announcements = {
     onDragStart: ({ active }) =>
-      `Picked up ${nameOf(active.data.current.id)}. Use the arrow keys to choose a pane edge, Enter to drop, Escape to cancel.`,
+      `Picked up ${titleOf(active.data.current)}. Use the arrow keys to choose a pane edge, Enter to drop, Escape to cancel.`,
     onDragOver: (e) => {
       const drop = plan(e);
+      if (drop?.commit) return said[drop.zone] + " " + titleOf({ type: "commit", id: current, hash: drop.commit, hashes: [1] });
+      if (drop?.branch) return "Copy to a branch";
       return drop?.blocked ? limit : drop ? zones[drop.zone] : "No drop target";
     },
-    onDragEnd: (e) =>
-      (plan(e)?.next ? "Dropped " : "Cancelled moving ") +
-      nameOf(e.active.data.current.id),
-    onDragCancel: ({ active }) =>
-      "Cancelled moving " + nameOf(active.data.current.id),
+    onDragEnd: (e) => (plan(e) && !plan(e).blocked ? "Dropped " : "Cancelled moving ") + titleOf(e.active.data.current),
+    onDragCancel: ({ active }) => "Cancelled moving " + titleOf(active.data.current),
+  };
+  const View = dialog?.name && views[dialog.name];
+  const Form = views?.Form;
+  const closeDialog = (next) => {
+    // Another dialog may have opened in the meantime. Only close this one.
+    if (next?.title) setDialog({ key: performance.now(), config: next });
+    else setDialog((now) => (now?.key === dialog.key ? null : now));
   };
 
   return (
@@ -422,19 +712,18 @@ export default function App({ client, initial, onExitSample }) {
       onDragOver={track}
       onDragEnd={(e) => {
         const drop = plan(e);
+        const from = e.active.data.current;
         stop();
-        if (drop?.next) change(drop.next);
+        if (drop?.next) changeLayout(drop.next);
         else if (drop?.blocked) notify(limit);
+        else if (drop) dropCommits(from, drop);
       }}
       onDragCancel={stop}
     >
       {group.map((r) => (
-        <Live key={r.id} {...{ client, repo: r, refresh, update, notify }} />
+        <Live key={r.id} {...{ client, repo: r, refresh, change, notify }} />
       ))}
-      <div
-        className={"app" + (showKeys ? " keys" : "")}
-        style={{ "--side": width + "px" }}
-      >
+      <div className={"app" + (showKeys ? " keys" : "")} style={{ "--side": width + "px" }}>
         <TopBar
           {...{
             client,
@@ -448,15 +737,20 @@ export default function App({ client, initial, onExitSample }) {
             open,
             saveProject,
             removeProject,
-            switchBranches,
-            sync,
+            act,
+            openMenu,
+            repoMenu,
             onExitSample,
           }}
+          picking={moving?.type === "commit"}
           addFolder={client.sample ? null : addFolder}
+          addRepository={openView}
+          openWorktree={(repo, branch) => openView("worktrees", { repo, branch })}
           setRemote={(remote) => update(current, { remote })}
         />
         <Side
-          {...{ repo, visible, beside, update, write, client, memory }}
+          {...{ repo, visible, beside, update, act, openMenu, repoMenu, pickBranch, hint, client, memory }}
+          readMore={() => readMore(current)}
           repos={group}
           open={showRepo}
         />
@@ -496,15 +790,16 @@ export default function App({ client, initial, onExitSample }) {
                 {({ ref }) => (
                   <div className="slot" data-slot={slot} ref={ref} style={style}>
                     <DiffPane
-                      {...{ client, update, write, memory }}
+                      {...{ client, act, update, openMenu, relocate, memory }}
+                      openInside={client.sample ? null : openInside}
                       repo={group.find((r) => r.id === id)}
                       split={visible.length > 1}
                       active={slot === layout.focus}
                       focus={() =>
                         slot !== layout.focus &&
-                        change({ ...layout, focus: slot })
+                        changeLayout({ ...layout, focus: slot })
                       }
-                      close={() => change(closePane(layout, slot))}
+                      close={() => changeLayout(closePane(layout, slot))}
                     />
                   </div>
                 )}
@@ -514,7 +809,7 @@ export default function App({ client, initial, onExitSample }) {
               ({ node, style, start, size, min, max, ratio }, i) => {
                 const vertical = node.axis === 1;
                 const set = (value) =>
-                  change({
+                  changeLayout({
                     ...layout,
                     root: replace(layout.root, node, {
                       ...node,
@@ -562,21 +857,57 @@ export default function App({ client, initial, onExitSample }) {
             )}
           </div>
         </main>
+        {dropping && (
+          <div className="dropzone whole">
+            <span>Drop folders to add them</span>
+          </div>
+        )}
         {notice && (
           <div className="notice" role={notice.error ? "alert" : "status"}>
             <span>{notice.text}</span>
-            <button
-              className="icon"
-              aria-label="Dismiss"
-              onClick={() => setNotice(null)}
-            >
+            {notice.action && (
+              <button
+                className="link"
+                onClick={() => {
+                  setNotice(null);
+                  notice.action.run();
+                }}
+              >
+                {notice.action.label}
+              </button>
+            )}
+            <button className="icon" aria-label="Dismiss" onClick={() => setNotice(null)}>
               <X />
             </button>
           </div>
         )}
       </div>
+      <Menu menu={context} close={() => setContext((m) => m && { ...m, open: false })} />
+      <>
+        {dialog && !View && <Form key={dialog.key} config={dialog.config} client={client} close={closeDialog} />}
+        {View && (
+          <View
+            key={dialog.key}
+            {...{ client, act, ask, notify, openMenu, added, commands }}
+            perform={act.perform}
+            openFolder={addPath}
+            {...dialog.props}
+            repo={dialog.props.repo && (repos.find((r) => r.id === dialog.props.repo.id) ?? dialog.props.repo)}
+            statusOf={(id) => repoOf(id).status}
+            close={closeDialog}
+          />
+        )}
+        {questions[0] && (
+          <Form
+            key={questions[0].key}
+            config={questions[0].config}
+            client={client}
+            close={() => setQuestions((all) => all.slice(1))}
+          />
+        )}
+      </>
       <DragOverlay dropAnimation={null}>
-        {moving && <div className="dragchip">{nameOf(moving.id)}</div>}
+        {moving && <div className="dragchip">{titleOf(moving)}</div>}
       </DragOverlay>
     </DndContext>
   );

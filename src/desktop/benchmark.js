@@ -8,7 +8,7 @@ let start;
 // the next selection, including both React and WebView rendering work.
 export function Benchmark({ file, lines, update }) {
   useEffect(() => {
-    if (!lines || lines.length < 10000) return;
+    if (!(lines >= 10000)) return;
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         const now = performance.now();
@@ -21,7 +21,6 @@ export function Benchmark({ file, lines, update }) {
         start = performance.now();
         update({
           file: file === "0000.txt" ? "0001.txt" : "0000.txt",
-          staged: false,
         });
       });
     });

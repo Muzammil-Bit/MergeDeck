@@ -1,39 +1,54 @@
-use crate::git;
-use serde::{Deserialize, Serialize};
+//! The list of repositories and the interface's own files.
+use crate::git::{R, root};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::UNIX_EPOCH,
 };
-use tauri::{AppHandle, Manager, State};
-use tauri_plugin_dialog::DialogExt;
 
 /// A named group of repositories that are worked on together.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Project {
-    id: usize,
-    name: String,
-    repos: Vec<usize>,
+    pub id: usize,
+    pub name: String,
+    pub repos: Vec<usize>,
 }
 
-/// Everything the interface shows about a repository without opening it.
+/// Everything the interface needs to start.
 #[derive(Serialize)]
-pub struct Overview {
-    #[serde(flatten)]
-    snapshot: git::Snapshot,
-    remotes: Vec<String>,
-    fetched: Option<u64>,
+pub struct Loaded {
+    repos: Vec<Option<Known>>,
+    projects: Vec<Project>,
+    settings: serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct Known {
+    path: PathBuf,
+    missing: bool,
 }
 
 // Replace the file in one step, so a crash cannot leave half a list behind.
-fn save(path: &Path, value: &impl Serialize) -> Result<(), std::io::Error> {
-    let dir = path.parent().unwrap();
-    fs::create_dir_all(dir)?;
-    let file = tempfile::NamedTempFile::new_in(dir)?;
-    serde_json::to_writer(file.as_file(), value)?;
-    file.persist(path)?;
-    Ok(())
+fn save(path: &Path, value: &impl Serialize) -> R {
+    let write = || -> Result<(), std::io::Error> {
+        let dir = path.parent().unwrap();
+        fs::create_dir_all(dir)?;
+        let file = tempfile::NamedTempFile::new_in(dir)?;
+        serde_json::to_writer(file.as_file(), value)?;
+        file.persist(path)?;
+        Ok(())
+    };
+    write().map_err(|e| format!("Cannot save {} ({e})", path.display()))
+}
+
+fn read<T: DeserializeOwned + Default>(path: &Path) -> R<T> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes)
+            .map_err(|e| format!("Cannot read {} ({e})", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(format!("Cannot read {} ({e})", path.display())),
+    }
 }
 
 pub struct Repositories {
@@ -43,230 +58,105 @@ pub struct Repositories {
 }
 
 impl Repositories {
-    pub fn load(path: PathBuf) -> Result<Self, std::io::Error> {
-        let roots = match fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
-            Err(e) => return Err(e),
-        };
+    pub fn load(path: PathBuf) -> R<Self> {
         Ok(Self {
+            roots: Mutex::new(read(&path)?),
             path,
-            roots: Mutex::new(roots),
         })
     }
 
-    fn add(&self, root: PathBuf) -> Result<usize, std::io::Error> {
+    fn change<T>(&self, edit: impl FnOnce(&mut Vec<Option<PathBuf>>) -> R<T>) -> R<T> {
         let mut roots = self.roots.lock().unwrap();
-        if let Some(index) = roots.iter().position(|path| path.as_ref() == Some(&root)) {
-            return Ok(index);
-        }
         let mut next = roots.clone();
-        next.push(Some(root));
-        save(&self.path, &next)?;
-        *roots = next;
-        Ok(roots.len() - 1)
-    }
-
-    fn projects_path(&self) -> PathBuf {
-        self.path.with_file_name("projects.json")
-    }
-
-    fn projects(&self) -> Result<Vec<Project>, std::io::Error> {
-        match fs::read(self.projects_path()) {
-            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
-            Err(e) => Err(e),
+        let result = edit(&mut next)?;
+        if *roots != next {
+            save(&self.path, &next)?;
+            *roots = next;
         }
+        Ok(result)
     }
 
-    pub(crate) fn get(&self, id: usize) -> Result<PathBuf, String> {
-        self.roots
-            .lock()
-            .unwrap()
-            .get(id)
-            .cloned()
-            .flatten()
-            .ok_or_else(|| "Unknown repository".into())
+    /// Adds the repository that contains this folder.
+    pub fn add(&self, folder: &Path) -> R<usize> {
+        self.add_root(root(folder)?)
     }
-}
 
-async fn background<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(work)
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub fn repositories(state: State<'_, Repositories>) -> Vec<Option<PathBuf>> {
-    state.roots.lock().unwrap().clone()
-}
-
-#[tauri::command]
-pub fn projects(state: State<'_, Repositories>) -> Result<Vec<Project>, String> {
-    state
-        .projects()
-        .map_err(|e| format!("Cannot read projects ({e})"))
-}
-
-#[tauri::command]
-pub fn save_projects(state: State<'_, Repositories>, projects: Vec<Project>) -> Result<(), String> {
-    save(&state.projects_path(), &projects).map_err(|e| format!("Cannot save projects ({e})"))
-}
-
-#[tauri::command]
-pub async fn open_repository(app: AppHandle) -> Result<Option<usize>, String> {
-    background(move || {
-        let Some(folder) = app.dialog().file().blocking_pick_folder() else {
-            return Ok(None);
-        };
-        let path = folder.into_path().map_err(|e| e.to_string())?;
-        let root = git::root(&path)?;
-        app.state::<Repositories>()
-            .add(root)
-            .map(Some)
-            .map_err(|e| e.to_string())
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn status(state: State<'_, Repositories>, id: usize) -> Result<Overview, String> {
-    let root = state.get(id)?;
-    background(move || {
-        let fetched = fs::metadata(root.join(".git/FETCH_HEAD"))
-            .and_then(|file| file.modified())
-            .ok()
-            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
-            .map(|time| time.as_secs());
-        Ok(Overview {
-            snapshot: git::status(&root)?,
-            remotes: git::remotes(&root)?,
-            fetched,
+    pub fn add_root(&self, root: PathBuf) -> R<usize> {
+        self.change(|roots| {
+            let found = roots.iter().position(|path| path.as_ref() == Some(&root));
+            Ok(found.unwrap_or_else(|| {
+                roots.push(Some(root));
+                roots.len() - 1
+            }))
         })
-    })
-    .await
-}
+    }
 
-#[tauri::command]
-pub async fn history(
-    state: State<'_, Repositories>,
-    id: usize,
-) -> Result<Vec<git::Commit>, String> {
-    let root = state.get(id)?;
-    background(move || git::history(&root)).await
-}
+    pub fn relocate(&self, id: usize, folder: &Path) -> R {
+        let root = root(folder)?;
+        self.change(|roots| {
+            if roots.iter().any(|path| path.as_ref() == Some(&root)) {
+                return Err("This repository is already in the list.".into());
+            }
+            *roots.get_mut(id).ok_or("Unknown repository")? = Some(root);
+            Ok(())
+        })
+    }
 
-#[tauri::command]
-pub async fn preview(
-    state: State<'_, Repositories>,
-    id: usize,
-    file: Option<String>,
-    hash: Option<String>,
-    staged: bool,
-) -> Result<String, String> {
-    let root = state.get(id)?;
-    background(move || git::preview(&root, file, hash, staged)).await
-}
+    pub fn remove(&self, id: usize) -> R {
+        self.change(|roots| {
+            *roots.get_mut(id).ok_or("Unknown repository")? = None;
+            Ok(())
+        })
+    }
 
-#[tauri::command]
-pub async fn stage(
-    state: State<'_, Repositories>,
-    id: usize,
-    file: String,
-    staged: bool,
-) -> Result<(), String> {
-    let root = state.get(id)?;
-    background(move || git::stage(&root, &file, staged)).await
-}
+    fn beside(&self, name: &str) -> PathBuf {
+        self.path.with_file_name(name)
+    }
 
-#[tauri::command]
-pub async fn commit(
-    state: State<'_, Repositories>,
-    id: usize,
-    message: String,
-    expected: Vec<String>,
-) -> Result<(), String> {
-    let root = state.get(id)?;
-    background(move || git::commit(&root, &message, &expected)).await
-}
+    pub fn everything(&self) -> R<Loaded> {
+        let known = |path: &Option<PathBuf>| {
+            path.as_ref().map(|path| Known {
+                path: path.clone(),
+                missing: !path.exists(),
+            })
+        };
+        Ok(Loaded {
+            repos: self.roots.lock().unwrap().iter().map(known).collect(),
+            projects: read(&self.beside("projects.json"))?,
+            // Damaged settings must not keep anybody out of their repositories.
+            settings: read(&self.beside("settings.json")).unwrap_or_default(),
+        })
+    }
 
-#[tauri::command]
-pub async fn branches(state: State<'_, Repositories>, id: usize) -> Result<Vec<String>, String> {
-    let root = state.get(id)?;
-    background(move || git::branches(&root)).await
-}
+    pub fn save_projects(&self, projects: &[Project]) -> R {
+        save(&self.beside("projects.json"), &projects)
+    }
 
-#[tauri::command]
-pub async fn stage_all(
-    state: State<'_, Repositories>,
-    id: usize,
-    staged: bool,
-) -> Result<(), String> {
-    let root = state.get(id)?;
-    background(move || git::stage_all(&root, staged)).await
-}
+    pub fn save_settings(&self, settings: &serde_json::Value) -> R {
+        save(&self.beside("settings.json"), settings)
+    }
 
-/// The outer error is unexpected. The inner list names the repositories that cannot switch.
-#[tauri::command]
-pub async fn switch_branches(
-    state: State<'_, Repositories>,
-    ids: Vec<usize>,
-    branch: String,
-    create: bool,
-) -> Result<Vec<git::Blocked>, String> {
-    let repos = ids
-        .into_iter()
-        .map(|id| Ok((id, state.get(id)?)))
-        .collect::<Result<Vec<_>, String>>()?;
-    background(move || {
-        Ok(git::switch_branches(&repos, &branch, create)
-            .err()
-            .unwrap_or_default())
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn sync_remote(
-    state: State<'_, Repositories>,
-    id: usize,
-    action: String,
-    remote: String,
-    branch: String,
-) -> Result<(), String> {
-    let root = state.get(id)?;
-    background(move || git::sync_remote(&root, &action, &remote, &branch)).await
-}
-
-#[tauri::command]
-pub async fn apply_hunk(
-    state: State<'_, Repositories>,
-    id: usize,
-    file: String,
-    staged: bool,
-    expected: String,
-) -> Result<(), String> {
-    let root = state.get(id)?;
-    background(move || git::apply_hunk(&root, &file, staged, &expected)).await
+    pub fn get(&self, id: usize) -> R<PathBuf> {
+        let root = self.roots.lock().unwrap().get(id).cloned().flatten();
+        root.ok_or_else(|| "Unknown repository".into())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
     fn remember_unique_roots() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("repositories.json");
         let store = Repositories::load(path.clone()).unwrap();
         assert!(store.get(0).is_err());
-        assert_eq!(store.add(temp.path().into()).unwrap(), 0);
-        assert_eq!(store.add(temp.path().into()).unwrap(), 0);
-        assert_eq!(
-            Repositories::load(path).unwrap().get(0).unwrap(),
-            temp.path()
-        );
+        assert_eq!(store.add_root(temp.path().into()).unwrap(), 0);
+        assert_eq!(store.add_root(temp.path().into()).unwrap(), 0);
+        assert!(store.add(temp.path()).unwrap_err().contains("existing Git"));
+        let again = Repositories::load(path).unwrap();
+        assert_eq!(again.get(0).unwrap(), temp.path());
     }
 
     #[test]
@@ -277,25 +167,33 @@ mod tests {
         let store = Repositories::load(path.clone()).unwrap();
         assert!(store.get(0).is_err());
         assert_eq!(store.get(1).unwrap(), PathBuf::from("/one"));
-        assert_eq!(store.add("/one".into()).unwrap(), 1);
-        assert_eq!(store.add("/two".into()).unwrap(), 2);
-        assert_eq!(fs::read_to_string(path).unwrap(), r#"[null,"/one","/two"]"#);
+        assert_eq!(store.add_root("/one".into()).unwrap(), 1);
+        assert_eq!(store.add_root("/two".into()).unwrap(), 2);
+        store.remove(1).unwrap();
+        assert!(store.get(1).is_err());
+        assert!(store.remove(9).is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), r#"[null,null,"/two"]"#);
     }
 
     #[test]
-    fn projects_survive_a_restart() {
+    fn projects_and_settings_survive_a_restart() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("repositories.json");
         let store = Repositories::load(path.clone()).unwrap();
-        assert_eq!(store.projects().unwrap(), vec![]);
+        assert!(store.everything().unwrap().projects.is_empty());
         let list = vec![Project {
             id: 1,
             name: "Scanner".into(),
             repos: vec![3, 4],
         }];
-        save(&store.projects_path(), &list).unwrap();
-        assert_eq!(Repositories::load(path).unwrap().projects().unwrap(), list);
-        fs::write(store.projects_path(), "{").unwrap();
-        assert!(store.projects().is_err());
+        store.save_projects(&list).unwrap();
+        store.save_settings(&serde_json::json!({"tab": 4})).unwrap();
+        let all = Repositories::load(path).unwrap().everything().unwrap();
+        assert_eq!(all.projects, list);
+        assert_eq!(all.settings["tab"], 4);
+        fs::write(temp.path().join("settings.json"), "{").unwrap();
+        assert!(store.everything().is_ok());
+        fs::write(temp.path().join("projects.json"), "{").unwrap();
+        assert!(store.everything().is_err());
     }
 }

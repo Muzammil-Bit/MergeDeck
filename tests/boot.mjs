@@ -9,7 +9,8 @@ const script = html.match(
 assert.ok(script, "Expected an inline application bundle");
 const page = html
   .replace(script[0], "")
-  .replace("</body>", () => `<script>${script[1]}</script></body>`);
+  // Lazy parts are inlined too. Their loader only asks where the page is.
+  .replace("</body>", () => `<script>${script[1].replaceAll("import.meta", "({ url: location.href })")}</script></body>`);
 export function boot(saved, invoke) {
   return new JSDOM(page, {
     url: "https://relay.local/",
@@ -18,11 +19,14 @@ export function boot(saved, invoke) {
     beforeParse(w) {
       if (invoke) {
         w.isTauri = true;
-        w.__TAURI_INTERNALS__ = { invoke, transformCallback: () => 1 };
+        const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } };
+        w.__TAURI_INTERNALS__ = { invoke, metadata, transformCallback: () => 1 };
+        w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       }
       for (const [key, value] of Object.entries(saved ?? {}))
         if (value) w.localStorage.setItem(key, value);
       w.innerWidth = 1240;
+      w.structuredClone = structuredClone;
       w.Element.prototype.getAnimations = () => [];
       const observers = new Set();
       let contentRect = { width: 1440, height: 900 };

@@ -27,10 +27,10 @@ export class RepositoryCache {
     return this.#entries.get(key)?.generation === generation;
   }
 
-  put(key, value, generation) {
+  put(key, value, generation, length = value.length) {
     this.delete(key);
     // Approximate UTF-16 storage and per-entry object overhead.
-    const size = 256 + 2 * key.length + 2 * value.length;
+    const size = 256 + 2 * key.length + 2 * length;
     if (size > this.budget) return;
     this.#entries.set(key, { value, size, generation });
     this.#bytes += size;
@@ -43,5 +43,3 @@ export class RepositoryCache {
       if (key.startsWith(id + ":")) this.delete(key);
   }
 }
-
-export const cache = new RepositoryCache();

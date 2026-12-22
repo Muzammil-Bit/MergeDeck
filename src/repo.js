@@ -1,26 +1,49 @@
 // How a repository's Git status is read by the interface.
-export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n, word) =>
+  `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export const nameOf = (path) => path.split(/[\\/]/).pop() || path;
 
-export function newRepo({ id, path, name = nameOf(path) }) {
+export const short = (hash) => hash.slice(0, 7);
+
+// Git errors with a "[code]" in front have an answer other than showing their text.
+export function problem(error) {
+  const text = String(error?.message ?? error).replace(/^Error: /, "");
+  const [, code = null, rest] = /^(?:\[(\w+)\] )?([^]*)$/.exec(text);
+  return { code, text: rest };
+}
+
+export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
   return {
     id,
     path,
     name,
+    missing,
     status: null,
     error: null,
     // rev counts requested refreshes, seen is the last one Git answered.
     rev: 0,
     seen: 0,
     tab: "changes",
+    // The focused file and everything selected with it.
     file: null,
+    files: [],
+    filter: null,
+    // The focused commit and everything selected with it.
     hash: null,
-    commits: null,
-    historyError: null,
+    hashes: [],
+    log: null,
+    compare: null,
+    stashes: null,
+    stash: null,
     summary: "",
     body: "",
+    coauthors: null,
+    amend: null,
+    signOff: false,
+    skipHooks: false,
     busy: false,
+    progress: null,
     syncing: null,
     failure: null,
     remote: null,
@@ -30,30 +53,27 @@ export function newRepo({ id, path, name = nameOf(path) }) {
 export const branchOf = (repo) =>
   repo.status?.branch ?? (repo.error ? "Can't read repository" : "…");
 
-// Git lists a partly staged file twice, once per side. Show it as one row.
-export function changedFiles(status) {
-  const files = new Map();
-  for (const { name, status: code, staged } of status?.files ?? []) {
-    const file = files.get(name) ?? { name, code, staged: false, unstaged: false };
-    file[staged ? "staged" : "unstaged"] = true;
-    if (code !== "M") file.code = code;
-    files.set(name, file);
-  }
-  return [...files.values()];
-}
+export const isConflict = (file) => file.code === "Conflict";
+
+// A running change. Menus only look at this, because a refresh is over before anybody clicks.
+export const isBusy = (repo) => repo.busy || !!(repo.syncing && repo.syncing !== "fetch");
+
+// What is on screen may be out of date for a moment, so nothing should be staged from it.
+export const isLocked = (repo) => isBusy(repo) || repo.rev !== repo.seen;
 
 export function kindOf(code) {
   if (code === "Conflict") return "Conflict";
   if (code === "A" || code === "?") return "New";
+  if (code === "R" || code === "C") return "Renamed";
   return code === "D" ? "Deleted" : "Modified";
 }
 
 // Where the current branch syncs to, and how far apart the two sides are.
 export function tracking(repo) {
   const status = repo.status;
-  if (!status) return { remotes: [] };
-  const { upstream, remotes, branch, unborn } = status;
-  const detached = branch.startsWith("HEAD (");
+  if (!status) return { remotes: [], ahead: 0, behind: 0 };
+  const { upstream, branch, unborn, detached } = status;
+  const remotes = status.remotes.map((r) => r.name);
   const remote = remotes.includes(repo.remote)
     ? repo.remote
     : (remotes.find((name) => upstream?.startsWith(name + "/")) ??
@@ -72,12 +92,32 @@ export function tracking(repo) {
   };
 }
 
-export function timeAgo(seconds) {
-  if (!seconds) return "Never fetched";
-  const minutes = Math.floor((Date.now() / 1000 - seconds) / 60);
-  if (minutes < 1) return "Fetched just now";
-  if (minutes < 60) return `Fetched ${plural(minutes, "minute")} ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `Fetched ${plural(hours, "hour")} ago`;
-  return `Fetched ${plural(Math.floor(hours / 24), "day")} ago`;
+// The page of a repository, commit, branch or file on the website that hosts it.
+export function webAddress(repo, { commit, branch, file } = {}) {
+  const { remote } = tracking(repo);
+  const url = repo.status?.remotes.find((r) => r.name === remote)?.url;
+  const found =
+    /^(?:https?:\/\/(?:[^@/]*@)?|(?:ssh:\/\/)?[^@/]+@)([^/:]+)(?::\d+)?[/:](.+?)(?:\.git)?\/?$/.exec(
+      url ?? "",
+    );
+  if (!found) return null;
+  let [, host, path] = found;
+  const azure = /^(?:ssh\.)?dev\.azure\.com$/.test(host);
+  if (azure) {
+    host = "dev.azure.com";
+    path = path.replace(/^v3\/([^/]+)\/([^/]+)\//, "$1/$2/_git/");
+  }
+  const base = `https://${host}/${path}`;
+  const escape = (text) => text.split("/").map(encodeURIComponent).join("/");
+  if (azure) {
+    if (commit) return `${base}/commit/${commit}`;
+    if (branch) return `${base}?version=GB${encodeURIComponent(branch)}` + (file ? `&path=/${escape(file)}` : "");
+    return base;
+  }
+  const part = host.includes("gitlab") ? "/-" : "";
+  const bucket = host.includes("bitbucket");
+  if (commit) return `${base}${part}/${bucket ? "commits" : "commit"}/${commit}`;
+  if (branch)
+    return `${base}${part}/${bucket ? "src" : file ? "blob" : "tree"}/${escape(branch)}` + (file ? "/" + escape(file) : "");
+  return base;
 }

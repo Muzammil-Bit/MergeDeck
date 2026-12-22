@@ -21,12 +21,10 @@ export default function Desktop({ client, loaded, loadError }) {
   if (sample) return <Sample onExit={() => setSample(false)} />;
   return (
     <Welcome
+      client={client}
       loadError={loadError}
       onSample={() => setSample(true)}
-      onOpen={async () => {
-        const repo = await client.open();
-        if (repo) setInitial({ projects: [], ...initial, repos: [repo] });
-      }}
+      onAdded={async () => setInitial(await client.load())}
     />
   );
 }

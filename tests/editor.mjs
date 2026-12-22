@@ -78,14 +78,14 @@ pick("Admin panel");
 const table = 'input[aria-label="Include src/pages/products/ProductTable.tsx"]';
 await until(() => $(table)?.indeterminate);
 $('.file[title$="ProductTable.tsx"]').click();
-await until(() => $$(".hunk button").length === 2);
-assert.deepEqual($$(".hunk button").map((b) => b.textContent), ["Unstage hunk", "Stage hunk"]);
+await until(() => $$(".hunk-stage").length === 2);
+assert.deepEqual($$(".hunk-stage").map((b) => b.textContent), ["Unstage hunk", "Stage hunk"]);
 assert.equal($$(".hunk.staged").length, 1);
-$$(".hunk button")[1].click();
+$$(".hunk-stage")[1].click();
 await until(() => $(table).checked && !$(table).indeterminate);
 // The diff follows a moment after the file list.
-await until(() => $$(".hunk button").every((b) => b.textContent === "Unstage hunk"));
-assert.equal($$(".hunk button").length, 2);
+await until(() => $$(".hunk-stage").every((b) => b.textContent === "Unstage hunk"));
+assert.equal($$(".hunk-stage").length, 2);
 const settled = () => until(() => !$('.all input[aria-disabled], .commit .primary:disabled'));
 await settled();
 button("Include all files").click();
@@ -96,7 +96,7 @@ await until(() => $(".empty")?.textContent.includes("No local changes"));
 assert.equal(row("Admin panel").querySelector(".meta").textContent, "↑2");
 $$(".tabs button")[1].click();
 await until(() => $(".entry.on")?.textContent.includes("Admin draft"));
-await until(() => $$(".line.filename").length === 2);
+await until(() => $$('[aria-label="Files in this commit"] .file').length === 2 && $(".files-diff .line"));
 $$(".tabs button")[0].click();
 
 // Split panes follow the focus.

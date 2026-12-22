@@ -1,206 +1,300 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
-import { selection } from "./Side";
+import { Dot, Path, useSelection } from "./Side";
 import { Benchmark } from "./desktop/benchmark";
-import { ADD, DEL, FILE, HUNK, NOTE, diffRows } from "./desktop/diff";
+import DiffView, { DiffOptions } from "./diff/DiffView";
+import { targetOf } from "./actions";
+import { isBusy, isConflict, isLocked, plural, problem, short } from "./repo";
+import { fullDate } from "./settings";
 
-const styles = {
-  [ADD]: " add",
-  [DEL]: " del",
-  [HUNK]: " hunk",
-  [FILE]: " filename",
-  [NOTE]: " note",
-};
+const Counts = ({ adds, dels }) => (
+  <>
+    {adds > 0 && <span className="plus">+{adds.toLocaleString()}</span>}
+    {dels > 0 && <span className="minus">−{dels.toLocaleString()}</span>}
+  </>
+);
 
-function useDiff(client, repo, file, commit) {
-  const { cache } = client;
-  // A partly staged file has two diffs, which the viewer merges into one.
-  const wanted = commit
-    ? [{ key: `${repo.id}:${commit.hash}`, staged: false }]
-    : [false, true]
-        .filter((staged) => (staged ? file.staged : file.unstaged))
-        .map((staged) => ({
-          key: `${repo.id}:${JSON.stringify([file.name, staged])}`,
-          staged,
-        }));
-  const names = wanted.map((w) => w.key).join("\n");
-  function cached() {
-    const found = wanted.map(({ key, staged }) => ({
-      raw: cache.get(key),
-      staged,
-    }));
-    return found.every((s) => s.raw !== undefined) ? found : null;
-  }
-  const [sources, setSources] = useState(cached);
-  const [error, setError] = useState(null);
-  // A commit never changes, so one read is enough.
-  const generation = commit ? 0 : repo.seen;
-  useEffect(() => {
-    let active = true;
-    if (wanted.every(({ key }) => cache.isCurrent(key, generation))) {
-      setSources(cached());
-      setError(null);
-      return;
-    }
-    Promise.all(
-      wanted.map(async ({ key, staged }) => {
-        const raw = await client.preview(
-          repo.id,
-          commit ? undefined : file.name,
-          commit?.hash,
-          staged,
-        );
-        return { key, raw, staged };
-      }),
-    ).then(
-      (loaded) => {
-        if (!active) return;
-        for (const { key, raw } of loaded) cache.put(key, raw, generation);
-        setSources(loaded);
-        setError(null);
-      },
-      (e) => {
-        if (!active) return;
-        setSources(null);
-        setError(String(e));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [names, generation]);
-  const rows = useMemo(
-    () => sources && diffRows(sources, !!commit),
-    [sources, !!commit],
-  );
-  return { rows, error };
+// The two sides of a conflict have different names in every operation.
+function sidesOf({ operation, branch }) {
+  if (operation?.kind === "rebase") return [operation.name, operation.branch ?? "your commit"];
+  const other = /'([^']+)'/.exec(operation?.name ?? "")?.[1];
+  return [branch, operation?.kind === "merge" && other ? other : "the other side"];
 }
 
-function Diff({ client, repo, file, commit, head, update, write, memory }) {
-  const { rows, error } = useDiff(client, repo, file, commit);
-  const name = commit ? commit.title : file.name;
-  const cut = commit ? 0 : name.lastIndexOf("/") + 1;
-  const locked = repo.busy || repo.syncing === "pull" || repo.rev !== repo.seen;
-  const partial = !commit && file.code === "M";
+function Conflict({ repo, file, act, marked }) {
+  const [ours, theirs] = sidesOf(repo.status);
+  const locked = isLocked(repo);
+  const take = (side) => act.resolve(repo, [file.name], side);
+  return (
+    <div className="conflict">
+      <p>
+        <strong>Both sides changed this file.</strong>{" "}
+        {marked > 0
+          ? `${plural(marked, "place")} to decide. Edit the file, or take one side as a whole.`
+          : "No conflict markers are left in the file."}
+      </p>
+      <div className="buttons">
+        <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
+          Open in editor
+        </button>
+        <button className="plain" disabled={locked} onClick={() => take("ours")}>
+          Use {ours}
+        </button>
+        <button className="plain" disabled={locked} onClick={() => take("theirs")}>
+          Use {theirs}
+        </button>
+        <button className="plain" disabled={locked || marked > 0} onClick={() => take("done")}>
+          Mark as resolved
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Working({ client, repo, file, head, act, update, openMenu, openInside, memory }) {
+  const [parsed, setParsed] = useState(null);
+  const [whole, setWhole] = useState(false);
+  const conflict = isConflict(file);
+  const setFinding = (finding) => update(repo.id, { finding });
+  const selectable = !conflict && !file.from && !file.sub && file.code !== "T" && !file.name.endsWith("/");
+  const deep = file.name.endsWith("/");
+  const marked = conflict && parsed ? (parsed.raw.match(/^\+<{7}( |$)/gm)?.length ?? 0) : 0;
   return (
     <>
       {head(
         <>
-          <span className="path" title={name}>
-            <i>{name.slice(0, cut)}</i>
-            <span>{name.slice(cut)}</span>
-          </span>
-          {rows?.adds > 0 && <span className="plus">+{rows.adds}</span>}
-          {rows?.dels > 0 && <span className="minus">−{rows.dels}</span>}
+          <Path name={file.name} />
+          {!conflict && <Counts {...parsed} />}
         </>,
+        <DiffOptions openMenu={openMenu} find={() => setFinding("")} whole={whole} setWhole={setWhole} />,
       )}
-      {import.meta.env.VITE_RELAY_BENCH === "1" && !commit && (
-        <Benchmark
-          file={file.name}
-          lines={rows}
-          update={(changes) => update(repo.id, changes)}
-        />
+      {import.meta.env.VITE_RELAY_BENCH === "1" && (
+        <Benchmark file={file.name} lines={parsed?.count} update={(changes) => update(repo.id, changes)} />
       )}
-      {rows?.length ? (
-        <Rows
-          items={rows}
-          className="code"
-          height={20}
-          memory={memory}
-          place={repo.id + ":" + (commit?.hash ?? file.name)}
-          tabIndex={0}
-          role="region"
-          aria-label={"Diff of " + name}
-        >
-          {(row, i) => (
-            <div
-              key={i}
-              className={
-                "line" +
-                (styles[row.kind] ?? "") +
-                (row.staged ? " staged" : "")
-              }
-            >
-              {row.kind < HUNK && (
-                <>
-                  <i>{row.kind !== ADD && row.old}</i>
-                  <i>{row.kind !== DEL && row.now}</i>
-                </>
-              )}
-              <span>{row.text}</span>
-              {row.kind === HUNK && partial && (
-                <button
-                  aria-disabled={locked || undefined}
-                  onClick={() => {
-                    if (locked) return;
-                    const expected = rows.hunkAt(i);
-                    write(
-                      repo.id,
-                      () =>
-                        client.applyHunk(
-                          repo.id,
-                          file.name,
-                          row.staged,
-                          expected,
-                        ),
-                      { file: file.name },
-                    );
-                  }}
-                >
-                  {row.staged ? "Unstage hunk" : "Stage hunk"}
-                </button>
-              )}
-            </div>
-          )}
-        </Rows>
-      ) : (
-        <div className="empty">
-          {error ??
-            (rows ? (
-              "No text changes to show"
-            ) : (
-              <span className="late">Loading…</span>
-            ))}
+      {deep ? (
+        <div className="empty card">
+          <p>This folder is a Git repository of its own.</p>
         </div>
+      ) : (
+        <DiffView
+          client={client}
+          id={repo.id}
+          name={file.name}
+          generation={repo.seen}
+          source={{
+            key: repo.id + ":" + file.name,
+            load: (view) =>
+              client.git("diff", { id: repo.id, file: targetOf(file), unborn: repo.status.unborn, view }),
+          }}
+          lines={
+            selectable && {
+              locked: isLocked(repo),
+              stage: (lines, tag, view) =>
+                act.write(repo.id, () => client.git("stageLines", { id: repo.id, file: file.name, tag, view, lines }), {
+                  file: file.name,
+                }),
+              discard:
+                file.code === "M"
+                  ? (what, lines, tag, view) => act.discardLines(repo, file, what, lines, tag, view)
+                  : null,
+            }
+          }
+          pictures={{
+            before: file.code !== "?" && file.code !== "A" && { at: "HEAD", file: file.from ?? file.name },
+            after: file.code !== "D" && { at: null, file: file.name },
+          }}
+          actions={conflict && <Conflict {...{ repo, file, act, marked }} />}
+          openInside={file.sub && openInside ? () => openInside(repo, file.name) : null}
+          launch={file.code !== "D" && (() => act.launch(repo, file.name))}
+          finding={repo.finding}
+          onRead={setParsed}
+          {...{ setFinding, whole, memory, openMenu }}
+        />
       )}
     </>
   );
 }
 
-export default function DiffPane({
-  client,
-  repo,
-  split,
-  active,
-  focus,
-  close,
-  update,
-  write,
-  memory,
-}) {
-  const { tab, status, error, file, commits, hash, historyError } = repo;
-  const picked = useMemo(
-    () => selection(repo),
-    [tab, status, error, file, commits, hash, historyError],
+function useFiles(client, key, load) {
+  const [state, setState] = useState(() => ({ key, value: client.cache.get(key) }));
+  useEffect(() => {
+    let active = true;
+    const known = client.cache.get(key);
+    if (known) return setState({ key, value: known });
+    load().then(
+      (value) => {
+        client.cache.put(key, value, 0, 200 + value.files.length * 150);
+        if (active) setState({ key, value });
+      },
+      (e) => active && setState({ key, error: problem(e).text }),
+    );
+    return () => {
+      active = false;
+    };
+  }, [key]);
+  return state;
+}
+
+// The files of a commit, of several commits or of a stash, and the diff of one of them.
+function Files({ client, repo, id, title, load, about, head, act, update, openMenu, memory }) {
+  const { value, error } = useFiles(client, id, load);
+  const [name, setName] = useState(() => memory.get(id));
+  const [whole, setWhole] = useState(false);
+  const [parsed, setParsed] = useState(null);
+  const files = value?.files ?? [];
+  const at = Math.max(0, files.findIndex((f) => f.name === name));
+  const file = files[at];
+  const setFinding = (finding) => update(repo.id, { finding });
+  const choose = (file) => {
+    memory.set(id, file.name);
+    setName(file.name);
+  };
+  const adds = files.reduce((n, f) => n + (f.adds ?? 0), 0);
+  const dels = files.reduce((n, f) => n + (f.dels ?? 0), 0);
+  return (
+    <>
+      {head(
+        <>
+          <span className="path" title={title}>
+            <span>{title}</span>
+          </span>
+          <Counts adds={adds} dels={dels} />
+        </>,
+        file && <DiffOptions openMenu={openMenu} find={() => setFinding("")} whole={whole} setWhole={setWhole} />,
+      )}
+      <div className="files-view">
+        {value && about?.(value)}
+        {!value || !file ? (
+          <div className="empty">{error ?? (value ? "No files changed" : <span className="late">Loading…</span>)}</div>
+        ) : (
+          <div className="files-body">
+            <Rows
+              count={files.length}
+              height={26}
+              className="list touched"
+              place={id + ":list"}
+              memory={memory}
+              reveal={at}
+              role="listbox"
+              aria-label="Files in this commit"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                const next = files[at + ({ ArrowDown: 1, ArrowUp: -1 }[e.key] ?? NaN)];
+                if (!next) return;
+                e.preventDefault();
+                choose(next);
+              }}
+            >
+              {(i) => {
+                const f = files[i];
+                return (
+                  <div
+                    key={f.name}
+                    role="option"
+                    aria-selected={i === at}
+                    className={"file" + (i === at ? " on" : "")}
+                    title={f.from ? `${f.from} → ${f.name}` : f.name}
+                    onClick={() => choose(f)}
+                    onContextMenu={(e) =>
+                      openMenu(e, [
+                        { text: "Open in editor", run: () => act.openEditor(repo, f.name) },
+                        { text: "Show in folder", run: () => act.reveal(repo, f.name) },
+                        { text: "Copy path in repository", run: () => act.copy(f.name, "the path") },
+                      ])
+                    }
+                  >
+                    <Path name={f.name} />
+                    <Dot code={f.code} />
+                  </div>
+                );
+              }}
+            </Rows>
+            <section className="files-diff" aria-label={file.name}>
+              <div className="files-name">
+                <Path name={file.name} />
+                <Counts {...parsed} />
+              </div>
+              <DiffView
+                key={file.name}
+                client={client}
+                id={repo.id}
+                name={file.name}
+                source={{
+                  key: `${repo.id}:${file.base}:${file.to}:${file.name}`,
+                  load: (view) =>
+                    client.git("between", { id: repo.id, base: file.base, to: file.to, file: targetOf(file), view }),
+                }}
+                pictures={{
+                  before: file.code !== "A" && { at: file.base, file: file.from ?? file.name },
+                  after: file.code !== "D" && { at: file.to, file: file.name },
+                }}
+                finding={repo.finding}
+                onRead={setParsed}
+                {...{ setFinding, whole, memory, openMenu }}
+              />
+            </section>
+          </div>
+        )}
+      </div>
+    </>
   );
-  const head = (content) => (
+}
+
+function About({ commit, details, act }) {
+  const body = details.message.split("\n").slice(1).join("\n").trim();
+  return (
+    <div className="about">
+      {body && <p className="message">{body}</p>}
+      <small>
+        <span title={commit.email}>{commit.author}</span>
+        {details.committer !== commit.author && details.committer !== "GitHub" && (
+          <span title={details.email}>committed by {details.committer}</span>
+        )}
+        <span>{fullDate(commit.time)}</span>
+        <button title="Copy hash" onClick={() => act.copy(commit.hash, short(commit.hash))}>
+          {short(commit.hash)}
+        </button>
+        {commit.parents > 1 && <span>Merge commit</span>}
+        {commit.tags.map((tag) => (
+          <span key={tag} className="chip">
+            {tag}
+          </span>
+        ))}
+      </small>
+    </div>
+  );
+}
+
+function Range({ commits, all }) {
+  const span = all.indexOf(commits.at(-1)) - all.indexOf(commits[0]) + 1;
+  return (
+    <div className="about">
+      <small>
+        <span>
+          From “{commits.at(-1).title}” to “{commits[0].title}”
+        </span>
+        {span > commits.length && <span>Includes {plural(span - commits.length, "commit")} in between</span>}
+      </small>
+    </div>
+  );
+}
+
+export default function DiffPane({ client, repo, split, active, focus, close, act, update, openMenu, openInside, relocate, memory }) {
+  const picked = useSelection(repo);
+  const head = (content, options) => (
     <Dnd
-      drag={split ? { id: "pane:" + repo.id, data: { id: repo.id } } : undefined}
+      drag={split ? { id: "pane:" + repo.id, data: { type: "repo", id: repo.id } } : undefined}
       drop={split ? undefined : { id: "head:" + repo.id, disabled: true }}
     >
       {({ ref, listeners }) => (
         <header className="head" ref={ref} {...listeners}>
           {split && <strong>{repo.name}</strong>}
           {content}
+          {options}
           {split && (
-            <button
-              className="icon"
-              aria-label={"Close " + repo.name}
-              title="Close pane"
-              onClick={close}
-            >
+            <button className="icon" aria-label={"Close " + repo.name} title="Close pane" onClick={close}>
               <X />
             </button>
           )}
@@ -208,7 +302,72 @@ export default function DiffPane({
       )}
     </Dnd>
   );
-  const shared = { client, repo, head, update, write, memory };
+  const shared = { client, repo, head, act, update, openMenu, memory };
+  const { file, commit, commits, stash } = picked;
+  let content;
+  if (file && repo.tab === "changes")
+    content = <Working key={repo.id + file.name} file={file} openInside={openInside} {...shared} />;
+  else if (commit) {
+    const from = commits.length > 1 ? commits.at(-1).hash : null;
+    const to = commits[0].hash;
+    const id = `${repo.id}:commit:${from}:${to}`;
+    content = (
+      <Files
+        key={id}
+        id={id}
+        title={from ? plural(commits.length, "commit") : commit.title}
+        load={() => client.git("details", { id: repo.id, from, to })}
+        about={(details) =>
+          from ? <Range commits={commits} all={repo.log.commits} /> : <About {...{ commit, details, act }} />
+        }
+        {...shared}
+      />
+    );
+  } else if (stash) {
+    const id = `${repo.id}:stash:${stash.hash}`;
+    const locked = isBusy(repo);
+    content = (
+      <Files
+        key={id}
+        id={id}
+        title={stash.title}
+        load={async () => ({
+          files: await client.git("stashFiles", { id: repo.id, base: stash.base, hash: stash.hash, new: stash.new }),
+        })}
+        about={() => (
+          <div className="about with-buttons">
+            <small>
+              <span>Stashed {fullDate(stash.time)}</span>
+            </small>
+            <button className="plain" disabled={locked} onClick={() => act.dropStash(repo, stash)}>
+              Discard…
+            </button>
+            <button className="plain" disabled={locked} onClick={() => act.restoreStash(repo, stash)}>
+              Restore
+            </button>
+          </div>
+        )}
+        {...shared}
+      />
+    );
+  } else
+    content = (
+      <>
+        {head(<span className="path" />)}
+        <div className="empty card">
+          <p>
+            {picked.empty === "No local changes"
+              ? repo.name + " has nothing to commit"
+              : (picked.empty ?? <span className="late">Loading…</span>)}
+          </p>
+          {repo.error && relocate && (
+            <button className="plain" onClick={() => relocate(repo)}>
+              Locate the folder…
+            </button>
+          )}
+        </div>
+      </>
+    );
   return (
     <section
       className={"pane" + (active ? " active" : "")}
@@ -216,24 +375,7 @@ export default function DiffPane({
       onPointerDown={focus}
       onFocus={focus}
     >
-      {picked.file ? (
-        <Diff key={repo.id + picked.file.name} file={picked.file} {...shared} />
-      ) : picked.commit ? (
-        <Diff
-          key={repo.id + picked.commit.hash}
-          commit={picked.commit}
-          {...shared}
-        />
-      ) : (
-        <>
-          {head(<span className="path" />)}
-          <div className="empty">
-            {picked.empty === "No local changes"
-              ? repo.name + " has nothing to commit"
-              : (picked.empty ?? <span className="late">Loading…</span>)}
-          </div>
-        </>
-      )}
+      {content}
     </section>
   );
 }

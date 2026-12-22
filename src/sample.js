@@ -1,28 +1,33 @@
 import { RepositoryCache } from "./desktop/cache";
+import { ADD, CONTEXT, DEL, marksOf, parse, rangesOf, textOf } from "./diff/model";
 
 // A pretend Git backend, so people can try Relay without opening their own work.
 // It answers the same calls as the desktop client.
-const hunk = (at, title, text, staged = false) => {
+const hunk = (at, title, text) => {
   const lines = text.replace(/^\n|\n$/g, "").split("\n");
   const size = (skip) => lines.filter((l) => l[0] !== skip).length;
   const start = (n) => (n ? at : 0) + "," + n;
-  return {
-    staged,
-    text: `@@ -${start(size("+"))} +${start(size("-"))} @@ ${title}\n${lines.join("\n")}\n`,
-  };
+  return `@@ -${start(size("+"))} +${start(size("-"))} @@ ${title}\n${lines.join("\n")}\n`;
 };
 const patch = (name, hunks, added) =>
-  `diff --git a/${name} b/${name}\n--- ${added ? "/dev/null" : "a/" + name}\n+++ b/${name}\n` +
-  hunks.map((h) => h.text).join("");
-const file = (name, ...hunks) => ({ name, hunks });
-const commit = (time, title, name, text) => ({
-  time,
+  hunks.length
+    ? `diff --git a/${name} b/${name}\n${added ? "new file mode 100644\n" : ""}--- ${added ? "/dev/null" : "a/" + name}\n+++ b/${name}\n` +
+      hunks.join("")
+    : "";
+// `staged` holds the positions of staged lines among all changed lines.
+const file = (name, ...hunks) => ({ name, hunks, staged: [] });
+const now = Math.floor(Date.now() / 1000);
+const HOUR = 3600;
+const commit = (hours, title, name, text) => ({
+  time: now - hours * HOUR,
   title,
-  diff: patch(name, [hunk(12, "", text)]),
+  author: hours % 2 ? "Sara Malik" : "You",
+  files: [{ name, raw: patch(name, [hunk(12, "", text)]) }],
 });
 
 function data() {
   const feature = "feature/scan-history";
+  const partly = (f, ...staged) => ({ ...f, staged });
   return [
     {
       name: "Admin panel",
@@ -30,7 +35,7 @@ function data() {
       branches: ["main", "develop", feature],
       ahead: 1,
       files: [
-        file(
+        partly(file(
           "src/pages/products/ProductTable.tsx",
           hunk(
             18,
@@ -41,7 +46,6 @@ function data() {
 +  const columns = [nameColumn, barcodeColumn, statusColumn];
  
    if (isLoading) return <TableSkeleton />;`,
-            true,
           ),
           hunk(
             41,
@@ -53,7 +57,7 @@ function data() {
        empty="No products found"
      />`,
           ),
-        ),
+        ), [0, 2]),
         file(
           "src/api/reviews.ts",
           hunk(
@@ -72,13 +76,13 @@ function data() {
       ],
       commits: [
         commit(
-          "3 hours ago",
+          3,
           "Add review status filter",
           "src/pages/reviews/Filters.tsx",
           ' export const filters = [\n+  "pending",\n   "approved",\n ];',
         ),
         commit(
-          "yesterday",
+          26,
           "Show barcode in product table",
           "src/pages/products/columns.ts",
           "+export const barcodeColumn = text('barcode');\n export const nameColumn = text('name');",
@@ -157,13 +161,13 @@ function data() {
       ],
       commits: [
         commit(
-          "1 hour ago",
+          1,
           "Store scans locally",
           "lib/data/scan_store.dart",
           "+final box = await Hive.openBox<ScanEntry>('scans');\n return ScanStore(box);",
         ),
         commit(
-          "yesterday",
+          26,
           "Add torch button to scanner",
           "lib/features/scanner/torch_button.dart",
           "-return const SizedBox.shrink();\n+return const TorchButton();",
@@ -178,7 +182,7 @@ function data() {
       files: [],
       commits: [
         commit(
-          "4 days ago",
+          96,
           "Update app store links",
           "src/links.ts",
           "-export const store = '#';\n+export const store = '/download';",
@@ -196,7 +200,7 @@ function data() {
         ),
       ],
       commits: [
-        commit("2 weeks ago", "Add Git aliases", ".gitconfig", "+[alias]\n+  st = status"),
+        commit(336, "Add Git aliases", ".gitconfig", "+[alias]\n+  st = status"),
       ],
     },
   ].map((repo, id) => ({
@@ -204,54 +208,170 @@ function data() {
     ahead: 0,
     behind: 0,
     incoming: 0,
-    fetched: Math.floor(Date.now() / 1000) - 120,
+    fetched: now - 120,
     published: new Set(repo.branches),
     ...repo,
   }));
 }
 
+// What is left of a file's patch once its staged lines are committed.
+function without(file) {
+  const parsed = parse(patch(file.name, file.hunks, file.added));
+  const gone = marksOf(file.staged, parsed.adds + parsed.dels);
+  const rest = [];
+  for (const h of parsed.hunks) {
+    const lines = [];
+    let changed = false;
+    for (let row = h.row + 1; row < h.end; row++) {
+      const kind = parsed.kinds[row];
+      const done = kind !== CONTEXT && gone[parsed.order[row]];
+      if (done && kind === DEL) continue;
+      if (!done && kind !== CONTEXT) changed = true;
+      lines.push((done || kind === CONTEXT ? " " : kind === ADD ? "+" : "-") + textOf(parsed, row));
+    }
+    if (changed) rest.push(hunk(h.now, h.title, lines.join("\n")));
+  }
+  return { ...file, hunks: rest, staged: [], added: file.added && !file.staged.length };
+}
+
+const refusal = "The sample cannot do this. Open one of your own repositories to try it.";
+
 export function sampleClient() {
   const repos = data();
-  const hash = (repo, i) =>
-    (repo.id + 1).toString(16) + (repo.commits.length - i).toString(16).padStart(39, "0");
-  const pick = (repo, name, staged) =>
-    repo.files
-      .find((f) => f.name === name)
-      ?.hunks.filter((h) => h.staged === staged) ?? [];
-  return {
-    sample: true,
-    cache: new RepositoryCache(),
-    load: async () => ({
-      repos: repos.map(({ id, name }) => ({ id, name, path: "/sample/" + name })),
-      projects: [{ id: 0, name: "Halal Scanner", repos: [0, 1, 2] }],
-    }),
-    saveProjects: async () => {},
-    watch: () => () => {},
-    async status(id) {
+  const hash = (repo, i) => (repo.id + 1).toString(16) + (repo.commits.length - i).toString(16).padStart(39, "0");
+  const at = (repo, id) => repo.commits.findIndex((_, i) => hash(repo, i) === id);
+  const totalOf = (f) => {
+    const parsed = parse(patch(f.name, f.hunks, f.added));
+    return parsed.adds + parsed.dels;
+  };
+  const counts = (raw) => {
+    const { adds, dels } = parse(raw);
+    return { adds, dels };
+  };
+  const calls = {
+    status({ id }) {
       const repo = repos[id];
       const published = repo.published.has(repo.branch);
-      const files = [true, false].flatMap((staged) =>
-        repo.files
-          .filter((f) => f.hunks.some((h) => h.staged === staged))
-          .map((f) => ({
-            name: f.name,
-            staged,
-            status: !f.added ? "M" : staged ? "A" : "?",
-          })),
-      );
+      const [last] = repo.commits;
+      const files = repo.files.map((f) => {
+        const total = totalOf(f);
+        const staged = f.staged.reduce((n, [from, to]) => n + to - from, 0);
+        return {
+          name: f.name,
+          code: !f.added ? "M" : staged ? "A" : "?",
+          staged: staged > 0,
+          unstaged: staged < total,
+        };
+      });
       return {
+        head: hash(repo, 0),
         branch: repo.branch,
+        detached: false,
         files: files.sort((a, b) => a.name.localeCompare(b.name)),
-        count: repo.files.length,
         unborn: false,
         upstream: published ? "origin/" + repo.branch : null,
         ahead: published ? repo.ahead : 0,
         behind: published ? repo.behind : 0,
-        remotes: ["origin"],
+        remotes: [{ name: "origin", url: "https://example.invalid/" + encodeURIComponent(repo.name) }],
         fetched: repo.fetched,
+        operation: null,
+        stashes: 0,
+        last: repo.ahead ? { hash: hash(repo, 0), title: last.title, time: last.time, merge: false } : null,
       };
     },
-    async sync(id, action) {
+    diff({ id, file }) {
+      const f = repos[id].files.find((f) => f.name === file.name);
+      const raw = patch(f.name, f.hunks, f.added);
+      return { raw, tag: raw, staged: f.staged };
+    },
+    stage({ id, files, staged }) {
+      for (const f of repos[id].files) if (files.includes(f.name)) f.staged = staged ? [[0, totalOf(f)]] : [];
+    },
+    stageAll({ id, staged }) {
+      for (const f of repos[id].files) f.staged = staged ? [[0, totalOf(f)]] : [];
+    },
+    stageLines({ id, file, lines }) {
+      repos[id].files.find((f) => f.name === file).staged = lines;
+    },
+    discard({ id, files }) {
+      repos[id].files = repos[id].files.filter((f) => !files.includes(f.name));
+    },
+    discardLines({ id, file, lines }) {
+      const repo = repos[id];
+      const f = repo.files.find((f) => f.name === file);
+      const parsed = parse(patch(f.name, f.hunks, f.added));
+      const gone = marksOf(lines, parsed.adds + parsed.dels);
+      // Dropping an addition or keeping a removed line are the opposite of committing them.
+      f.hunks = parsed.hunks.flatMap((h) => {
+        const kept = [];
+        let changed = false;
+        for (let row = h.row + 1; row < h.end; row++) {
+          const kind = parsed.kinds[row];
+          const drop = kind !== CONTEXT && gone[parsed.order[row]];
+          if (drop && kind === ADD) continue;
+          changed ||= kind !== CONTEXT && !drop;
+          kept.push((drop || kind === CONTEXT ? " " : kind === ADD ? "+" : "-") + textOf(parsed, row));
+        }
+        return changed ? hunk(h.old, h.title, kept.join("\n")) : [];
+      });
+      f.staged = [];
+      repo.files = repo.files.filter((f) => f.hunks.length);
+    },
+    commit({ id, message, options }) {
+      const repo = repos[id];
+      if (options.amend) throw refusal;
+      const staged = repo.files.filter((f) => f.staged.length);
+      repo.commits.unshift({
+        time: Math.floor(Date.now() / 1000),
+        title: message.split("\n")[0],
+        message,
+        author: "You",
+        before: repo.files.map((f) => ({ ...f })),
+        files: staged.map((f) => {
+          // Committed is what stays when everything else is taken away.
+          const total = totalOf(f);
+          const rest = marksOf(f.staged, total).map((on) => (on ? 0 : 1));
+          const copy = { ...f, staged: rangesOf(rest) };
+          return { name: f.name, added: f.added, raw: patch(f.name, copy.staged.length ? without(copy).hunks : f.hunks, f.added) };
+        }),
+      });
+      repo.files = repo.files.map((f) => (f.staged.length ? without(f) : f)).filter((f) => f.hunks.length);
+      repo.ahead++;
+    },
+    undoCommit({ id }) {
+      const repo = repos[id];
+      if (!repo.commits[0].before) throw refusal;
+      repo.files = repo.commits.shift().before;
+      repo.ahead--;
+    },
+    authors: () => ["Sara Malik <sara@example.invalid>", "You <you@example.invalid>"],
+    stashes: () => [],
+    branches({ id }) {
+      const repo = repos[id];
+      return {
+        main: "main",
+        list: repo.branches.map((name, i) => ({ name, time: now - i * 30 * HOUR })),
+      };
+    },
+    switch({ ids, to }) {
+      for (const id of ids) {
+        const repo = repos[id];
+        if (to.create) repo.branches.unshift(to.branch);
+        repo.branch = to.branch;
+      }
+      return [];
+    },
+    renameBranch({ id, from, to }) {
+      const repo = repos[id];
+      if (repo.branches.includes(to)) throw "This branch already exists.";
+      repo.branches = repo.branches.map((name) => (name === from ? to : name));
+      if (repo.branch === from) repo.branch = to;
+    },
+    deleteBranch({ id, branch }) {
+      repos[id].branches = repos[id].branches.filter((name) => name !== branch);
+      return hash(repos[id], 0);
+    },
+    sync({ id, action }) {
       const repo = repos[id];
       repo.fetched = Math.floor(Date.now() / 1000);
       if (action === "fetch") {
@@ -263,52 +383,62 @@ export function sampleClient() {
         repo.ahead = 0;
       }
     },
-    branches: async (id) => [...repos[id].branches],
-    async switchBranches(ids, branch, create) {
-      for (const id of ids) {
-        if (create) repos[id].branches.unshift(branch);
-        repos[id].branch = branch;
-      }
-      return [];
+    history({ id }) {
+      const repo = repos[id];
+      return {
+        commits: repo.commits.map(({ title, time, author }, i) => ({
+          title,
+          time,
+          author,
+          email: "",
+          parents: 1,
+          tags: [],
+          hash: hash(repo, i),
+        })),
+        local: repo.commits.slice(0, repo.ahead).map((_, i) => hash(repo, i)),
+        more: false,
+      };
     },
-    history: async (id) =>
-      repos[id].commits.map(({ title, time }, i) => ({
-        title,
+    details({ id, from, to }) {
+      const repo = repos[id];
+      const [first, last] = [at(repo, to), at(repo, from ?? to)];
+      const { message, title, author, time } = repo.commits[first];
+      return {
+        message: message ?? title,
+        committer: author,
+        email: "",
         time,
-        hash: hash(repos[id], i),
-      })),
-    async preview(id, name, commitHash, staged = false) {
+        files: repo.commits.slice(first, last + 1).flatMap((c, i) =>
+          c.files.map((f) => ({
+            name: f.name,
+            code: f.added ? "A" : "M",
+            ...counts(f.raw),
+            base: "",
+            to: hash(repo, first + i),
+          })),
+        ),
+      };
+    },
+    between({ id, to, file }) {
       const repo = repos[id];
-      if (commitHash)
-        return repo.commits.find((_, i) => hash(repo, i) === commitHash).diff;
-      const added = repo.files.find((f) => f.name === name)?.added;
-      return patch(name, pick(repo, name, staged), added);
+      const { raw } = repo.commits[at(repo, to)].files.find((f) => f.name === file.name);
+      return { raw, tag: raw, staged: [] };
     },
-    async applyHunk(id, name, staged, expected) {
-      pick(repos[id], name, staged).find((h) => h.text === expected).staged =
-        !staged;
-    },
-    async stage(id, name, staged) {
-      for (const h of pick(repos[id], name, !staged)) h.staged = staged;
-    },
-    async stageAll(id, staged) {
-      for (const f of repos[id].files)
-        for (const h of f.hunks) h.staged = staged;
-    },
-    async commit(id, message) {
-      const repo = repos[id];
-      const diff = repo.files
-        .filter((f) => f.hunks.some((h) => h.staged))
-        .map((f) => patch(f.name, pick(repo, f.name, true), f.added))
-        .join("");
-      repo.commits.unshift({
-        time: "just now",
-        title: message.split("\n")[0],
-        diff,
-      });
-      for (const f of repo.files) f.hunks = f.hunks.filter((h) => !h.staged);
-      repo.files = repo.files.filter((f) => f.hunks.length);
-      repo.ahead++;
+    identity: () => ({ name: "You", email: "you@example.invalid", defaultBranch: "main" }),
+    tools: () => ({ editors: [], terminals: [] }),
+    saveProjects() {},
+  };
+  return {
+    sample: true,
+    cache: new RepositoryCache(),
+    load: async () => ({
+      repos: repos.map(({ id, name }) => ({ id, name, path: "/sample/" + name })),
+      projects: [{ id: 0, name: "Halal Scanner", repos: [0, 1, 2] }],
+    }),
+    watch: () => () => {},
+    async git(cmd, args) {
+      if (!calls[cmd]) throw refusal;
+      return structuredClone(calls[cmd](args) ?? null);
     },
   };
 }

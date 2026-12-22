@@ -1,26 +1,35 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { RepositoryCache } from "./cache";
 
-// Only repository IDs cross back into Git commands. Rust owns the paths.
+let lastKey = 0;
+const watching = new Map();
+let heard;
+
+// Every Git request goes through one command. Only repository IDs cross over. Rust owns the paths.
+function git(cmd, args = {}, onProgress) {
+  if (!onProgress) return invoke("call", { call: { cmd, args } });
+  heard ??= listen("progress", ({ payload: [key, text] }) => watching.get(key)?.(text));
+  const key = ++lastKey;
+  watching.set(key, onProgress);
+  const done = invoke("call", { key, call: { cmd, args } }).finally(() =>
+    watching.delete(key),
+  );
+  done.cancel = () => git("cancel", { key });
+  return done;
+}
+
 export const client = {
   cache: new RepositoryCache(),
+  git,
   async load() {
-    const [paths, projects] = await Promise.all([
-      invoke("repositories"),
-      invoke("projects"),
-    ]);
+    const { repos, ...rest } = await git("load");
     // A path's position is its ID, so number them before skipping empty slots.
-    return {
-      repos: paths.flatMap((path, id) => (path ? { id, path } : [])),
-      projects,
-    };
+    return { ...rest, repos: repos.flatMap((repo, id) => (repo ? { id, ...repo } : [])) };
   },
-  async open() {
-    const id = await invoke("open_repository");
-    if (id === null) return null;
-    return { id, path: (await invoke("repositories"))[id] };
-  },
-  saveProjects: (projects) => invoke("save_projects", { projects }),
+  pickFolder: (title) => invoke("pick_folder", { title }),
+  // Pictures arrive as plain bytes and never become text.
+  content: (id, at, file) => invoke("content", { id, at, file }),
   watch(id, refresh, onError) {
     const events = new Channel(refresh);
     const started = invoke("watch", { id, events });
@@ -30,19 +39,20 @@ export const client = {
       started.then(() => invoke("unwatch", { key: events.id })).catch(() => {});
     };
   },
-  status: (id) => invoke("status", { id }),
-  sync: (id, action, remote, branch) =>
-    invoke("sync_remote", { id, action, remote, branch }),
-  branches: (id) => invoke("branches", { id }),
-  switchBranches: (ids, branch, create) =>
-    invoke("switch_branches", { ids, branch, create }),
-  history: (id) => invoke("history", { id }),
-  preview: (id, file, hash, staged = false) =>
-    invoke("preview", { id, file, hash, staged }),
-  applyHunk: (id, file, staged, expected) =>
-    invoke("apply_hunk", { id, file, staged, expected }),
-  stage: (id, file, staged) => invoke("stage", { id, file, staged }),
-  stageAll: (id, staged) => invoke("stage_all", { id, staged }),
-  commit: (id, message, expected) =>
-    invoke("commit", { id, message, expected }),
+  setMenu: (menus) => invoke("set_menu", { menus }),
+  on(name, handler) {
+    const ready = listen(name, ({ payload }) => handler(payload));
+    return () => ready.then((stop) => stop());
+  },
+  async onDropFolders(handler, hover) {
+    const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+    return getCurrentWebview().onDragDropEvent(({ payload }) => {
+      hover(payload.type === "enter" || payload.type === "over");
+      if (payload.type === "drop") handler(payload.paths);
+    });
+  },
+  async zoom(factor) {
+    const { getCurrentWebview } = await import("@tauri-apps/api/webview");
+    await getCurrentWebview().setZoom(factor);
+  },
 };

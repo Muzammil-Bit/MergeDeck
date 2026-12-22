@@ -5,88 +5,129 @@ import { boot, driver } from "./boot.mjs";
 const paths = [];
 const calls = [];
 let projects = [];
-let staged = false;
+let settings = null;
+// Staged lines of file-1, as ranges of positions among its changed lines.
+let lines = [];
 let events = {};
 let ahead = 0;
 let refuse = null;
+let hook = false;
 const branches = {};
-const first = "@@ -1 +1 @@\n-old\n+file-1\n";
-const { window } = boot(null, async (cmd, args) => {
-  calls.push([cmd, args]);
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const statusOf = (branch, files = [], more = {}) => ({
+  head: "f".repeat(40),
+  branch,
+  detached: false,
+  files,
+  unborn: false,
+  upstream: "origin/" + branch,
+  ahead: 0,
+  behind: 0,
+  remotes: [{ name: "origin", url: "https://example.invalid/one.git" }],
+  fetched: null,
+  operation: null,
+  last: null,
+  stashes: 0,
+  ...more,
+});
+const hashOf = (i) => String(i).padStart(40, "a");
+function answer(cmd, args) {
   switch (cmd) {
-    case "repositories":
-      return [...paths];
-    case "projects":
-      return projects;
-    case "save_projects":
-      projects = JSON.parse(JSON.stringify(args.projects));
-      return;
-    case "open_repository": {
-      const id = paths.push(["/src/One", "/src/Two"][paths.length]) - 1;
+    case "load":
+      return { repos: paths.map((path) => ({ path, missing: false })), projects, settings };
+    case "saveSettings":
+      settings = plain(args.settings);
+      return null;
+    case "saveProjects":
+      projects = plain(args.projects);
+      return null;
+    case "addRepository": {
+      const id = paths.push(args.path) - 1;
       branches[id] = "trunk";
       return id;
     }
-    case "sync_remote":
+    case "sync":
       if (refuse) throw refuse;
       assert.equal(args.branch, branches[args.id]);
       assert.equal(args.remote, "origin");
       if (args.action === "push") ahead = 0;
-      return;
+      return null;
     case "branches":
-      return ["trunk", "topic/search"];
-    case "switch_branches":
+      return { main: "trunk", list: ["trunk", "topic/search"].map((name) => ({ name, time: 1700000000 })) };
+    case "switch":
       if (refuse) return refuse;
-      for (const id of args.ids) branches[id] = args.branch;
+      for (const id of args.ids) branches[id] = args.to.branch;
       return [];
-    case "watch":
-      events[args.id] = args.events;
-      return;
-    case "unwatch":
-      return;
-    case "apply_hunk":
-      assert.equal(args.file, "file-1");
-      assert.equal(args.expected, first);
-      staged = !args.staged;
-      return;
+    case "stageLines":
+      assert.deepEqual([args.file, args.tag], ["file-1", "tag"]);
+      lines = plain(args.lines);
+      return null;
     case "stage":
-      assert.equal(args.file, "file-1");
-      staged = args.staged;
-      return;
+      assert.deepEqual(plain(args.files), ["file-1"]);
+      lines = args.staged ? [[0, 2]] : [];
+      return null;
     case "commit":
       assert.equal(args.message, "Example\n\nWhy it matters");
-      assert.deepEqual([...args.expected], ["file-1"]);
-      staged = false;
-      return;
+      assert.deepEqual(plain(args.expected), ["file-1"]);
+      if (hook && !args.options.skipHooks) throw "[hook] lint failed";
+      lines = [];
+      return null;
     case "status":
-      return {
-        branch: branches[args.id],
-        count: args.id ? 0 : 1000,
-        files: args.id
+      return statusOf(
+        branches[args.id],
+        args.id
           ? []
           : Array.from({ length: 1000 }, (_, i) => ({
               name: "file-" + i,
-              status: "M",
-              staged: i === 1 && staged,
+              code: "M",
+              staged: i === 1 && lines.length > 0,
+              unstaged: i !== 1 || String(lines) !== "0,2",
             })),
-        unborn: false,
-        upstream: "origin/" + branches[args.id],
-        ahead: args.id ? 0 : ahead,
-        behind: 0,
-        remotes: ["origin"],
-        fetched: null,
+        { ahead: args.id ? 0 : ahead },
+      );
+    case "diff":
+      return {
+        raw: `@@ -1 +1 @@\n-old\n+${args.file.name}\n@@ -10,10000 +10,10000 @@\n` + " line\n".repeat(10000),
+        tag: "tag",
+        staged: args.file.name === "file-1" ? lines : [],
       };
-    case "preview":
-      return args.hash
-        ? "diff --git a/z b/z\n--- a/z\n+++ b/z\n@@ -1 +1,2 @@\n a\n+committed\n"
-        : `@@ -1 +1 @@\n-old\n+${args.file}\n@@ -10,10000 +10,10000 @@\n` +
-            " line\n".repeat(10000);
     case "history":
-      return [
-        { hash: "a".repeat(40), title: "First commit", time: "yesterday" },
-      ];
+      // Two pages, the second one shorter.
+      return {
+        commits: Array.from({ length: args.skip ? 40 : 100 }, (_, i) => ({
+          hash: hashOf(args.skip + i),
+          title: "Commit " + (args.skip + i),
+          time: 1700000000 - i,
+          author: "Sam",
+          email: "",
+          parents: 1,
+          tags: args.skip + i ? [] : ["v1"],
+        })),
+        local: [hashOf(0)],
+        more: !args.skip,
+      };
+    case "details":
+      return {
+        message: "Commit\n\nThe reason",
+        committer: "Sam",
+        email: "",
+        time: 1700000000,
+        files: [{ name: "z", code: "M", adds: 1, dels: 0, base: "b", to: args.to }],
+      };
+    case "between":
+      return { raw: "diff --git a/z b/z\n--- a/z\n+++ b/z\n@@ -1 +1,2 @@\n a\n+committed\n", tag: "", staged: [] };
     default:
       throw Error(cmd);
   }
+}
+const { window } = boot(null, async (command, params) => {
+  if (command === "watch") events[params.id] = params.events;
+  if (command === "pick_folder") return ["/src/One", "/src/Two"][paths.length];
+  const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
+  calls.push([cmd, args]);
+  if (command !== "call") return 1;
+  // Rust answers with JSON, so nothing is shared between both sides.
+  return plain(answer(cmd, args));
 });
 const { $, $$, until, type, press, byText } = driver(window);
 const count = (name) => calls.filter(([cmd]) => cmd === name).length;
@@ -95,16 +136,16 @@ const code = () => $(".code")?.textContent ?? "";
 const branch = (i = 0) => $$(".repo .branch")[i]?.textContent;
 const segment = () => $(".branches b").textContent;
 const check = (name) => $(`input[aria-label="Include ${name}"]`);
+const scroll = (box, top) => {
+  box.scrollTop = top;
+  box.dispatchEvent(new window.Event("scroll"));
+};
 
 await until(() => $(".welcome .sample"));
 $(".welcome .sample").click();
 await until(() => $(".exit-sample"));
 await until(() => $(".line"));
-assert.deepEqual(
-  calls.map(([cmd]) => cmd),
-  ["repositories", "projects"],
-  "The sample never reaches the backend",
-);
+assert.deepEqual(calls.map(([cmd]) => cmd).filter((cmd) => !/^plugin:/.test(cmd)), ["load"], "The sample never reaches the backend");
 $(".exit-sample").click();
 await until(() => $(".welcome .primary"));
 press("o", { ctrlKey: true }, window);
@@ -116,81 +157,137 @@ assert.equal($(".repos"), null, "One repository needs no list");
 assert.ok($$(".line").length < 60);
 assert.ok($$(".file").length < 60);
 
+// The menu bar hears about every command once, and not again without a change.
+await until(() => count("set_menu") === 1);
+assert.ok(last("set_menu").menus.some((m) => m.text === "Branch"));
+
 // Switching branches.
 press("b", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".popup .option", "topic/search").click();
 await until(() => segment() === "topic/search" && !$(".popup"));
-assert.deepEqual({ ...last("switch_branches"), ids: [...last("switch_branches").ids] }, {
+assert.deepEqual(plain(last("switch")), {
   ids: [0],
-  branch: "topic/search",
-  create: false,
+  to: { branch: "topic/search", create: false, base: null, stash: false },
 });
 
 // A change made outside of Relay.
 branches[0] = "external-change";
-const reads = count("preview");
+const reads = count("diff");
 events[0].onmessage();
-await until(
-  () => segment() === "external-change" && count("preview") > reads,
-);
+await until(() => segment() === "external-change" && count("diff") > reads);
 
 // Reading a file again uses the cache until the repository changes.
 $('.file[title="file-1"]').click();
 await until(() => code().includes("file-1"));
-const before = count("preview");
+const before = count("diff");
 $('.file[title="file-0"]').click();
 await until(() => code().includes("file-0"));
 $('.file[title="file-1"]').click();
 await until(() => code().includes("file-1"));
-assert.equal(count("preview"), before);
+assert.equal(count("diff"), before);
 events[0].onmessage();
-await until(() => count("preview") > before);
+await until(() => count("diff") > before);
 
-// Hunks and files.
-const hunk = () => $(".hunk button");
-await until(() => !hunk().ariaDisabled && !hunk().getAttribute("aria-disabled"));
+// Hunks, lines and files.
+const hunk = () => $(".hunk-stage");
+const idle = () => !hunk()?.hasAttribute("aria-disabled");
+await until(idle);
 assert.ok($(".commit .primary").disabled);
 hunk().click();
-await until(() => hunk()?.textContent === "Unstage hunk" && !hunk().hasAttribute("aria-disabled"));
+await until(() => hunk()?.textContent === "Unstage hunk" && idle());
+assert.deepEqual(lines, [[0, 2]]);
 hunk().click();
-await until(() => hunk()?.textContent === "Stage hunk" && !hunk().hasAttribute("aria-disabled"));
+await until(() => hunk()?.textContent === "Stage hunk" && idle());
+$('[data-line="1"]').dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+assert.equal($$(".line.staged").length, 0);
+window.document.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true }));
+await until(() => check("file-1").indeterminate && idle());
+assert.deepEqual(lines, [[1, 2]]);
+await until(() => $$(".line.staged").length === 1);
 check("file-1").click();
-await until(() => check("file-1").checked && !check("file-1").hasAttribute("aria-disabled"));
-assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
+await until(() => check("file-1").checked && !check("file-1").indeterminate && idle());
+
+// The context menu of a hidden commit warning, and the filter that causes it.
+$('[aria-label="Filter files"]').click();
+await until(() => $('input[aria-label="Filter files"]'));
+type($('input[aria-label="Filter files"]'), "file-99");
+await until(() => $$(".file").length === 11);
 type($(".commit input"), "Example");
 type($(".commit textarea"), "Why it matters");
 await until(() => !$(".commit .primary").disabled);
 $(".commit .primary").click();
-await until(
-  () =>
-    count("commit") === 1 &&
-    $(".commit input").value === "" &&
-    !check("file-1").checked,
-);
+await until(() => /cannot see/.test($('[role="dialog"]')?.textContent));
+byText('[role="dialog"] button', "Cancel").click();
+await until(() => !$('[role="dialog"]'));
+assert.equal(count("commit"), 0);
+$('[aria-label="Clear filter"]').click();
+await until(() => check("file-1"));
+assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
 
-// History is only read once it is opened.
+// A failing hook keeps the draft and offers a way around.
+hook = true;
+$(".commit .primary").click();
+await until(() => /lint failed/.test($('.commit [role="alert"]')?.textContent));
+assert.equal($(".commit input").value, "Example");
+await until(() => !byText(".commit button", "Commit without hooks").disabled);
+byText(".commit button", "Commit without hooks").click();
+await until(() => count("commit") === 2 && $(".commit input").value === "" && !check("file-1").checked);
+
+// Several files at once.
+$('.file[title="file-2"]').click();
+await until(() => $('.file.on[title="file-2"]'));
+$('.file[title="file-4"]').dispatchEvent(new window.MouseEvent("click", { bubbles: true, shiftKey: true }));
+await until(() => $$(".file.on").length === 3);
+$('.file[title="file-3"]').dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+await until(() => byText('[role="menuitem"]', "Discard changes to 3 files"));
+press("Escape", {}, $('[role="menu"]'));
+await until(() => !$('[role="menu"]'));
+
+// History is only read once it is opened, and in pages.
 assert.equal(count("history"), 0);
 $$(".tabs button")[1].click();
 await until(() => code().includes("committed"));
-assert.match(code(), /^z/);
+assert.match($(".files-name").textContent, /^z/);
+assert.match($(".about").textContent, /The reason.*Sam/);
+assert.equal($$(".unpushed").length, 1);
+assert.equal($(".entry .chip").textContent, "v1");
+assert.ok($$(".entry").length < 60);
+assert.equal(count("history"), 1);
+scroll($('[aria-label="Commits"]'), 90 * 46);
+await until(() => $$(".entry").some((e) => e.textContent.includes("Commit 101")));
+assert.deepEqual([last("history").skip, count("history")], [100, 2]);
+scroll($('[aria-label="Commits"]'), 0);
+await until(() => byText(".entry", "Commit 3"));
+// Several commits read as one change.
+byText(".entry", "Commit 1").click();
+await until(() => byText(".entry.on", "Commit 1"));
+byText(".entry", "Commit 3").dispatchEvent(new window.MouseEvent("click", { bubbles: true, shiftKey: true }));
+await until(() => count("details") && last("details").from === hashOf(3) && last("details").to === hashOf(1));
 $$(".tabs button")[0].click();
 
 // Pushing happens on request, and a failure is shown with Git's own words.
-assert.equal(count("sync_remote"), 0);
+assert.equal(count("sync"), 0);
 ahead = 2;
 events[0].onmessage();
 await until(() => $(".sync b").textContent === "Push origin");
 assert.match($(".sync small").textContent, /2 commits to push/);
-refuse = Error("rejected by remote");
+refuse = "rejected by remote";
 $(".sync button").click();
-await until(() => $('.notice[role="alert"]')?.textContent.includes("One: Error: rejected by remote"));
+await until(() => $('.notice[role="alert"]')?.textContent.includes("One: rejected by remote"));
 refuse = null;
 await until(() => $(".sync b").textContent === "Push origin");
 $(".sync button").click();
 await until(() => $(".sync b").textContent === "Fetch origin");
-assert.equal(last("sync_remote").action, "push");
+assert.equal(last("sync").action, "push");
 await until(() => !$(".notice"));
+
+// Settings are saved by Rust and change the diff at once.
+press("s", { metaKey: true, altKey: true });
+await until(() => $(".code.split .half"));
+assert.equal(settings.split, true);
+press("s", { metaKey: true, altKey: true });
+await until(() => $(".code") && !$(".code.split"));
 
 // A project shows its repositories and their branches together.
 press("o", { metaKey: true });
@@ -214,9 +311,9 @@ events[1].onmessage();
 await until(() => branch(1) === "side");
 
 // Fetching reaches every repository of the project.
-const synced = count("sync_remote");
+const synced = count("sync");
 byText(".sync b", "Fetch all 2 repositories").closest("button").click();
-await until(() => count("sync_remote") === synced + 2);
+await until(() => count("sync") === synced + 2);
 
 // A switch that one repository cannot do names it and changes nothing.
 refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten." }];
@@ -237,39 +334,60 @@ await until(() => window.localStorage.getItem("relay.session.v2")?.includes('"pr
 const session = window.localStorage.getItem("relay.session.v2");
 window.close();
 
-async function reopen(saved, repositories, list, status = {}) {
-  const w = boot({ "relay.session.v2": saved }, async (cmd, args) => {
-    if (cmd === "repositories") return repositories;
-    if (cmd === "projects") {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null } = {}) {
+  const heard = [];
+  const w = boot({ "relay.session.v2": saved }, async (command, params) => {
+    if (command === "pick_folder") return "/x";
+    if (command !== "call") return 1;
+    const { cmd, args } = params.call;
+    heard.push([cmd, args]);
+    if (cmd === "load") {
       if (list instanceof Error) throw list;
-      return list;
+      return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
     }
-    if (cmd === "open_repository") throw Error("Git rev-parse failed in /x");
+    if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
+    if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
+    if (cmd === "diff") return { raw: "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
     if (cmd === "status") {
-      if (status[args.id]) throw status[args.id];
-      return { branch: "trunk", files: [], count: 0, unborn: false, upstream: null, ahead: 0, behind: 0, remotes: [], fetched: null };
+      if (broken[args.id]) throw broken[args.id];
+      return statusOf("trunk", [], { upstream: null, remotes: [], ...status });
     }
+    return null;
   }).window;
-  return { w, ...driver(w) };
+  return { w, heard, ...driver(w) };
 }
-const [back, gaps, damaged] = await Promise.all([
-  reopen(session, ["/src/One", "/src/Two"], projects, { 0: "Folder is gone" }),
+const conflicts = {
+  files: [{ name: "a.txt", code: "Conflict", staged: false, unstaged: true, conflict: "UU" }],
+  operation: { kind: "rebase", name: "main", branch: "topic", step: 2, total: 3 },
+};
+const [back, gaps, damaged, stuck] = await Promise.all([
+  reopen(session, ["/src/One", "/src/Two"], projects, {
+    broken: { 0: "Folder is gone" },
+    settings: { names: { 1: "Second" }, theme: "dark" },
+  }),
   // Removed repositories leave empty slots. The others keep their IDs.
   reopen("not json", [null, "/src/One"], []),
   reopen(null, ["/src/One"], Error("Cannot read projects")),
+  reopen(null, ["/src/One"], [], { status: conflicts }),
 ]);
 await back.until(() => back.$$(".repo").length === 2);
 assert.equal(back.$(".project b").textContent, "Pair");
+assert.equal(back.w.document.documentElement.dataset.theme, "dark");
 await back.until(() => /Can't read repository/.test(back.$(".repo").textContent));
 assert.match(back.$(".pane").textContent, /Folder is gone/);
 back.press("2", { metaKey: true });
-await back.until(() => /Two has nothing to commit/.test(back.$(".pane").textContent));
+await back.until(() => /Second has nothing to commit/.test(back.$(".pane").textContent));
 await gaps.until(() => gaps.$(".pane")?.textContent.includes("One has nothing"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
+// A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });
-await gaps.until(() => gaps.$(".notice"));
-assert.match(gaps.$(".notice").textContent, /inside an existing Git repository/);
+await gaps.until(() => /Create/.test(gaps.$('[role="dialog"]')?.textContent));
 await damaged.until(() => damaged.$('.welcome [role="alert"]'));
 assert.match(damaged.$(".welcome").textContent, /Cannot read projects/);
-for (const { w } of [back, gaps, damaged]) w.close();
+// An unfinished rebase says where it is and cannot continue with conflicts.
+await stuck.until(() => stuck.$(".operation"));
+assert.match(stuck.$(".operation").textContent, /Rebasing topic onto main \(2 of 3\).*1 conflict left/);
+assert.ok(stuck.byText(".operation button", "Continue").disabled);
+assert.equal(stuck.$(".commit"), null);
+for (const { w } of [back, gaps, damaged, stuck]) w.close();
 console.log("Desktop interactions passed");

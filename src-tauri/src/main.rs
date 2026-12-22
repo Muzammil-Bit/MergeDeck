@@ -3,12 +3,66 @@
     windows_subsystem = "windows"
 )]
 
+mod api;
+mod branches;
+mod changes;
+mod conflict;
+mod diff;
 mod git;
+mod history;
 mod repositories;
+mod setup;
+mod shell;
+mod task;
 mod watch;
-use tauri::Manager;
+mod window;
+
+#[cfg(test)]
+mod tests;
+
+use tauri::{Emitter, Manager};
+
+#[cfg(feature = "benchmark")]
+fn registry() -> std::path::PathBuf {
+    std::env::var_os("RELAY_BENCH_REGISTRY")
+        .expect("Benchmark fixture missing")
+        .into()
+}
+
+/// Answers requests on standard input without a window, so tests can use the real backend.
+#[cfg(feature = "benchmark")]
+fn bridge() {
+    #[derive(serde::Deserialize)]
+    struct Request {
+        key: u32,
+        call: api::Call,
+    }
+    let store = repositories::Repositories::load(registry()).unwrap();
+    let send = |value: serde_json::Value| println!("{value}");
+    std::thread::scope(|s| {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            let store = &store;
+            s.spawn(move || {
+                let Request { key, call } = serde_json::from_str(&line).unwrap();
+                let report = move |text: &str| send(serde_json::json!({"key": key, "text": text}));
+                let work = || api::dispatch(store, call);
+                send(match task::scope(key, Box::new(report), work) {
+                    Ok(json) => serde_json::json!({"key": key, "json": json}),
+                    Err(error) => serde_json::json!({"key": key, "error": error}),
+                });
+            });
+        }
+    });
+}
 
 fn main() {
+    shell::ask_if_asked();
+    // Shell profiles can be slow. Start reading the PATH before anything needs it.
+    std::thread::spawn(shell::path);
+    #[cfg(feature = "benchmark")]
+    if std::env::var_os("RELAY_BRIDGE").is_some() {
+        return bridge();
+    }
     tauri::Builder::default()
         .manage(watch::Watches::default())
         .plugin(tauri_plugin_dialog::init())
@@ -19,30 +73,25 @@ fn main() {
                 app.listen("relay-sample", |event| {
                     println!("RELAY_SAMPLE {}", event.payload())
                 });
-                std::path::PathBuf::from(
-                    std::env::var_os("RELAY_BENCH_REGISTRY").ok_or("Benchmark fixture missing")?,
-                )
+                registry()
             };
             #[cfg(not(feature = "benchmark"))]
             let path = app.path().app_data_dir()?.join("repositories.json");
             app.manage(repositories::Repositories::load(path)?);
+            let handle = app.handle().clone();
+            shell::listen(move |question| {
+                let _ = handle.emit("question", question);
+            });
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            let _ = app.emit("menu", &event.id().0);
+        })
         .invoke_handler(tauri::generate_handler![
-            repositories::repositories,
-            repositories::open_repository,
-            repositories::status,
-            repositories::history,
-            repositories::preview,
-            repositories::sync_remote,
-            repositories::branches,
-            repositories::switch_branches,
-            repositories::stage_all,
-            repositories::projects,
-            repositories::save_projects,
-            repositories::apply_hunk,
-            repositories::stage,
-            repositories::commit,
+            window::call,
+            window::content,
+            window::pick_folder,
+            window::set_menu,
             watch::watch,
             watch::unwatch,
         ])
