@@ -8,7 +8,7 @@ import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
 import RepoPicks from "./RepoPicks";
 import { deafWhen } from "./dialogs/presence";
-import { branchOf, plural, tracking } from "./repo";
+import { branchOf, plural, syncPlan, tracking } from "./repo";
 import { showDate } from "./settings";
 
 function Segment({ className, icon, label, value, title, open, setOpen, children }) {
@@ -238,6 +238,13 @@ const working = {
 function Sync({ repo, group, act, setRemote }) {
   const { sync } = act;
   const t = tracking(repo);
+  const plan = syncPlan(group);
+  const several = group.length > 1;
+  const everything = (what, list) => ({
+    label: `${what === "pull" ? "Pull" : "Push"} ${list.length === 1 ? list[0].name : list.length + " repositories"}`,
+    note: list.length === 1 ? branchOf(list[0]) : list.map((r) => r.name).join(", "),
+    run: () => act.syncAll(group, what),
+  });
   const reachable = group.filter((r) => tracking(r).remote);
   const busy = repo.syncing;
   const fetchAll = () => sync(reachable, "fetch");
@@ -261,6 +268,9 @@ function Sync({ repo, group, act, setRemote }) {
       note: `Not on ${t.remote} yet`,
       action: "publish",
     };
+  // This one is done, so offer what is left in the rest of the project.
+  else if (plan.pull.length) main = { icon: ArrowDown, ...everything("pull", plan.pull) };
+  else if (plan.push.length) main = { icon: ArrowUp, ...everything("push", plan.push) };
   else if (reachable.length)
     main = {
       icon: RefreshCw,
@@ -310,6 +320,19 @@ function Sync({ repo, group, act, setRemote }) {
                 <Menu.Item className="option" onClick={fetchAll}>
                   Fetch all {reachable.length} repositories
                 </Menu.Item>
+              )}
+              {several && (
+                <>
+                  <Menu.Item className="option" disabled={!plan.pull.length} onClick={() => act.syncAll(group, "pull")}>
+                    Pull all
+                    {plan.pull.length > 0 && <kbd>{plan.pull.length}</kbd>}
+                  </Menu.Item>
+                  <Menu.Item className="option" disabled={!plan.push.length} onClick={() => act.syncAll(group, "push")}>
+                    Push all
+                    {plan.push.length > 0 && <kbd>{plan.push.length}</kbd>}
+                  </Menu.Item>
+                  <hr />
+                </>
               )}
               {t.remote && (
                 <>

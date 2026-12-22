@@ -199,7 +199,7 @@ byText(".option", "in all 3").click();
 await until(() => $$(".repo .branch").every((b) => b.textContent === "feature/new-idea"));
 await until(() => $(".sync b").textContent === "Publish branch" && !$(".popup"));
 $(".sync button").click();
-await until(() => /Fetch all 3/.test($(".sync b").textContent));
+await until(() => /Push Admin panel/.test($(".sync b").textContent));
 
 // Find a repository inside a project, and one outside of any project.
 press("p", { metaKey: true });
@@ -245,4 +245,30 @@ await until(() => $(".app.keys"));
 d.dispatchEvent(new w.KeyboardEvent("keyup", { key: "Meta", bubbles: true }));
 await until(() => !$(".app.keys"));
 w.close();
+
+// One message commits the selected files of the whole project, and one click pushes them all.
+{
+  const { window } = boot();
+  const { $, $$, until, type, byText } = driver(window);
+  const row = (name) => $$(".repo").find((r) => r.querySelector("b").textContent === name);
+  const meta = (name) => row(name).querySelector(".meta").textContent;
+  await until(() => $$(".repo").length === 3 && $(".commit input"));
+  row("Mobile app").querySelector("button").click();
+  await until(() => $('.file[title="pubspec.yaml"]'));
+  $('input[aria-label="Include pubspec.yaml"]').click();
+  await until(() => byText(".commit button", "Commit 2 files in 2 repositories"));
+  type($(".commit input"), "Add scan history");
+  await until(() => !byText(".commit button", "in 2 repositories").disabled);
+  byText(".commit button", "in 2 repositories").click();
+  await until(() => /Committed in 2 repositories/.test($(".notice")?.textContent));
+  assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $(".commit input").value], ["↑22", "↑13", ""]);
+  byText(".notice button", "Push all").click();
+  await until(() => meta("Admin panel") === "2" && meta("Mobile app") === "3");
+  // Work that waits in another repository is offered once this one has nothing to sync.
+  $(".sync button").click();
+  await until(() => $(".sync b").textContent === "Pull Landing page");
+  $(".sync button").click();
+  await until(() => $(".sync b").textContent === "Fetch all 3 repositories");
+  window.close();
+}
 console.log("Workspace interactions passed");

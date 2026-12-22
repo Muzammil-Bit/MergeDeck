@@ -93,6 +93,35 @@ export function tracking(repo) {
   };
 }
 
+// What pushing or pulling a whole project would do. Repositories where both sides
+// have new commits are stuck, because somebody has to decide how to join them.
+export function syncPlan(repos) {
+  const plan = { push: [], pull: [], stuck: [] };
+  for (const repo of repos) {
+    const t = tracking(repo);
+    if (!t.canSync || repo.status.operation) continue;
+    if (t.ahead && t.behind) plan.stuck.push(repo);
+    else if (t.behind) plan.pull.push(repo);
+    // A new branch without commits of its own is not worth publishing yet.
+    else if (t.ahead || (!t.published && repo.status.last)) plan.push.push(repo);
+  }
+  return plan;
+}
+
+const stagedIn = (repo) => repo.status?.files.filter((f) => f.staged) ?? [];
+// The repositories one message can be committed to at once, and how many files that takes.
+export function commitPlan(repos) {
+  const targets = repos.filter(
+    (r) => stagedIn(r).length > 0 && !r.amend && !r.status.operation && !r.status.files.some(isConflict),
+  );
+  const hides = (r) => (f) => !f.name.toLowerCase().includes((r.filter ?? "").trim().toLowerCase());
+  return {
+    targets,
+    files: targets.reduce((n, r) => n + stagedIn(r).length, 0),
+    hidden: targets.reduce((n, r) => n + stagedIn(r).filter(hides(r)).length, 0),
+  };
+}
+
 // The page of a repository, commit, branch or file on the website that hosts it.
 export function webAddress(repo, { commit, branch, file } = {}) {
   const { remote } = tracking(repo);

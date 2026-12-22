@@ -1,4 +1,4 @@
-import { nameOf, plural, problem, short, tracking, webAddress } from "./repo";
+import { nameOf, plural, problem, short, syncPlan, tracking, webAddress } from "./repo";
 import { getSettings } from "./settings";
 
 export const local = (name) => "refs/heads/" + name;
@@ -77,6 +77,30 @@ export function createActions(ctx) {
       notify(problem(e).text, true);
     }
   }
+
+  // Commits the staged files of one repository.
+  function record({ id, status, amend, skipHooks, ...repo }, message, options = {}) {
+    const staged = status.files.filter((f) => f.staged);
+    return perform(id, (progress) =>
+      git(
+        "commit",
+        {
+          id,
+          message,
+          expected: staged.map((f) => f.name),
+          options: {
+            amend: !!amend,
+            empty: !staged.length,
+            signOff: signsOff(repo),
+            skipHooks: skipHooks || !!options.skipHooks,
+            allowLarge: !!options.allowLarge,
+          },
+        },
+        progress,
+      ),
+    );
+  }
+  const noDraft = { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] };
 
   const quietly = (work) => work.catch((e) => notify(problem(e).text, true));
 
@@ -173,8 +197,7 @@ export function createActions(ctx) {
 
     // Commits
     async commit(repo, hidden = 0, options = {}) {
-      const { id, status } = repo;
-      const staged = status.files.filter((f) => f.staged);
+      const { id } = repo;
       if (hidden && !options.hidden)
         return ask({
           title: `Commit ${plural(hidden, "file")} you cannot see?`,
@@ -185,25 +208,8 @@ export function createActions(ctx) {
         });
       update(id, { failure: null });
       try {
-        await perform(id, (progress) =>
-          git(
-            "commit",
-            {
-              id,
-              message: joinMessage(repo),
-              expected: staged.map((f) => f.name),
-              options: {
-                amend: !!repo.amend,
-                empty: !staged.length,
-                signOff: signsOff(repo),
-                skipHooks: repo.skipHooks || !!options.skipHooks,
-                allowLarge: !!options.allowLarge,
-              },
-            },
-            progress,
-          ),
-        );
-        update(id, { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] });
+        await record(repo, joinMessage(repo), options);
+        update(id, noDraft);
         return true;
       } catch (e) {
         const { code, text } = problem(e);
@@ -224,6 +230,46 @@ export function createActions(ctx) {
         else update(id, { failure: { text, hook: code === "hook" } });
         return false;
       }
+    },
+    // One message for the staged files of several repositories. Each commit stands on its own,
+    // so one that fails keeps the message for another try and does not stop the others.
+    async commitAll(repo, { targets, hidden }) {
+      if (hidden)
+        return ask({
+          title: `Commit ${plural(hidden, "file")} you cannot see?`,
+          text: "A filter hides some of the selected files. They are part of these commits.",
+          confirm: "Commit all of them",
+          remember: "hidden",
+          run: async () => void act.commitAll(repoOf(repo.id), { targets, hidden: 0 }),
+        });
+      const { summary, body, coauthors } = repo;
+      const message = joinMessage(repo);
+      const failed = [];
+      await Promise.all(
+        targets.map(async ({ id }) => {
+          update(id, { failure: null });
+          try {
+            await record(repoOf(id), message);
+            update(id, { hash: null, hashes: [] });
+          } catch (e) {
+            const { code, text } = problem(e);
+            const why = code === "heavy" ? "These files are very large: " + text.split("\n").join(", ") : text;
+            const { name, summary: own, body: ownBody } = repoOf(id);
+            failed.push(`${name}: ${why}`);
+            update(id, {
+              failure: { text: why, hook: code === "hook" },
+              ...(!own && !ownBody && { summary, body, coauthors }),
+            });
+          }
+        }),
+      );
+      if (!repoOf(repo.id).failure) update(repo.id, noDraft);
+      const count = targets.length - failed.length;
+      const done = count === 1 ? "1 repository" : `${count} repositories`;
+      if (failed.length) return notify(`${count ? `Committed in ${done}, but not in all of them.` : "Nothing was committed."}\n${failed.join("\n")}`, true);
+      const ids = targets.map((r) => r.id);
+      const pushable = syncPlan(ids.map(repoOf)).push.length > 0;
+      notify(`Committed in ${done}`, false, pushable && { label: "Push all", run: () => act.syncAll(ids.map(repoOf), "push") });
     },
     emptyCommit(repo) {
       const { id, skipHooks } = repo;
@@ -543,11 +589,20 @@ export function createActions(ctx) {
     },
 
     // Remotes
-    async sync(targets, action, { silent = false } = {}) {
-      const failed = [];
+    // Pushes or pulls every repository that can do it without a decision, and names the others.
+    async syncAll(repos, what) {
+      const plan = syncPlan(repos);
+      const how = (repo) => (what === "push" && !tracking(repo).published ? "publish" : what);
+      const left = plan.stuck.map((r) => `${r.name}: Both sides have new commits. Pull this one by itself first.`);
+      if (plan[what].length || left.length) await act.sync(plan[what], what, { how, left });
+    },
+    // `how` chooses the action for each repository. `left` names those that were not even tried.
+    async sync(targets, name, { silent = false, how, left = [] } = {}) {
+      const failed = [...left];
       await Promise.all(
         targets.map(async ({ id }) => {
           const repo = repoOf(id);
+          const action = how?.(repo) ?? name;
           if (repo.syncing || (repo.busy && action !== "fetch")) return;
           const { remote } = tracking(repo);
           if (!remote) return;
@@ -565,6 +620,8 @@ export function createActions(ctx) {
               await git("sync", { id, action: "fetch", remote, branch: repo.status.branch, silent }).catch(() => {});
               await refresh(id);
               update(id, { syncing: null, progress: null });
+              // Several questions at once would hide each other.
+              if (how) return failed.push(`${repo.name}: Somebody pushed to ${remote} before you. Pull this one by itself first.`);
               return act.integrate(repoOf(id), `Somebody pushed to ${remote} before you.`);
             }
             failed.push(
@@ -576,7 +633,7 @@ export function createActions(ctx) {
           if (!silent) update(id, { syncing: null, progress: null });
         }),
       );
-      if (failed.length) notify(`Could not ${action === "force" ? "force push" : action} ${failed.join("\n")}`, true);
+      if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true);
       else if (!silent) ctx.clearProblem();
     },
     // Both sides have commits the other one lacks.

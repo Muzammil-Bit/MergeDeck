@@ -1,4 +1,4 @@
-import { isBusy, tracking, webAddress } from "./repo";
+import { commitPlan, isBusy, syncPlan, tracking, webAddress } from "./repo";
 import { getSettings, setSettings } from "./settings";
 
 const mac = navigator.platform.startsWith("Mac");
@@ -17,6 +17,9 @@ export function createCommands(app) {
   const command = (id, text, key, run, off = false, checked) => ({ id, text, key, run, off, checked });
   const real = (item) => ({ ...item, off: item.off || sample });
   const own = { name: status?.branch };
+  const plan = syncPlan(group);
+  const together = commitPlan(group);
+  const several = group.length > 1;
   const zoom = (factor) => setSettings({ zoom: Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10)) });
   const line = null;
   return [
@@ -76,6 +79,8 @@ export function createCommands(app) {
         command("push", t.published || !t.canSync ? "Push" : "Publish Branch", "CmdOrCtrl+Shift+P", () => act.sync([repo], t.published ? "push" : "publish"), locked || !t.canSync),
         command("pull", "Pull", "CmdOrCtrl+Shift+L", () => (t.ahead && t.behind ? act.integrate(repo) : act.sync([repo], "pull")), locked || !t.canSync),
         command("fetch", group.length > 1 ? "Fetch All" : "Fetch", "CmdOrCtrl+Shift+T", () => act.sync(group, "fetch"), !group.some((r) => tracking(r).remote)),
+        command("pushAll", "Push All", "CmdOrCtrl+Alt+P", () => act.syncAll(group, "push"), !several || !plan.push.length),
+        command("pullAll", "Pull All", "CmdOrCtrl+Alt+L", () => act.syncAll(group, "pull"), !several || !plan.pull.length),
         command("force", "Force Push…", null, () => act.force(repo), locked || !t.published),
         line,
         command("discardAll", "Discard All Changes…", "CmdOrCtrl+Shift+Backspace", () => act.discard(repo, files), locked || !files.length),
@@ -110,6 +115,7 @@ export function createCommands(app) {
       text: "Commit",
       items: [
         command("commit", "Commit", null, () => act.commit(repo), busy || !repo.summary.trim()),
+        command("commitAll", "Commit in All Repositories", "CmdOrCtrl+Alt+Enter", () => act.commitAll(repo, together), !several || !together.targets.length || !!repo.amend || !repo.summary.trim() || together.targets.some(isBusy)),
         command("amend", "Amend Last Commit", null, () => act.amend(repo), busy || status?.unborn, !!repo.amend),
         real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || files.some((f) => f.staged))),
         command("undoCommit", "Undo Last Commit…", "CmdOrCtrl+Shift+Z", () => act.undoCommit(repo), busy || !status?.last),

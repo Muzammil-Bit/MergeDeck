@@ -3,7 +3,7 @@ import { Archive, ArrowUp, Columns2, Ellipsis, Search, UserPlus, X } from "lucid
 import Avatar from "./Avatar";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
-import { branchOf, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
 import { signsOff } from "./actions";
 import { showDate, fullDate, useSettings } from "./settings";
 
@@ -160,7 +160,7 @@ function FileRow({ file, on, disabled, onSelect, onMenu, stage }) {
   );
 }
 
-function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, client }) {
+function CommitForm({ repo, repos, files, hidden, conflict, update, act, openMenu, client }) {
   const { id, status } = repo;
   const staged = files.filter((f) => f.staged);
   const locked = isLocked(repo);
@@ -186,6 +186,13 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
     await act.commit(repo, hidden, options);
     setRunning(null);
   }
+  const plan = commitPlan(repos);
+  const others = plan.targets.some((r) => r.id !== id);
+  async function commitAll() {
+    setRunning(true);
+    await act.commitAll(repo, plan);
+    setRunning(null);
+  }
   const already = (repo.coauthors ?? "").split(",").slice(0, -1);
   const start = already.length ? already.join(",") + ", " : "";
   return (
@@ -193,7 +200,7 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
       className="commit"
       onSubmit={commit}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commit(e);
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey) commit(e);
       }}
     >
       {repo.failure && (
@@ -281,6 +288,17 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
                     : "Select files to commit"}
         </span>
       </button>
+      {others && !repo.amend && (
+        <button
+          type="button"
+          className="plain"
+          title={plan.targets.map((r) => `${r.name}: ${plural(r.status.files.filter((f) => f.staged).length, "file")} to ${branchOf(r)}`).join("\n")}
+          disabled={running || !repo.summary.trim() || plan.targets.some(isLocked)}
+          onClick={commitAll}
+        >
+          Commit {plural(plan.files, "file")} in {plan.targets.length === 1 ? "1 repository" : `${plan.targets.length} repositories`}
+        </button>
+      )}
       {repo.amend && (
         <button type="button" className="quiet" onClick={() => act.amend(repo)}>
           Cancel amend
@@ -343,7 +361,7 @@ function LastCommit({ repo, act }) {
   );
 }
 
-function Changes({ repo, files, selected, act, update, openMenu, client, memory }) {
+function Changes({ repo, repos, files, selected, act, update, openMenu, client, memory }) {
   const { id, status, filter } = repo;
   const locked = isLocked(repo);
   const text = filter.trim().toLowerCase();
@@ -495,7 +513,7 @@ function Changes({ repo, files, selected, act, update, openMenu, client, memory 
         </div>
       )}
       {!status.operation && (
-        <CommitForm {...{ repo, files, hidden, conflict, update, act, openMenu, client }} />
+        <CommitForm {...{ repo, repos, files, hidden, conflict, update, act, openMenu, client }} />
       )}
     </>
   );
