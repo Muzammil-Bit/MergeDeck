@@ -472,7 +472,7 @@ fn build(head: &[u8], raw: &[u8], chosen: &[bool]) -> Vec<u8> {
     result
 }
 
-fn store(root: &Path, content: &[u8], write: bool) -> R<String> {
+pub fn store(root: &Path, content: &[u8], write: bool) -> R<String> {
     let args: &[&str] = if write {
         &["hash-object", "-w", "--stdin"]
     } else {

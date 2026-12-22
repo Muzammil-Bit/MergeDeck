@@ -1,4 +1,4 @@
-import { nameOf, plural, problem, short, syncPlan, tracking, webAddress } from "./repo";
+import { isConflict, nameOf, plural, problem, short, syncPlan, tracking, webAddress } from "./repo";
 import { getSettings } from "./settings";
 
 export const local = (name) => "refs/heads/" + name;
@@ -115,6 +115,21 @@ export function createActions(ctx) {
         ),
     });
 
+  // Says what happened and how to take it back. The menu keeps the way back after the message is gone.
+  function offer(id, text, back) {
+    const run = async () => {
+      if (await write(id, back)) update(id, { undo: null });
+    };
+    update(id, { undo: back ? run : null });
+    notify(text, false, back && { label: "Undo", run });
+  }
+  // Things that can be taken back start without a question.
+  const start = (config) =>
+    config.run({}).then(
+      (next) => next && ask(next),
+      (e) => problem(e).code !== "cancelled" && notify(problem(e).text, true),
+    );
+
   const quietly = (work) => work.catch((e) => notify(problem(e).text, true));
 
   const act = {
@@ -144,7 +159,13 @@ export function createActions(ctx) {
       const names = files.map((f) => f.name);
       const run = (permanent) => async () => {
         try {
-          await perform(repo.id, () => git("discard", { id: repo.id, files: names, permanent }));
+          const undo = await perform(repo.id, () => git("discard", { id: repo.id, files: names, permanent }));
+          const what = "Discarded changes to " + (names.length === 1 ? nameOf(names[0]) : plural(names.length, "file"));
+          offer(
+            repo.id,
+            undo || permanent ? what : what + ". The old version is in the Trash.",
+            undo && (() => git("undoDiscard", { id: repo.id, undo })),
+          );
         } catch (e) {
           if (permanent || problem(e).code !== "trash") throw e;
           return {
@@ -156,7 +177,9 @@ export function createActions(ctx) {
           };
         }
       };
-      ask({
+      // Submodules and conflicts cannot be brought back exactly.
+      const lost = files.some((f) => f.sub || isConflict(f) || f.name.endsWith("/"));
+      (lost ? ask : start)({
         title: names.length === 1 ? `Discard changes to ${nameOf(names[0])}?` : `Discard changes to ${plural(names.length, "file")}?`,
         text: (
           <>
@@ -166,18 +189,15 @@ export function createActions(ctx) {
         ),
         confirm: "Discard changes",
         danger: true,
-        remember: "discard",
         run: run(false),
       });
     },
     discardLines(repo, file, what, lines, tag, view) {
-      ask({
-        title: `Discard this ${what}?`,
-        text: `It is removed from ${nameOf(file.name)} on your disk. This cannot be undone.`,
-        confirm: `Discard ${what}`,
-        danger: true,
-        remember: "discardLines",
-        run: () => perform(repo.id, () => git("discardLines", { id: repo.id, file: file.name, tag, view, lines })),
+      return start({
+        async run() {
+          const undo = await perform(repo.id, () => git("discardLines", { id: repo.id, file: file.name, tag, view, lines }));
+          offer(repo.id, `Discarded a ${what} of ${nameOf(file.name)}`, undo && (() => git("undoDiscard", { id: repo.id, undo })));
+        },
       });
     },
     ignore(repo, file, kind) {
@@ -198,13 +218,12 @@ export function createActions(ctx) {
         update(repo.id, { tab: "changes", stash: null });
     },
     dropStash(repo, stash) {
-      ask({
-        title: "Discard this stash?",
-        text: `“${stash.title}” is deleted for good.`,
-        confirm: "Discard stash",
-        danger: true,
-        remember: "dropStash",
-        run: () => perform(repo.id, () => git("dropStash", { id: repo.id, hash: stash.hash })),
+      const { hash, title } = stash;
+      return start({
+        async run() {
+          await perform(repo.id, () => git("dropStash", { id: repo.id, hash }));
+          offer(repo.id, "Discarded the stash", () => git("storeStash", { id: repo.id, hash, title }));
+        },
       });
     },
 
@@ -325,33 +344,48 @@ export function createActions(ctx) {
       const run = async () => {
         const { message } = await git("details", { id: repo.id, from: null, to: last.hash });
         await perform(repo.id, () => git("undoCommit", { id: repo.id, hash: last.hash }));
-        const { summary, body } = repoOf(repo.id);
-        update(repo.id, { tab: "changes", amend: null, ...(!summary && !body && splitMessage(message)) });
+        const { summary, body, status } = repoOf(repo.id);
+        const draft = !summary && !body && splitMessage(message);
+        update(repo.id, { tab: "changes", amend: null, ...draft });
+        // Before the first commit there is nothing to move back from.
+        const back = status && !status.unborn;
+        offer(
+          repo.id,
+          `Took back “${last.title}”. Its changes are still selected.`,
+          back &&
+            (async () => {
+              await git("moveBack", { id: repo.id, from: status.head, to: last.hash, soft: true });
+              const now = repoOf(repo.id);
+              if (draft && now.summary === draft.summary && now.body === draft.body)
+                update(repo.id, { summary: "", body: "", coauthors: null });
+            }),
+        );
       };
-      ask({
-        title: "Undo the last commit?",
-        text: `“${last.title}” is taken back. Its changes stay in your files and are selected for the next commit.`,
-        confirm: "Undo commit",
-        remember: "undo",
-        run,
-      });
+      return start({ run });
     },
     revert(repo, commit) {
       return write(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), { hash: null, hashes: [] });
     },
     reset(repo, commit) {
-      ask({
+      const { head } = repo.status;
+      const pushed = shared(repo, repo.log.commits.slice(0, repo.log.commits.indexOf(commit)).map((c) => c.hash));
+      (pushed ? ask : start)({
         title: `Reset ${repo.status.branch} to this commit?`,
         text: (
           <>
             <p>Every commit after “{commit.title}” is removed from the branch. The changes stay in your files.</p>
-            {shared(repo, repo.log.commits.slice(0, repo.log.commits.indexOf(commit)).map((c) => c.hash)) && <p>{sharedNote(repo)}</p>}
+            <p>{sharedNote(repo)}</p>
           </>
         ),
         confirm: "Reset branch",
         danger: true,
         remember: "reset",
-        run: () => perform(repo.id, () => git("reset", { id: repo.id, hash: commit.hash })),
+        run: async () => {
+          await perform(repo.id, () => git("reset", { id: repo.id, hash: commit.hash }));
+          offer(repo.id, `Reset ${repo.status.branch} to “${commit.title}”`, () =>
+            git("moveBack", { id: repo.id, from: commit.hash, to: head, soft: false }),
+          );
+        },
       });
     },
     checkout(repo, commit) {

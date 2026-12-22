@@ -15,6 +15,7 @@ mod repositories;
 mod setup;
 mod shell;
 mod task;
+mod undo;
 mod watch;
 mod window;
 

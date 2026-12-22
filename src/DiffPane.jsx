@@ -350,7 +350,7 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
               <span>Stashed {fullDate(stash.time)}</span>
             </small>
             <button className="plain" disabled={locked} onClick={() => act.dropStash(repo, stash)}>
-              Discard…
+              Discard
             </button>
             <button className="plain" disabled={locked} onClick={() => act.restoreStash(repo, stash)}>
               Restore

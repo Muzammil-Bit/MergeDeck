@@ -6,17 +6,13 @@ import { Presence } from "./presence";
 import { problem } from "../repo";
 import { codeSizes, resetSettings, setSettings, useSettings } from "../settings";
 
-// Which actions ask first. The keys are the `remember` names of the questions.
+// Which actions ask first. What can be taken back with "Undo" never asks. The keys are the `remember` names of the questions.
 const questions = {
-  discard: "Discarding files",
-  discardLines: "Discarding lines",
-  undo: "Undoing a commit",
   force: "Force pushing",
-  reset: "Resetting a branch",
+  reset: "Resetting pushed commits",
   rewrite: "Reordering pushed commits",
   amendPushed: "Amending a pushed commit",
   checkout: "Checking out a commit",
-  dropStash: "Discarding a stash",
   hidden: "Committing files the filter hides",
 };
 

@@ -294,11 +294,17 @@ export function sampleClient() {
       repos[id].files.find((f) => f.name === file).staged = lines;
     },
     discard({ id, files }) {
+      const undo = { files: repos[id].files };
       repos[id].files = repos[id].files.filter((f) => !files.includes(f.name));
+      return undo;
+    },
+    undoDiscard({ id, undo }) {
+      repos[id].files = undo.files;
     },
     discardLines({ id, file, lines }) {
       const repo = repos[id];
       const f = repo.files.find((f) => f.name === file);
+      const undo = structuredClone({ files: repo.files });
       const parsed = parse(patch(f.name, f.hunks, f.added));
       const gone = marksOf(lines, parsed.adds + parsed.dels);
       // Dropping an addition or keeping a removed line are the opposite of committing them.
@@ -316,6 +322,7 @@ export function sampleClient() {
       });
       f.staged = [];
       repo.files = repo.files.filter((f) => f.hunks.length);
+      return undo;
     },
     commit({ id, message, options }) {
       const repo = repos[id];
@@ -341,8 +348,17 @@ export function sampleClient() {
     undoCommit({ id }) {
       const repo = repos[id];
       if (!repo.commits[0].before) throw refusal;
-      repo.files = repo.commits.shift().before;
+      const { files } = repo;
+      const [commit] = repo.commits.splice(0, 1);
+      repo.undone = { commit, files };
+      repo.files = commit.before;
       repo.ahead--;
+    },
+    moveBack({ id }) {
+      const repo = repos[id];
+      repo.commits.unshift(repo.undone.commit);
+      repo.files = repo.undone.files;
+      repo.ahead++;
     },
     authors: () => ["Sara Malik <sara@example.invalid>", "You <you@example.invalid>"],
     stashes: () => [],

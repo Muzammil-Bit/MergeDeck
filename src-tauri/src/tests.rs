@@ -7,7 +7,7 @@ use crate::{
     diff::{self, Patch, Ranges, Target, View},
     git::{Change, LIMIT, R, Snapshot, dirs, root, run, status},
     history::{self, Only},
-    setup,
+    setup, undo,
 };
 use std::{fs, path::Path};
 
@@ -501,6 +501,88 @@ fn stashes_restores_and_drops() {
     assert_eq!(repo.status().files.len(), 1);
     changes::drop_stash(&repo, &changes::stashes(&repo).unwrap()[0].hash).unwrap();
     assert!(changes::stashes(&repo).unwrap().is_empty());
+}
+
+#[test]
+fn takes_back_what_was_discarded() {
+    let repo = repo();
+    repo.commit("old", "1\n2\n3\n4\n5\n", "old");
+    repo.commit("gone", "gone\n", "gone");
+    repo.commit("part", "a\r\nb\r\n", "part");
+    // A staged version that differs from the file, a rename, a deletion and new files.
+    repo.write("part", "a\r\nstaged\r\n");
+    repo.git(&["add", "part"]);
+    repo.write("part", "a\r\nstaged\r\non disk\r\n");
+    repo.git(&["mv", "old", "renamed"]);
+    fs::remove_file(repo.join("gone")).unwrap();
+    repo.write("dir/new", "new\n");
+    repo.write("dir/tool", "#!/bin/sh\n");
+    #[cfg(unix)]
+    {
+        let runs = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        fs::set_permissions(repo.join("dir/tool"), runs).unwrap();
+        std::os::unix::fs::symlink("base", repo.join("link")).unwrap();
+    }
+    let look = || {
+        let state = repo.git(&["status", "--porcelain=v2", "-uall"]);
+        (state, repo.read("part"), repo.index("part"))
+    };
+    let before = look();
+    let files: Vec<_> = repo.status().files.into_iter().map(|f| f.name).collect();
+    let saved = undo::discard(&repo, &files, true).unwrap().unwrap();
+    assert!(repo.status().files.is_empty());
+    undo::undo(&repo, &saved).unwrap();
+    assert_eq!(look(), before);
+    assert_eq!(repo.read("dir/new"), "new\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let tool = fs::metadata(repo.join("dir/tool")).unwrap();
+        assert_ne!(tool.permissions().mode() & 0o111, 0);
+        assert!(repo.join("link").is_symlink());
+    }
+
+    // Many files take one Git process and not one each.
+    for i in 0..1500 {
+        repo.write(&format!("many/{i}"), &format!("{i}\n"));
+    }
+    let many: Vec<_> = (0..1500).map(|i| format!("many/{i}")).collect();
+    let start = std::time::Instant::now();
+    let saved = undo::discard(&repo, &many, true).unwrap().unwrap();
+    undo::undo(&repo, &saved).unwrap();
+    assert!(start.elapsed().as_secs() < 8, "{:?}", start.elapsed());
+    assert_eq!(repo.read("many/1499"), "1499\n");
+
+    // Newer work is never overwritten.
+    let saved = undo::discard(&repo, &strings(&["part"]), true)
+        .unwrap()
+        .unwrap();
+    repo.write("part", "newer\n");
+    assert!(undo::undo(&repo, &saved).is_err());
+    assert_eq!(repo.read("part"), "newer\n");
+}
+
+#[test]
+fn takes_back_a_dropped_stash_and_a_reset() {
+    let repo = repo();
+    let first = repo.git(&["rev-parse", "HEAD"]);
+    let second = repo.commit("base", "two\n", "two");
+    repo.write("base", "three\n");
+    changes::stash(&repo, &[], "Work").unwrap();
+    let stash = changes::stashes(&repo).unwrap().remove(0);
+    changes::drop_stash(&repo, &stash.hash).unwrap();
+    undo::store_stash(&repo, &stash.hash, &stash.title).unwrap();
+    let again = changes::stashes(&repo).unwrap().remove(0);
+    assert_eq!((again.hash, again.title), (stash.hash, stash.title));
+
+    history::reset(&repo, &first).unwrap();
+    assert!(undo::move_back(&repo, &second, &second, false).is_err());
+    undo::move_back(&repo, &first, &second, false).unwrap();
+    assert_eq!(repo.titles(), ["two", "base"]);
+    assert!(repo.status().files.is_empty());
+    changes::undo_commit(&repo, &second).unwrap();
+    undo::move_back(&repo, &first, &second, true).unwrap();
+    assert!(repo.status().files.is_empty());
 }
 
 #[test]

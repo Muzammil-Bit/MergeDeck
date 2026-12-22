@@ -50,6 +50,8 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
     progress: null,
     syncing: null,
     failure: null,
+    // Takes back the last thing that was discarded, dropped or reset.
+    undo: null,
     remote: null,
   };
 }

@@ -262,8 +262,32 @@ w.close();
   byText(".commit button", "in 2 repositories").click();
   await until(() => /Committed in 2 repositories/.test($(".notice")?.textContent));
   assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $(".commit input").value], ["↑22", "↑13", ""]);
-  byText(".notice button", "Push all").click();
+  $(".last button").click();
+  await until(() => /Took back “Add scan history”/.test($(".notice")?.textContent) && $(".commit input").value === "Add scan history");
+  assert.equal(meta("Mobile app"), "4");
+  byText(".notice button", "Undo").click();
+  await until(() => meta("Mobile app") === "↑13" && $(".commit input").value === "");
+  await until(() => !$(".sync button").disabled);
+  press("k", { metaKey: true });
+  await until(() => $(".palette input"));
+  type($(".palette input"), "push all");
+  await until(() => $(".palette .option b")?.textContent === "Push All");
+  press("Enter", {}, $(".palette input"));
   await until(() => meta("Admin panel") === "2" && meta("Mobile app") === "3");
+  // Discarding and taking back a commit need no question, because both can be undone.
+  const menuOf = async (el, item) => {
+    el.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await until(() => byText('[role="menuitem"]', item));
+    byText('[role="menuitem"]', item).click();
+  };
+  await until(() => !$('.all input[aria-disabled]'));
+  await menuOf($('.file[title="lib/router.dart"]'), "Discard changes");
+  await until(() => /Discarded changes to router.dart/.test($(".notice")?.textContent) && !$('.file[title="lib/router.dart"]'));
+  assert.equal($('[role="dialog"]'), null);
+  byText(".notice button", "Undo").click();
+  await until(() => $('.file[title="lib/router.dart"]') && !$(".notice"));
+  await until(() => $(".last button") === null);
+
   // The palette finds actions, repositories and branches, and Enter takes the first match.
   const find = async (text, expected) => {
     press("k", { metaKey: true });

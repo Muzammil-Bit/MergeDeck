@@ -9,6 +9,7 @@ use crate::{
     history,
     repositories::{Project, Repositories},
     setup, shell, task,
+    undo::{self, Undo},
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -114,6 +115,21 @@ pub enum Call {
         id: usize,
         files: Vec<String>,
         permanent: bool,
+    },
+    UndoDiscard {
+        id: usize,
+        undo: Undo,
+    },
+    StoreStash {
+        id: usize,
+        hash: String,
+        title: String,
+    },
+    MoveBack {
+        id: usize,
+        from: String,
+        to: String,
+        soft: bool,
     },
     Ignore {
         id: usize,
@@ -424,12 +440,21 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
             tag,
             view,
             lines,
-        } => json(diff::discard_lines(&at(id)?, &file, &tag, view, &lines)?),
+        } => {
+            let root = at(id)?;
+            let names = [file];
+            json(undo::keep(&root, &names, || {
+                diff::discard_lines(&root, &names[0], &tag, view, &lines)
+            })?)
+        }
         Call::Discard {
             id,
             files,
             permanent,
-        } => json(changes::discard(&at(id)?, &files, permanent)?),
+        } => json(undo::discard(&at(id)?, &files, permanent)?),
+        Call::UndoDiscard { id, undo } => json(undo::undo(&at(id)?, &undo)?),
+        Call::StoreStash { id, hash, title } => json(undo::store_stash(&at(id)?, &hash, &title)?),
+        Call::MoveBack { id, from, to, soft } => json(undo::move_back(&at(id)?, &from, &to, soft)?),
         Call::Ignore { id, file, kind } => json(changes::ignore(&at(id)?, &file, kind)?),
         Call::Commit {
             id,

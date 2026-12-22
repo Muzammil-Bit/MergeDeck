@@ -397,7 +397,7 @@ function Changes({ repo, repos, files, selected, act, update, openMenu, client, 
     const extension = name.lastIndexOf(".") > 0 && name.slice(name.lastIndexOf("."));
     const gone = file.code === "D";
     openMenu(e, [
-      { text: one ? "Discard changes…" : `Discard changes to ${group.length} files…`, off: locked, danger: true, run: () => act.discard(repo, group) },
+      { text: one ? "Discard changes" : `Discard changes to ${group.length} files`, off: locked, danger: true, run: () => act.discard(repo, group) },
       { text: one ? "Stash this file…" : `Stash ${group.length} files…`, off: locked || conflict || status.unborn || group.some((f) => f.from), run: () => act.stash(repo, group.map((f) => f.name)) },
       null,
       one && {
@@ -685,7 +685,7 @@ function History({ repo, picked, act, update, openMenu, pickBranch, readMore, hi
         { text: "Copy hashes", run: () => act.copy(group.map((c) => c.hash).join("\n"), "the hashes") },
       ]);
     openMenu(e, [
-      plain && at === 0 && { text: "Undo commit…", off: locked || status.last?.hash !== item.hash, run: () => act.undoCommit(repo) },
+      plain && at === 0 && { text: "Undo commit", off: locked || status.last?.hash !== item.hash, run: () => act.undoCommit(repo) },
       plain && at === 0 && { text: "Amend commit…", off: locked, run: () => act.amend(repo) },
       { text: "Revert changes in a new commit", off: locked || compare?.side === "behind", run: () => act.revert(repo, item) },
       plain && { text: "Reset to this commit…", off: locked || at === 0, run: () => act.reset(repo, item) },
@@ -821,7 +821,7 @@ function Stashes({ repo, picked, act, update, openMenu, memory }) {
               onContextMenu={(e) =>
                 openMenu(e, [
                   { text: "Restore stash", off: isBusy(repo), run: () => act.restoreStash(repo, item) },
-                  { text: "Discard stash…", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
+                  { text: "Discard stash", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
                 ])
               }
             >

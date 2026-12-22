@@ -329,8 +329,8 @@ export default function DiffView({
       { text: marks[at] ? "Unstage line" : "Stage line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
       { text: whole ? "Unstage hunk" : "Stage hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
       null,
-      { text: "Discard line…", off: lines.locked || !lines.discard, run: () => lines.discard("line", only([at]), patch.tag, view) },
-      { text: "Discard hunk…", off: lines.locked || !lines.discard, run: () => lines.discard("hunk", only(block), patch.tag, view) },
+      { text: "Discard line", off: lines.locked || !lines.discard, run: () => lines.discard("line", only([at]), patch.tag, view) },
+      { text: "Discard hunk", off: lines.locked || !lines.discard, run: () => lines.discard("hunk", only(block), patch.tag, view) },
     ]);
   }
 
