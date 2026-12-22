@@ -1,5 +1,6 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
+import { deafWhen } from "./dialogs/presence";
 
 function Items({ items }) {
   return items.map((item, i) => {
@@ -43,7 +44,7 @@ export default function Menu({ menu, close }) {
           sideOffset={menu.align === "end" ? 4 : 0}
           collisionPadding={6}
         >
-          <Base.Popup className="popup menu floating" data-context-menu="">
+          <Base.Popup className="popup menu floating" data-context-menu="" {...deafWhen(!menu.open)}>
             <Items items={menu.items.filter((item) => item !== false)} />
           </Base.Popup>
         </Base.Positioner>

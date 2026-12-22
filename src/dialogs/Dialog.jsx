@@ -1,23 +1,31 @@
-import { useId, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import { Dialog as Base } from "@base-ui/react/dialog";
 import { problem } from "../repo";
 import { getSettings, setSettings } from "../settings";
+import { Presence, deafWhen } from "./presence";
 
 // The frame around every dialog.
 // With a `look` of its own a dialog also places its title.
 export const Title = Base.Title;
 export function Frame({ title, close, wide, look, children }) {
   const box = useRef(null);
+  const { closing, gone, swap } = useContext(Presence);
   // Start in the first text field. Without one, on the button that does the thing.
   const first = () =>
     box.current?.querySelector("input:not([type=checkbox], [type=radio]), textarea") ??
     box.current?.querySelector(".primary:enabled") ??
     true;
   return (
-    <Base.Root open onOpenChange={(open) => !open && close()}>
+    <Base.Root open={!closing} onOpenChange={(open) => !open && close()} onOpenChangeComplete={(open) => !open && gone?.()}>
       <Base.Portal>
-        <Base.Backdrop className="backdrop" />
-        <Base.Popup ref={box} initialFocus={first} className={"dialog" + (wide ? " wide" : "") + (look ? " " + look : "")}>
+        <Base.Backdrop className={"backdrop" + (swap ? " swap" : "")} />
+        <Base.Popup
+          ref={box}
+          inert={closing}
+          {...deafWhen(closing)}
+          initialFocus={first}
+          className={"dialog" + (wide ? " wide" : "") + (look ? " " + look : "")}
+        >
           {!look && <Title className="dialog-title">{title}</Title>}
           {children}
         </Base.Popup>

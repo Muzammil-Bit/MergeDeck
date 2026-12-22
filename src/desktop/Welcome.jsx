@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { nameOf, problem } from "../repo";
+import { Presence } from "../dialogs/presence";
 
 let views;
 const load = async () => (views ??= await import("../dialogs/views"));
@@ -8,14 +9,14 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(loadError);
   const [dialog, setDialog] = useState(null);
-  const show = (dialog) => load().then(() => setDialog(dialog));
+  const show = (name, props) => load().then(() => setDialog({ key: performance.now(), name, props }));
   const mac = navigator.platform.startsWith("Mac");
   async function add(path) {
     try {
       await onAdded(await client.git("addRepository", { path }));
     } catch (e) {
       const { text } = problem(e);
-      if (text.includes("inside an existing Git")) await show({ path, name: nameOf(path) });
+      if (text.includes("inside an existing Git")) await show("create", { path, name: nameOf(path) });
       else setError(text);
     }
   }
@@ -42,7 +43,7 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
         !e.repeat
       ) {
         e.preventDefault();
-        if (!loadError && !dialog) open();
+        if (!loadError && (!dialog || dialog.closing)) open();
       }
     }
     window.addEventListener("keydown", shortcut);
@@ -55,7 +56,8 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
     const stop = client.onDropFolders(([path]) => path && latest.current(path), () => {});
     return () => stop.then((end) => end());
   }, []);
-  const close = () => setDialog(null);
+  const close = () => setDialog((now) => now && { ...now, closing: true });
+  const View = dialog && views[dialog.name];
   return (
     <main className="welcome">
       <div className="welcome-drag" data-tauri-drag-region="" />
@@ -82,7 +84,7 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
           <button className="sample-button" onClick={() => show("clone")} disabled={busy}>
             Clone repository
           </button>
-          <button className="sample-button" onClick={() => show({})} disabled={busy}>
+          <button className="sample-button" onClick={() => show("create")} disabled={busy}>
             Create repository
           </button>
         </>
@@ -92,10 +94,10 @@ export default function Welcome({ client, onAdded, onSample, loadError }) {
       </button>
       {error && <p role="alert">{error}</p>}
       <small>The sample stays inside Relay and never touches your files.</small>
-      {dialog === "clone" ? (
-        <views.clone client={client} close={close} added={onAdded} />
-      ) : (
-        dialog && <views.create client={client} close={close} added={onAdded} {...dialog} />
+      {View && (
+        <Presence value={{ closing: dialog.closing, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
+          <View key={dialog.key} client={client} close={close} added={onAdded} {...dialog.props} />
+        </Presence>
       )}
     </main>
   );

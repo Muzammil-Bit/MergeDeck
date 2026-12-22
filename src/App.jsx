@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
-import { X } from "lucide-react";
 import {
   closePane,
   createWorkspace,
@@ -16,12 +15,14 @@ import {
 import { Dnd, dragPoint, resetKeyPoint, underPoint, useRelaySensors, zoneAt } from "./dnd";
 import DiffPane from "./DiffPane";
 import Menu, { menuAt } from "./Menu";
+import Notice from "./Notice";
 import Side, { selection } from "./Side";
 import TopBar from "./TopBar";
 import { createActions } from "./actions";
 import { createCommands, describe, flat, matches } from "./commands";
 import { nameOf, newRepo, plural, problem, tracking } from "./repo";
 import { getSettings, setSettings, useSettings } from "./settings";
+import { Presence } from "./dialogs/presence";
 import "./app.css";
 
 // Dialogs are never the first thing on screen, so they load after it. React's own way of waiting
@@ -197,20 +198,22 @@ export default function App({ client, initial, onExitSample }) {
     if (menu?.name === "project") for (const r of repos) if (!ids.includes(r.id)) refresh(r.id);
   }, [menu?.name]);
 
+  const openDialog = useCallback(
+    (next) => void dialogs().then(() => setDialog((now) => ({ key: performance.now(), swap: !!now, ...next }))),
+    [],
+  );
   const ask = useCallback((config) => {
     if (config.remember && getSettings().silent[config.remember]) {
       const next = (config) => config && ask(config);
       return void Promise.resolve(config.run({})).then(next, (e) => notify(problem(e).text, true));
     }
-    void dialogs().then(() => setDialog({ key: performance.now(), config }));
+    openDialog({ config });
   }, []);
   useEffect(() => {
     const timer = setTimeout(dialogs, 500);
     return () => clearTimeout(timer);
   }, []);
-  const openView = useCallback((name, props = {}) => {
-    void dialogs().then(() => setDialog({ key: performance.now(), name, props }));
-  }, []);
+  const openView = useCallback((name, props = {}) => openDialog({ name, props }), []);
   const openMenu = useCallback((event, items) => setContext(menuAt(event, items)), []);
 
   // A ref answers at once, so a double click cannot start the same Git command twice.
@@ -563,7 +566,7 @@ export default function App({ client, initial, onExitSample }) {
   useEffect(() => client.on?.("menu", (id) => runRef.current(id, "menu")), []);
 
   // Attach with the first paint so an early shortcut is never dropped.
-  const blocked = !!dialog || questions.length > 0;
+  const blocked = (dialog && !dialog.closing) || questions.some((q) => !q.closing);
   useLayoutEffect(() => {
     function keys(e) {
       if (moving || e.isComposing || e.defaultPrevented || blocked) return;
@@ -686,9 +689,15 @@ export default function App({ client, initial, onExitSample }) {
   const Form = views?.Form;
   const closeDialog = (next) => {
     // Another dialog may have opened in the meantime. Only close this one.
-    if (next?.title) setDialog({ key: performance.now(), config: next });
-    else setDialog((now) => (now?.key === dialog.key ? null : now));
+    if (next?.title) openDialog({ config: next });
+    else setDialog((now) => (now?.key === dialog.key ? { ...now, closing: true } : now));
   };
+  const presence = dialog && {
+    closing: dialog.closing,
+    swap: dialog.swap,
+    gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)),
+  };
+  const question = questions[0];
 
   return (
     <DndContext
@@ -861,28 +870,10 @@ export default function App({ client, initial, onExitSample }) {
             <span>Drop folders to add them</span>
           </div>
         )}
-        {notice && (
-          <div className="notice" role={notice.error ? "alert" : "status"}>
-            <span>{notice.text}</span>
-            {notice.action && (
-              <button
-                className="link"
-                onClick={() => {
-                  setNotice(null);
-                  notice.action.run();
-                }}
-              >
-                {notice.action.label}
-              </button>
-            )}
-            <button className="icon" aria-label="Dismiss" onClick={() => setNotice(null)}>
-              <X />
-            </button>
-          </div>
-        )}
+        <Notice notice={notice} dismiss={() => setNotice(null)} />
       </div>
       <Menu menu={context} close={() => setContext((m) => m && { ...m, open: false })} />
-      <>
+      <Presence value={presence}>
         {dialog && !View && <Form key={dialog.key} config={dialog.config} client={client} close={closeDialog} />}
         {View && (
           <View
@@ -896,15 +887,17 @@ export default function App({ client, initial, onExitSample }) {
             close={closeDialog}
           />
         )}
-        {questions[0] && (
+      </Presence>
+      {question && (
+        <Presence value={{ closing: question.closing, gone: () => setQuestions((all) => all.filter((q) => q.key !== question.key)) }}>
           <Form
-            key={questions[0].key}
-            config={questions[0].config}
+            key={question.key}
+            config={question.config}
             client={client}
-            close={() => setQuestions((all) => all.slice(1))}
+            close={() => setQuestions((all) => all.map((q) => (q.key === question.key ? { ...q, closing: true } : q)))}
           />
-        )}
-      </>
+        </Presence>
+      )}
       <DragOverlay dropAnimation={null}>
         {moving && <div className="dragchip">{titleOf(moving)}</div>}
       </DragOverlay>

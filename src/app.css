@@ -724,12 +724,11 @@ small {
 .tabs button {
   flex: 1;
   height: 34px;
-  border-bottom: 2px solid transparent;
+  padding-bottom: 2px;
   color: var(--dim);
   text-align: center;
 }
 .tabs [aria-selected="true"] {
-  border-color: var(--accent);
   color: var(--text);
   font-weight: 600;
 }
@@ -1939,13 +1938,119 @@ input[type="checkbox"].switch:checked {
   margin: 4px 0 0;
   color: var(--red);
 }
-.still .spin,
-.still .late {
+
+/* Motion. Only opacity and transforms change, except for the empty drop target,
+   so no content is laid out again on the way.
+   Things arrive a little slower than they leave, and hovering or selecting never waits. */
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 6px;
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+.backdrop {
+  animation: appear 0.16s ease-out;
+}
+.backdrop.swap {
   animation: none;
 }
+.dialog {
+  animation: dialog-in 0.18s var(--ease);
+}
+.popup {
+  animation: drop-in 0.12s var(--ease);
+}
+.notice {
+  animation: rise-in 0.2s var(--ease);
+}
+.backdrop[data-closed],
+.popup[data-closed],
+.notice.leaving {
+  animation: leave 0.1s ease-out forwards;
+  pointer-events: none;
+}
+.dialog[data-closed] {
+  animation: dialog-out 0.12s ease-out forwards;
+  pointer-events: none;
+}
+.prefs-page,
+.commit textarea {
+  animation: appear 0.14s ease-out;
+}
+.segment .lucide-chevron-down {
+  transition: rotate 0.16s var(--ease);
+}
+.segment[data-popup-open] .lucide-chevron-down {
+  rotate: 180deg;
+}
+.primary,
+.branches {
+  transition: background-color 0.12s;
+}
+.tabs {
+  position: relative;
+}
+.tabs::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  height: 2px;
+  background: var(--accent);
+  transition: translate 0.18s var(--ease);
+}
+.tabs:has(:last-child[aria-selected="true"])::after {
+  translate: 100%;
+}
+/* The target glides from one edge of a pane to the next. */
+.dropzone {
+  animation: appear 0.1s ease-out;
+  transition:
+    left 0.14s var(--ease),
+    top 0.14s var(--ease),
+    width 0.14s var(--ease),
+    height 0.14s var(--ease);
+}
+
+.still *,
+.still ::before,
+.still ::after {
+  animation: none !important;
+  transition: none !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  .spin,
-  .late {
-    animation: none;
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

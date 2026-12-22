@@ -5,6 +5,7 @@ import { Check, ChevronDown, CloudUpload, Settings, ArrowDown, ArrowUp, RefreshC
 import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
+import { deafWhen } from "./dialogs/presence";
 import { Meta } from "./Side";
 import { branchOf, plural, tracking } from "./repo";
 import { showDate } from "./settings";
@@ -28,7 +29,7 @@ function Segment({ className, label, value, title, open, setOpen, children }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={0} collisionPadding={0} className="positioner">
-          <Popover.Popup className="popup" aria-label={label}>
+          <Popover.Popup className="popup" aria-label={label} {...deafWhen(!open)}>
             <Fragment key={opening}>{children}</Fragment>
           </Popover.Popup>
         </Popover.Positioner>
@@ -375,6 +376,9 @@ export default function TopBar(props) {
   const { project, repo, group, menu, setMenu, onExitSample, openSettings, picking } = props;
   const close = () => setMenu(null);
   const toggle = (name) => (open) => setMenu(open ? { name } : null);
+  // The branch menu keeps its content while it fades out.
+  const [branchMenu, setBranchMenu] = useState(null);
+  if (menu?.name === "branch" && menu !== branchMenu) setBranchMenu(menu);
   const { status } = repo;
   const label = status?.operation?.branch ?? branchOf(repo);
   return (
@@ -402,7 +406,7 @@ export default function TopBar(props) {
               open={menu?.name === "branch"}
               setOpen={toggle("branch")}
             >
-              {menu && <BranchMenu {...props} close={close} />}
+              {branchMenu && <BranchMenu {...props} menu={branchMenu} close={close} />}
             </Segment>
           </div>
         )}
