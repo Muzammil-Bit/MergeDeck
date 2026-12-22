@@ -1,5 +1,6 @@
 //! Every request of the interface goes through here. It names repositories by ID, never by path.
 use crate::{
+    avatar,
     branches::{self, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
     conflict::{self, Finish, Operation, Side},
@@ -280,6 +281,9 @@ pub enum Call {
         name: String,
         remote: Option<String>,
     },
+    Look {
+        id: usize,
+    },
     // Settings of one repository
     Config {
         id: usize,
@@ -381,6 +385,7 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
             json(())
         }
 
+        Call::Look { id } => json(avatar::look(&at(id)?)?),
         Call::Status { id } => json(overview(&at(id)?)?),
         Call::Diff {
             id,

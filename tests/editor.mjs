@@ -53,6 +53,10 @@ await until(() => $$(".repo").length === 3 && $(".line"));
 await until(() => row("Mobile app").querySelector(".meta b")?.textContent === "4");
 assert.equal(row("Admin panel").querySelector(".branch").textContent, "feature/scan-history");
 assert.equal(row("Landing page").querySelector(".branch").textContent, "main");
+// Every repository has an avatar, and neighbours never share a colour.
+const tones = $$(".repo .avatar").map((el) => el.style.getPropertyValue("--tone"));
+assert.equal(tones.length, 3);
+assert.equal(new Set(tones).size, 3);
 assert.deepEqual(panes(), ["Admin panel"]);
 
 // Every repository keeps its own place and its own draft.

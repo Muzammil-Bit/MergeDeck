@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown, CloudUpload, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
+import Avatar from "./Avatar";
 import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
@@ -10,7 +11,7 @@ import { Meta } from "./Side";
 import { branchOf, plural, tracking } from "./repo";
 import { showDate } from "./settings";
 
-function Segment({ className, label, value, title, open, setOpen, children }) {
+function Segment({ className, icon, label, value, title, open, setOpen, children }) {
   // A closing menu stays mounted for a moment. Reopening it then must not bring back its old state.
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);
@@ -21,6 +22,7 @@ function Segment({ className, label, value, title, open, setOpen, children }) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger className={"segment " + className} title={title}>
+        {icon}
         <span className="names">
           <small>{label}</small>
           <b>{value}</b>
@@ -71,6 +73,7 @@ function ProjectForm({ project, projects, repos, save, remove }) {
                 )
               }
             />
+            <Avatar repo={repo} size={20} />
             <span>{repo.name}</span>
             <small>
               {projects
@@ -166,6 +169,7 @@ function ProjectMenu({
               .map((r) => (
                 <Option
                   key={p.id + ":" + r.id}
+                  icon={<Avatar repo={r} />}
                   name={r.name}
                   note={p.name + " · " + branchOf(r)}
                   onClick={go(p.id, r.id)}
@@ -180,6 +184,7 @@ function ProjectMenu({
         {loose.map((r) => (
           <div key={r.id} onContextMenu={(e) => openMenu(e, repoMenu(r))}>
             <Option
+              icon={<Avatar repo={r} />}
               name={r.name}
               note={branchOf(r)}
               current={!project && r === repo}
@@ -386,6 +391,7 @@ export default function TopBar(props) {
       <div className="lead" data-tauri-drag-region="">
         <Segment
           className="project"
+          icon={group.length === 1 && <Avatar repo={repo} />}
           label={project ? "Project" : "Repository"}
           value={project?.name ?? repo.name}
           title="Switch project (⌘P)"

@@ -4,6 +4,8 @@ import { useSyncExternalStore } from "react";
 export const defaults = {
   // Other names for repositories, by ID.
   names: {},
+  // Avatars people picked for repositories, by ID.
+  avatars: {},
   // Questions people have turned off.
   silent: {},
   theme: "system",
@@ -70,8 +72,8 @@ export function setSettings(changes) {
   readers.forEach((read) => read());
 }
 
-// Names of repositories are no preference, so they stay.
-export const resetSettings = () => setSettings({ ...defaults, names: current.names });
+// Names and avatars of repositories are no preference, so they stay.
+export const resetSettings = () => setSettings({ ...defaults, names: current.names, avatars: current.avatars });
 
 export function useSettings() {
   return useSyncExternalStore(

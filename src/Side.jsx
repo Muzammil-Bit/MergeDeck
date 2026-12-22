@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { Archive, ArrowUp, Columns2, Ellipsis, Filter, UserPlus, X } from "lucide-react";
+import Avatar from "./Avatar";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { branchOf, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
@@ -78,6 +79,7 @@ function RepoList({ repos, current, visible, open, beside, openMenu, repoMenu })
                   title={repo.path + "\n" + branch}
                   onClick={(e) => (e.shiftKey ? beside : open)(repo.id)}
                 >
+                  <Avatar repo={repo} />
                   <span className="names">
                     <b>{repo.name}</b>
                     <small className="branch">{branch}</small>

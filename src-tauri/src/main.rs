@@ -4,6 +4,7 @@
 )]
 
 mod api;
+mod avatar;
 mod branches;
 mod changes;
 mod conflict;

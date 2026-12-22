@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
+import Avatar from "./Avatar";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { Dot, Path, useSelection } from "./Side";
@@ -290,6 +291,7 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
     >
       {({ ref, listeners }) => (
         <header className={"head" + (split ? " movable" : "")} ref={ref} {...listeners}>
+          {split && <Avatar repo={repo} size={20} />}
           {split && <strong>{repo.name}</strong>}
           {content}
           {options}

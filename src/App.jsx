@@ -13,6 +13,7 @@ import {
   validWorkspace,
 } from "./workspace";
 import { Dnd, dragPoint, resetKeyPoint, underPoint, useRelaySensors, zoneAt } from "./dnd";
+import { discover } from "./avatars";
 import DiffPane from "./DiffPane";
 import Menu, { menuAt } from "./Menu";
 import Notice from "./Notice";
@@ -202,6 +203,13 @@ export default function App({ client, initial, onExitSample }) {
     (next) => void dialogs().then(() => setDialog((now) => ({ key: performance.now(), swap: !!now, ...next }))),
     [],
   );
+  // Avatars can wait until the repositories themselves are on screen.
+  useEffect(() => {
+    if (client.sample) return;
+    const timer = setTimeout(() => discover(client, live.current), 800);
+    return () => clearTimeout(timer);
+  }, [repos.length]);
+
   const ask = useCallback((config) => {
     if (config.remember && getSettings().silent[config.remember]) {
       const next = (config) => config && ask(config);
@@ -362,7 +370,8 @@ export default function App({ client, initial, onExitSample }) {
   function forget(id) {
     const rest = live.current.filter((r) => r.id !== id);
     const { [id]: _, ...names } = getSettings().names;
-    setSettings({ names });
+    const { [id]: __, ...avatars } = getSettings().avatars;
+    setSettings({ names, avatars });
     const left = projects.map((p) => ({ ...p, repos: p.repos.filter((r) => r !== id) })).filter((p) => p.repos.length);
     if (projects.some((p) => p.repos.includes(id))) storeProjects(left);
     if (!rest.length) return window.location.reload();
@@ -432,6 +441,7 @@ export default function App({ client, initial, onExitSample }) {
       { text: "Copy path", run: () => act.copy(r.path, "the path") },
       null,
       { text: "Rename in Relay…", off, run: () => renameRepo(r) },
+      { text: "Change avatar…", off: off || !r.status, run: () => openView("config", { repo: r, tab: "avatar" }) },
       { text: "Repository settings…", off: off || !r.status, run: () => openView("config", { repo: r }) },
       project?.repos.includes(r.id) &&
         project.repos.length > 1 && {

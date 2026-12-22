@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Ellipsis, Plus, X } from "lucide-react";
 import { Choice, Field, Form, Frame, Text, Toggle } from "./Dialog";
+import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
 import { nameOf, plural, problem, short } from "../repo";
-import { setSettings, useSettings } from "../settings";
+import { getSettings, setSettings, useSettings } from "../settings";
 import { flat, showKey } from "../commands";
 
 const join = (folder, name) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);
@@ -149,10 +150,11 @@ function Tabs({ tabs, tab, setTab, label }) {
 }
 
 // Settings of one repository.
-export function Config({ client, repo, perform, close }) {
+export function Config({ client, repo, perform, close, tab: first = "avatar" }) {
   const [config, setConfig] = useState(null);
   const [failed, setFailed] = useState(null);
-  const [tab, setTab] = useState("remotes");
+  const [tab, setTab] = useState(first);
+  const [avatar, setAvatar] = useState(getSettings().avatars[repo.id] ?? null);
   const [own, setOwn] = useState(false);
   const [pattern, setPattern] = useState("");
   const [lfs, setLfs] = useState(null);
@@ -169,6 +171,8 @@ export function Config({ client, repo, perform, close }) {
     const { remotes, ignore } = config;
     const person = own ? config.person : { name: "", email: "" };
     await perform(repo.id, () => client.git("saveConfig", { id: repo.id, config: { remotes, ignore, person } }));
+    const { [repo.id]: old = null, ...others } = getSettings().avatars;
+    if (avatar !== old) setSettings({ avatars: avatar ? { ...others, [repo.id]: avatar } : others });
   }, close);
   if (!config)
     return (
@@ -195,11 +199,12 @@ export function Config({ client, repo, perform, close }) {
       <form onSubmit={submit}>
         <Tabs
           label="Settings"
-          tabs={{ remotes: "Remotes", ignore: "Ignored files", person: "Name and email", lfs: "Git LFS" }}
+          tabs={{ avatar: "Avatar", remotes: "Remotes", ignore: "Ignored files", person: "Name and email", lfs: "Git LFS" }}
           tab={tab}
           setTab={setTab}
         />
         <div className="settings">
+          {tab === "avatar" && <AvatarPicker repo={repo} value={avatar} onChange={setAvatar} />}
           {tab === "remotes" && (
             <>
               {config.remotes.map((remote, i) => (

@@ -1,5 +1,6 @@
 //! Every Git operation against throwaway repositories.
 use crate::{
+    avatar,
     branches::{self, Blocked, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
     conflict::{self, Finish, Side, operation},
@@ -1066,4 +1067,28 @@ fn understands_what_the_interface_sends() {
     assert_eq!(send(commit).unwrap(), "null");
     assert!(send(r#"{"cmd":"status","args":{"id":3}}"#).is_err());
     assert!(send(r#"{"cmd":"reveal","args":{"id":0,"file":"../../etc"}}"#).is_err());
+}
+
+#[test]
+fn finds_what_a_repository_looks_like() {
+    let repo = repo();
+    let found = avatar::look(&repo).unwrap();
+    assert!(found.pictures.is_empty() && found.kind.is_none());
+    repo.write("package.json", r#"{"dependencies":{"express":"1"}}"#);
+    repo.write("node_modules/x/logo.png", "foreign");
+    repo.write("docs/google-logo.svg", "of somebody else");
+    repo.write("public/favicon.ico", "small");
+    repo.write("src/assets/Logo.svg", "logo");
+    repo.write("src/assets/copy/logo.svg", "logo");
+    repo.commit("public/apple-touch-icon.png", "touch", "Add pictures");
+    let found = avatar::look(&repo).unwrap();
+    let expected = [
+        "public/apple-touch-icon.png",
+        "src/assets/Logo.svg",
+        "public/favicon.ico",
+    ];
+    assert_eq!(found.pictures, expected);
+    assert_eq!(found.kind, Some("server"));
+    repo.commit("pubspec.yaml", "name: app", "Turn it into an app");
+    assert_eq!(avatar::look(&repo).unwrap().kind, Some("phone"));
 }

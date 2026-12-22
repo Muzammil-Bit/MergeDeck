@@ -24,7 +24,7 @@ export function Finder({ label, query, setQuery, children }) {
   );
 }
 
-export function Option({ name, note, current, disabled, onClick, children }) {
+export function Option({ icon, name, note, current, disabled, onClick, children }) {
   return (
     <button
       data-item=""
@@ -33,6 +33,7 @@ export function Option({ name, note, current, disabled, onClick, children }) {
       disabled={disabled}
       onClick={onClick}
     >
+      {icon}
       <span className="names">
         <b title={name}>{name}</b>
         {note && <small>{note}</small>}
