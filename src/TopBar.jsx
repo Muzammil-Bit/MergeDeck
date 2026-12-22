@@ -7,7 +7,6 @@ import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
 import { deafWhen } from "./dialogs/presence";
-import { Meta } from "./Side";
 import { branchOf, plural, tracking } from "./repo";
 import { showDate } from "./settings";
 
@@ -96,6 +95,14 @@ function ProjectForm({ project, projects, repos, save, remove }) {
   );
 }
 
+// Here it only matters whether there are changes. The list of repositories shows how many.
+const Changed = ({ repos }) =>
+  repos.some((r) => r.status?.files.length) && (
+    <span className="dot" title="Has changes">
+      <span className="hidden-label">Has changes</span>
+    </span>
+  );
+
 function ProjectMenu({
   projects,
   repos,
@@ -159,9 +166,7 @@ function ProjectMenu({
             current={p === project}
             onClick={go(p.id)}
           >
-            <Meta
-              changes={members(p).reduce((n, r) => n + (r.status?.files.length ?? 0), 0)}
-            />
+            <Changed repos={members(p)} />
           </Option>,
           text &&
             members(p)
@@ -174,7 +179,7 @@ function ProjectMenu({
                   note={p.name + " · " + branchOf(r)}
                   onClick={go(p.id, r.id)}
                 >
-                  <Meta changes={r.status?.files.length} />
+                  <Changed repos={[r]} />
                 </Option>
               )),
         ])}
@@ -190,7 +195,7 @@ function ProjectMenu({
               current={!project && r === repo}
               onClick={go(null, r.id)}
             >
-              <Meta changes={r.status?.files.length} />
+              <Changed repos={[r]} />
             </Option>
           </div>
         ))}
