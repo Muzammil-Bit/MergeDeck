@@ -9,7 +9,7 @@ export default function RepoPicks({ repos, projects, project, value, onChange })
         checked={value.includes(repo.id)}
         onChange={(e) => onChange(e.target.checked ? [...value, repo.id] : value.filter((id) => id !== repo.id))}
       />
-      <Avatar repo={repo} size={20} />
+      <Avatar repo={repo} />
       <span>{repo.name}</span>
       <small>
         {projects

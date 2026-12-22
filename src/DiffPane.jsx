@@ -320,7 +320,7 @@ export default function DiffPane({ client, repo, split, active, focus, close, ac
     >
       {({ ref, listeners }) => (
         <header className={"head" + (split ? " movable" : "")} ref={ref} {...listeners}>
-          {split && <Avatar repo={repo} size={20} />}
+          {split && <Avatar repo={repo} />}
           {split && <strong>{repo.name}</strong>}
           {content}
           {options}

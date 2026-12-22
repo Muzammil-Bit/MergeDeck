@@ -2,7 +2,7 @@ import { memo } from "react";
 import { useFound } from "./avatars";
 import { useSettings } from "./settings";
 
-// Every repository has a small moulded tile, so it is found by its look and not only by its name.
+// Every repository has a small icon in a quiet colour, so it is found by its look and not only by its name.
 // The icons are solid shapes on a 24 px grid. Shapes inside of others cut holes.
 const dot = (x, y, r, ry = r) => `M${x - r} ${y}a${r} ${ry} 0 1 0 ${2 * r} 0a${r} ${ry} 0 1 0 ${-2 * r} 0z`;
 const box = (x, y, w, h, r) =>
@@ -124,29 +124,21 @@ export function suggested({ id, name }, found) {
   return { icon, tone: keys[id % keys.length] };
 }
 
-// The same shape three times: twice below in a dark tone as its side, then its bright face.
 export const Tile = memo(function Tile({ icon, tone, size }) {
   const [, solid, line] = icons[icon] ?? icons.box;
-  const shape = (
-    <>
-      {solid && <path d={solid} />}
-      {line && <path className="line-shape" d={line} />}
-    </>
-  );
   return (
     <span className="avatar" aria-hidden="true" style={{ "--tone": (tones[tone] ?? tones.blue)[1], "--size": size + "px" }}>
       <svg viewBox="0 0 24 24">
-        <g className="cast">{shape}</g>
-        <g className="edge">{shape}</g>
-        <g className="face">{shape}</g>
+        {solid && <path d={solid} />}
+        {line && <path className="line-shape" d={line} />}
       </svg>
     </span>
   );
 });
 
-// A picture gets the same light and the same rim, so all avatars look like one family.
+// Pictures stand free as well. Only light or deep ones get a plate, in the theme they would vanish in.
 export const Picture = memo(function Picture({ picture, size }) {
-  const look = (picture.full ? " full" : "") + (picture.dark ? " on-dark" : "");
+  const look = (picture.full ? " full" : "") + (picture.dark ? " on-dark" : "") + (picture.deep ? " on-light" : "");
   return (
     <span className={"avatar picture" + look} aria-hidden="true" style={{ "--size": size + "px" }}>
       <img src={picture.url} alt="" draggable={false} />
@@ -162,7 +154,7 @@ export function Look({ repo, found, value, size }) {
   return picture ? <Picture picture={picture} size={size} /> : <Tile icon={look.icon} tone={look.tone} size={size} />;
 }
 
-export default function Avatar({ repo, size = 26 }) {
+export default function Avatar({ repo, size = 20 }) {
   const found = useFound(repo.path);
   return <Look repo={repo} found={found} value={useSettings().avatars[repo.id]} size={size} />;
 }

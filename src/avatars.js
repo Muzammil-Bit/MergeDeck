@@ -39,15 +39,19 @@ async function shrink(bytes, file) {
     const { data } = pen.getImageData(0, 0, SIZE, SIZE);
     let solid = 0;
     let light = 0;
+    let deep = 0;
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] < 128) continue;
       solid++;
-      if (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11 > 200) light++;
+      const glow = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+      if (glow > 200) light++;
+      if (glow < 70) deep++;
     }
     const share = solid / (SIZE * SIZE);
     if (share < 0.03) return null;
-    // Pictures with a background of their own fill the tile. Others lie on a light or a dark one.
-    return { file, url: canvas.toDataURL("image/png"), full: share > 0.75, dark: share <= 0.75 && light / solid > 0.7 };
+    // Pictures with a background of their own fill the avatar. Of the others, light ones need a dark plate and deep ones a light one.
+    const full = share > 0.75;
+    return { file, url: canvas.toDataURL("image/png"), full, dark: !full && light / solid > 0.7, deep: !full && deep / solid > 0.5 };
   } catch {
     return null;
   } finally {

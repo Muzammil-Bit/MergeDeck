@@ -20,7 +20,7 @@ export default function AvatarPicker({ repo, value, onChange }) {
   return (
     <div className="avatar-picker">
       <div className="avatar-now">
-        <Look repo={repo} found={found} value={now} size={76} />
+        <Look repo={repo} found={found} value={now} size={56} />
         <div>
           <strong>{repo.name}</strong>
           <small>
@@ -39,7 +39,7 @@ export default function AvatarPicker({ repo, value, onChange }) {
           <div className="tones">
             {pictures.map((picture) => (
               <Pick key={picture.file} name="icon" value={picture.file} label={picture.file} checked={picture.file === now.picture} onChange={(picture) => onChange({ picture })}>
-                <Picture picture={picture} size={38} />
+                <Picture picture={picture} size={32} />
               </Pick>
             ))}
           </div>
@@ -50,7 +50,7 @@ export default function AvatarPicker({ repo, value, onChange }) {
         <div className="icons">
           {Object.entries(icons).map(([key, [label]]) => (
             <Pick key={key} name="icon" value={key} label={label} checked={key === icon} onChange={(icon) => onChange({ icon, tone })}>
-              <Tile icon={key} tone={tone} size={36} />
+              <Tile icon={key} tone={tone} size={28} />
             </Pick>
           ))}
         </div>
