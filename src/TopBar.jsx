@@ -1,7 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, CloudUpload, LoaderCircle, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudUpload, LoaderCircle, RefreshCw, Settings, Tag } from "lucide-react";
 import Avatar from "./Avatar";
 import { NoMatch } from "./Empty";
 import BranchMenu from "./BranchMenu";
@@ -239,6 +239,7 @@ const working = {
 
 function Sync({ repo, group, act, setRemote }) {
   const { sync } = act;
+  const bar = useRef(null);
   const t = tracking(repo);
   const plan = syncPlan(group);
   const several = group.length > 1;
@@ -292,7 +293,7 @@ function Sync({ repo, group, act, setRemote }) {
   const Icon = main.icon;
   const only = [repo];
   return (
-    <div className="sync">
+    <div className="sync" ref={bar}>
       <button
         className="segment"
         disabled={!main.action && !main.run}
@@ -316,20 +317,23 @@ function Sync({ repo, group, act, setRemote }) {
           <ChevronDown />
         </Menu.Trigger>
         <Menu.Portal>
-          <Menu.Positioner align="end" sideOffset={0} collisionPadding={0} className="positioner">
-            <Menu.Popup className="popup menu">
+          <Menu.Positioner anchor={bar} align="end" sideOffset={0} collisionPadding={0} className="positioner">
+            <Menu.Popup className="popup menu sync-menu">
               {reachable.length > 1 && (
                 <Menu.Item className="option" onClick={fetchAll}>
+                  <RefreshCw />
                   Fetch all {reachable.length} repositories
                 </Menu.Item>
               )}
               {several && (
                 <>
                   <Menu.Item className="option" disabled={!plan.pull.length} onClick={() => act.syncAll(group, "pull")}>
+                    <ArrowDown />
                     Pull all
                     {plan.pull.length > 0 && <kbd>{plan.pull.length}</kbd>}
                   </Menu.Item>
                   <Menu.Item className="option" disabled={!plan.push.length} onClick={() => act.syncAll(group, "push")}>
+                    <ArrowUp />
                     Push all
                     {plan.push.length > 0 && <kbd>{plan.push.length}</kbd>}
                   </Menu.Item>
@@ -342,28 +346,35 @@ function Sync({ repo, group, act, setRemote }) {
                     className="option"
                     onClick={() => sync(only, "fetch")}
                   >
-                    Fetch {repo.name}
+                    <RefreshCw />
+                    <span className="names">Fetch {repo.name}</span>
                   </Menu.Item>
                   <Menu.Item
                     className="option"
                     disabled={!t.canSync}
+                    title={t.target}
                     onClick={() => (t.ahead && t.behind ? act.integrate(repo) : sync(only, "pull"))}
                   >
-                    Pull from {t.target}
+                    <ArrowDown />
+                    <span className="names">Pull from {t.remote}</span>
                   </Menu.Item>
                   <Menu.Item
                     className="option"
                     disabled={!t.canSync}
+                    title={t.target}
                     onClick={() => sync(only, t.published ? "push" : "publish")}
                   >
-                    Push to {t.target}
+                    {t.published ? <ArrowUp /> : <CloudUpload />}
+                    <span className="names">{t.published ? "Push" : "Publish"} to {t.remote}</span>
                   </Menu.Item>
                   {t.published && (
                     <Menu.Item className="option" onClick={() => act.force(repo)}>
+                      <ChevronsUp />
                       Force push…
                     </Menu.Item>
                   )}
                   <Menu.Item className="option" onClick={() => act.pushTag(repo)}>
+                    <Tag />
                     Push all tags
                   </Menu.Item>
                 </>
@@ -378,8 +389,9 @@ function Sync({ repo, group, act, setRemote }) {
                       className="option"
                       closeOnClick
                     >
-                      Use {name}
-                      <Menu.RadioItemIndicator>
+                      <Cloud />
+                      <span className="names">Use {name}</span>
+                      <Menu.RadioItemIndicator className="chosen">
                         <Check />
                       </Menu.RadioItemIndicator>
                     </Menu.RadioItem>
@@ -396,6 +408,7 @@ function Sync({ repo, group, act, setRemote }) {
 
 export default function TopBar(props) {
   const { project, repo, group, menu, setMenu, onExitSample, openSettings, picking } = props;
+  usePreload(props.client, group);
   const close = () => setMenu(null);
   const toggle = (name) => (open) => setMenu(open ? { name } : null);
   // The branch menu keeps its content while it fades out.
@@ -408,7 +421,6 @@ export default function TopBar(props) {
     ? `Switching branch… ${repo.progress ?? ""}`
     : group.length > 1
       ? "Branch in " + repo.name
-  usePreload(props.client, group);
       : "Branch";
   return (
     <div className="topbar" data-tauri-drag-region="">

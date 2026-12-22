@@ -514,8 +514,10 @@ small {
   background: var(--bg);
   box-shadow: var(--shadow);
 }
-.popup.menu {
-  width: 260px;
+/* As wide as the button it belongs to, with its left border on the line before that button. */
+.popup.sync-menu {
+  width: calc(var(--anchor-width) + 1px);
+  min-width: 220px;
 }
 .popup.floating {
   width: auto;
@@ -558,8 +560,6 @@ small {
 .options {
   margin-top: 6px;
 }
-.option {
-  display: flex;
 /* Only the list scrolls. The search field above it and anything below it stay in place. */
 .popup:has(> .finder) {
   display: flex;
@@ -588,6 +588,8 @@ small {
 .popup > .finder + hr {
   margin: 0 -8px 6px;
 }
+.option {
+  display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -611,6 +613,21 @@ small {
 }
 .option svg {
   margin-left: auto;
+}
+.sync-menu .option svg {
+  margin-left: 0;
+  color: var(--dim);
+}
+.sync-menu .names {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sync-menu .chosen {
+  display: flex;
+}
+.sync-menu .chosen svg {
+  color: var(--text);
 }
 .line-option {
   display: flex;
