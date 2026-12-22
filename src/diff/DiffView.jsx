@@ -32,7 +32,7 @@ export function usePatch({ client, source, generation, view }) {
     let active = true;
     const known = cache.get(key);
     if (known && cache.isCurrent(key, generation)) {
-      setState({ key, patch: known });
+      setState({ key, patch: known, read: generation });
       return;
     }
     source.load(view).then(
@@ -42,9 +42,9 @@ export function usePatch({ client, source, generation, view }) {
           patch = String(known.staged) === String(patch.staged) ? known : { ...patch, parsed: known.parsed };
         patch.parsed ??= parse(patch.raw);
         cache.put(key, patch, generation, patch.raw.length);
-        if (active) setState({ key, patch });
+        if (active) setState({ key, patch, read: generation });
       },
-      (e) => active && setState({ key, error: problem(e) }),
+      (e) => active && setState({ key, error: problem(e), read: generation }),
     );
     return () => {
       active = false;
@@ -246,7 +246,7 @@ export default function DiffView({
   const [open, setOpen] = useState([]);
   const full = whole || open.length > 0;
   const view = { quiet, full, large };
-  const { key, patch, error } = usePatch({ client, source, generation, view });
+  const { key, patch, error, read } = usePatch({ client, source, generation, view });
   // Switching to the whole file keeps the old rows until the new ones are there.
   const shown = useRef(null);
   if (patch) shown.current = { patch, full: key.split("|").pop().includes("f") };
@@ -268,19 +268,23 @@ export default function DiffView({
   const about = useMemo(() => parsed && facts(parsed.head), [parsed]);
   const rules = useMemo(() => (settings.colours ? languageOf(name) : null), [name, settings.colours]);
 
-  // Lines change their look at once. Git's answer replaces this guess.
+  // Lines change their look at once. Only a patch that was read later replaces this guess,
+  // because the one on screen still has the old look while the new one loads.
   const total = parsed ? parsed.adds + parsed.dels : 0;
   const staged = useMemo(
     () => marksOf(ready?.patch.staged ?? [], total),
     [ready?.patch, total],
   );
   const [guess, setGuess] = useState(null);
-  useEffect(() => setGuess(null), [ready?.patch, generation]);
-  const marks = guess ?? staged;
+  const newest = useRef(generation);
+  newest.current = generation;
+  const show = (marks) => setGuess({ marks, since: newest.current });
+  const holds = guess && !(read > guess.since) && guess.marks.length === staged.length;
+  const marks = holds ? guess.marks : staged;
   const selectable = !!lines && !quiet && !!patch;
   async function stage(next) {
     if (lines.locked) return;
-    setGuess(next);
+    show(next);
     if (!(await lines.stage(rangesOf(next), patch.tag, view))) setGuess(null);
   }
   const drag = useRef(null);
@@ -295,7 +299,7 @@ export default function DiffView({
       const next = base.slice();
       next.fill(on ? 1 : 0, Math.min(at, to), Math.max(at, to) + 1);
       drag.current = next;
-      setGuess(next);
+      show(next);
     };
     paint(at);
     const move = (e) => {

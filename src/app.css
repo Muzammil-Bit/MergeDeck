@@ -2217,7 +2217,13 @@ input[type="checkbox"].switch:checked {
 }
 .primary,
 .branches {
-  transition: background-color 0.12s;
+  transition:
+    background-color 0.12s,
+    color 0.12s;
+}
+/* Staging holds back commits for a moment. That is too short to turn grey for. */
+.commit .primary:disabled {
+  transition-delay: 0.25s;
 }
 .tabs {
   position: relative;
