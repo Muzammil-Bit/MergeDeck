@@ -3,6 +3,7 @@ import { Ellipsis, Plus, X } from "lucide-react";
 import { Choice, Field, Form, Frame, Text, Toggle } from "./Dialog";
 import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
+import Palette from "./Palette";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
 import { nameOf, plural, problem, short } from "../repo";
@@ -499,4 +500,4 @@ export function Worktrees({ client, repo, perform, act, ask, openMenu, close, ad
   );
 }
 
-export { Form, MergeView as merge, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };
+export { Form, MergeView as merge, Palette as palette, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };

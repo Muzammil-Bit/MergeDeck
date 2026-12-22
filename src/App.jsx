@@ -324,6 +324,11 @@ export default function App({ client, initial, onExitSample }) {
       changeLayout(show(known ? layouts[at] : createWorkspace(members[0]), id), at);
     }
   }
+  // In the open project if it is part of it, else in the first project that has it.
+  function openRepo(id) {
+    if (ids.includes(id)) showRepo(id);
+    else open(projects.find((p) => p.repos.includes(id))?.id ?? null, id);
+  }
   function storeProjects(next) {
     setProjects(next);
     client.git("saveProjects", { projects: next }).catch((e) => notify(problem(e).text, true));
@@ -464,6 +469,10 @@ export default function App({ client, initial, onExitSample }) {
     projects,
     repos,
     project,
+    repo,
+    group,
+    run: (id) => runRef.current(id, "palette"),
+    openRepo,
     views,
     open,
     saveProject: (value) => saveProject(value, true),

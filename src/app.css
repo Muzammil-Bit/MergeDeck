@@ -1494,6 +1494,42 @@ small {
   align-self: center;
   margin-right: 10px;
 }
+.dialog.palette {
+  top: 14vh;
+  width: min(560px, calc(100vw - 40px));
+  max-height: 60vh;
+  padding: 8px;
+  overflow: hidden;
+}
+.palette > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: calc(60vh - 18px);
+}
+.palette input {
+  flex: none;
+  padding: 9px 10px;
+}
+.palette .options {
+  overflow: auto;
+}
+.palette .option {
+  min-height: 38px;
+}
+/* Enter takes the first match, so it already looks chosen. */
+.palette input:focus ~ .options .option:first-child {
+  background: var(--hover);
+}
+.palette p {
+  margin: 0;
+  padding: 7px 8px;
+  color: var(--dim);
+}
+/* What was chosen should start at once. */
+.dialog.palette[data-closed] {
+  animation: none;
+}
 /* One size for every page, so nothing jumps when another one opens. */
 .dialog.prefs {
   top: max(20px, calc(50vh - 270px));

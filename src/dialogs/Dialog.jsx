@@ -8,7 +8,8 @@ import { Presence, deafWhen } from "./presence";
 // The frame around every dialog.
 // With a `look` of its own a dialog also places its title.
 export const Title = Base.Title;
-export function Frame({ title, close, wide, look, children }) {
+// `finalFocus` can answer false when what comes next takes the focus itself.
+export function Frame({ title, close, wide, look, finalFocus, children }) {
   const box = useRef(null);
   const { closing, gone, swap, over } = useContext(Presence);
   // Start in the first text field. Without one, on the button that does the thing.
@@ -25,6 +26,7 @@ export function Frame({ title, close, wide, look, children }) {
           inert={closing}
           {...deafWhen(closing)}
           initialFocus={first}
+          finalFocus={finalFocus}
           className={"dialog" + (wide ? " wide" : "") + (look ? " " + look : "")}
         >
           {!look && <Title className="dialog-title">{title}</Title>}

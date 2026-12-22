@@ -249,7 +249,7 @@ w.close();
 // One message commits the selected files of the whole project, and one click pushes them all.
 {
   const { window } = boot();
-  const { $, $$, until, type, byText } = driver(window);
+  const { $, $$, until, type, press, byText } = driver(window);
   const row = (name) => $$(".repo").find((r) => r.querySelector("b").textContent === name);
   const meta = (name) => row(name).querySelector(".meta").textContent;
   await until(() => $$(".repo").length === 3 && $(".commit input"));
@@ -264,6 +264,23 @@ w.close();
   assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $(".commit input").value], ["↑22", "↑13", ""]);
   byText(".notice button", "Push all").click();
   await until(() => meta("Admin panel") === "2" && meta("Mobile app") === "3");
+  // The palette finds actions, repositories and branches, and Enter takes the first match.
+  const find = async (text, expected) => {
+    press("k", { metaKey: true });
+    await until(() => $(".palette input"));
+    type($(".palette input"), text);
+    await until(() => $(".palette .option b")?.textContent === expected);
+    press("Enter", {}, $(".palette input"));
+    await until(() => !$(".palette"));
+  };
+  await find("admin", "Admin panel");
+  await until(() => $(".pane.active").getAttribute("aria-label") === "Admin panel");
+  await find("devel", "develop");
+  await until(() => row("Admin panel").querySelector(".branch").textContent === "develop");
+  await find("go sum", "Go to Summary");
+  await until(() => window.document.activeElement === $(".commit input"));
+  row("Mobile app").querySelector("button").click();
+  await until(() => $(".pane.active").getAttribute("aria-label") === "Mobile app");
   // Work that waits in another repository is offered once this one has nothing to sync.
   $(".sync button").click();
   await until(() => $(".sync b").textContent === "Pull Landing page");

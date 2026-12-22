@@ -58,8 +58,8 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
       setError(problem(e).text);
     }
   };
-  const go = (projectId, id) => {
-    manage.open(projectId, id);
+  const go = (open) => {
+    open();
     leave();
   };
 
@@ -106,15 +106,14 @@ export default function Projects({ client, act, openMenu, manage, openOver, leav
   const configure = (r, tab) => openOver({ name: "config", props: { repo: r, tab } });
 
   const projectMenu = (p) => [
-    { text: "Open", off: p === current, run: () => go(p.id) },
+    { text: "Open", off: p === current, run: () => go(() => manage.open(p.id)) },
     { text: "Edit…", run: () => edit(p) },
     null,
     { text: "Remove project…", danger: true, run: () => removeProject(p) },
   ];
   const repoMenu = (r) => {
-    const home = homes(r).find((p) => p === current) ?? homes(r)[0];
     return [
-      { text: "Open", run: () => go(home?.id ?? null, r.id) },
+      { text: "Open", run: () => go(() => manage.openRepo(r.id)) },
       { text: "Show in folder", off: sample || r.missing, run: () => act.reveal(r) },
       { text: "Copy path", run: () => act.copy(r.path, "the path") },
       null,

@@ -59,6 +59,7 @@ export function createCommands(app) {
         command("history", "History", "CmdOrCtrl+Alt+2", () => update(repo.id, { tab: "history" })),
         command("stashes", "Stashes", "CmdOrCtrl+Alt+3", () => update(repo.id, { tab: "stash" }), !status?.stashes),
         line,
+        command("palette", "Find an Action…", "CmdOrCtrl+K", () => openView("palette")),
         command("project", "Projects and Repositories…", "CmdOrCtrl+P", () => setMenu((m) => (m?.name === "project" ? null : { name: "project" }))),
         command("branches", "Branches…", "CmdOrCtrl+B", () => setMenu((m) => (m?.name === "branch" ? null : { name: "branch" }))),
         command("summary", "Go to Summary", "CmdOrCtrl+G", app.focusSummary),
