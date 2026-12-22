@@ -3,6 +3,7 @@ import { createContext } from "react";
 // A dialog that was closed stays for a moment, so it can fade out.
 // closing: it is on its way out. gone: call this once it left.
 // swap: it replaces another dialog, so the page behind stays dimmed.
+// over: it lies on top of another dialog and dims that one, too.
 export const Presence = createContext({});
 
 // While something fades out, the focus can still be inside for a moment. A quick Enter after Escape

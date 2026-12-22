@@ -1438,6 +1438,10 @@ small {
   z-index: 4;
   background: #0005;
 }
+/* The later one of two layers with the same height wins. */
+.backdrop.over {
+  z-index: 5;
+}
 .dialog {
   position: fixed;
   top: 12vh;
@@ -1597,6 +1601,66 @@ small {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--raised);
+}
+.group > p {
+  margin: 0;
+  padding: 12px;
+  color: var(--dim);
+}
+.group.picks {
+  max-height: 264px;
+  padding: 4px;
+  overflow: auto;
+}
+.manage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.manage-head h3 {
+  margin: 0;
+}
+.manage-find {
+  margin-bottom: 8px;
+}
+.manage-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding-right: 10px;
+}
+.manage-row + .manage-row {
+  border-top: 1px solid var(--line);
+}
+.manage-row:hover {
+  background: var(--hover);
+}
+.manage-row .icon:hover {
+  background: var(--line);
+}
+.manage-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 100%;
+  padding-left: 12px;
+}
+.manage-main b {
+  font-weight: 500;
+}
+.manage-main .warn {
+  color: var(--amber);
+}
+.manage-row .meta {
+  display: block;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .setting {
   display: grid;

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { AppWindow, GitBranch, GitCommitHorizontal, FileDiff, Palette, ShieldCheck } from "lucide-react";
-import { Frame, Title } from "./Dialog";
+import { AppWindow, GitBranch, GitCommitHorizontal, FileDiff, FolderGit2, Palette, ShieldCheck } from "lucide-react";
+import { Form, Frame, Title } from "./Dialog";
+import Projects from "./Projects";
+import { Presence } from "./presence";
 import { problem } from "../repo";
 import { codeSizes, resetSettings, setSettings, useSettings } from "../settings";
 
@@ -341,6 +343,7 @@ function Confirmations() {
 
 const sections = {
   appearance: ["Appearance", Palette, Appearance],
+  projects: ["Projects", FolderGit2, Projects],
   diffs: ["Diffs", FileDiff, Diffs],
   commits: ["Commits", GitCommitHorizontal, Commits],
   branches: ["Branches", GitBranch, Branches],
@@ -351,13 +354,14 @@ const order = Object.keys(sections);
 let last = order[0];
 
 // Everything applies at once. Git's own settings are written when the dialog closes.
-export default function Settings({ client, close, tab: first }) {
+export default function Settings({ client, act, openMenu, manage, close, tab: first }) {
   const [tab, setTab] = useState(first ?? last);
   const [identity, setIdentity] = useState(null);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [asking, setAsking] = useState(false);
+  const [over, setOver] = useState(null);
   useEffect(() => {
     client.git("identity").then(setIdentity, () => {});
   }, []);
@@ -397,6 +401,8 @@ export default function Settings({ client, close, tab: first }) {
     e.currentTarget.querySelector(`[data-tab="${next}"]`).focus();
   }
   const [title, , Section] = sections[tab];
+  const openOver = (next) => setOver({ key: performance.now(), ...next });
+  const Over = over?.name ? manage.views[over.name] : Form;
   return (
     <Frame close={() => finish()} look="prefs">
       <nav>
@@ -439,7 +445,7 @@ export default function Settings({ client, close, tab: first }) {
       <form onSubmit={finish}>
         <div className="prefs-page" role="tabpanel" aria-label={title} key={tab}>
           <h2>{title}</h2>
-          <Section {...{ client, identity, change }} />
+          <Section {...{ client, act, openMenu, manage, openOver, identity, change }} leave={() => finish()} />
         </div>
         <div className="buttons">
           {error && <div role="alert">{error}</div>}
@@ -448,6 +454,22 @@ export default function Settings({ client, close, tab: first }) {
           </button>
         </div>
       </form>
+      {/* Outside of the form, because React hands its submit on to every form around it. */}
+      {over && (
+        <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
+          <Over
+            key={over.key}
+            client={client}
+            config={over.config}
+            perform={act.perform}
+            added={manage.added}
+            {...over.props}
+            close={(next) =>
+              next?.title ? openOver({ config: next }) : setOver((now) => (now?.key === over.key ? { ...now, closing: true } : now))
+            }
+          />
+        </Presence>
+      )}
     </Frame>
   );
 }

@@ -34,7 +34,7 @@ const hashOf = (i) => String(i).padStart(40, "a");
 function answer(cmd, args) {
   switch (cmd) {
     case "load":
-      return { repos: paths.map((path) => ({ path, missing: false })), projects, settings };
+      return { repos: paths.map((path) => path && { path, missing: false }), projects, settings };
     case "saveSettings":
       settings = plain(args.settings);
       return null;
@@ -52,6 +52,9 @@ function answer(cmd, args) {
       branches[id] = "trunk";
       return id;
     }
+    case "removeRepository":
+      paths[args.id] = null;
+      return null;
     case "sync":
       if (refuse) throw refuse;
       assert.equal(args.branch, branches[args.id]);
@@ -128,7 +131,7 @@ function answer(cmd, args) {
 }
 const { window } = boot(null, async (command, params) => {
   if (command === "watch") events[params.id] = params.events;
-  if (command === "pick_folder") return ["/src/One", "/src/Two"][paths.length];
+  if (command === "pick_folder") return ["/src/One", "/src/Two", "/src/Three"][paths.length];
   const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
   calls.push([cmd, args]);
   if (command !== "call") return 1;
@@ -371,6 +374,60 @@ await until(() => !$(".popup"));
 // The session is remembered.
 await until(() => window.localStorage.getItem("relay.session.v2")?.includes('"project":0'));
 const session = window.localStorage.getItem("relay.session.v2");
+const savedProjects = plain(projects);
+
+// The settings manage every project and repository, and none of it changes what is open.
+press("p", { metaKey: true });
+await until(() => $(".popup .option"));
+byText(".popup .option", "Manage projects").click();
+await until(() => $$(".manage-row").length === 3);
+const over = ".dialog:not(.prefs)";
+const rows = () => $$(".manage-row b").map((name) => name.textContent);
+const more = async (name, item) => {
+  $(`[aria-label="More for ${name}"]`).click();
+  await until(() => byText('[role="menuitem"]', item));
+  byText('[role="menuitem"]', item).click();
+  await until(() => $(over));
+};
+assert.deepEqual(rows(), ["Pair", "One", "Two"]);
+byText(".prefs button", "Add repository").click();
+await until(() => byText('[role="menuitem"]', "Add from this computer"));
+byText('[role="menuitem"]', "Add from this computer").click();
+await until(() => rows().includes("Three"));
+assert.deepEqual(projects, savedProjects, "A new repository joins no project by itself");
+assert.equal($$(".repo").length, 2);
+
+byText(".prefs button", "New project").click();
+await until(() => $(".picks"));
+assert.ok($(over + " .primary").disabled);
+type($(over + " input"), "Solo");
+$$(".picks input")[2].click();
+await until(() => !$(over + " .primary").disabled);
+$(over + " .primary").click();
+await until(() => rows().includes("Solo") && !$(over));
+assert.deepEqual(projects[1], { id: 1, name: "Solo", repos: [2] });
+assert.equal($(".project b").textContent, "Pair");
+assert.ok($(".prefs"), "The settings stay open behind their dialogs");
+
+await more("Three", "Rename");
+type($(over + " input"), "Third");
+$(over + " .primary").click();
+await until(() => rows().includes("Third") && !$(over));
+assert.equal(settings.names[2], "Third");
+
+// Escape only closes the upper dialog.
+await more("Solo", "Remove project");
+press("Escape", {}, $(over + " .primary"));
+await until(() => !$(over));
+assert.ok($(".prefs") && rows().includes("Solo"));
+
+// A project goes with its last repository.
+await more("Third", "Remove repository");
+$(over + " .primary").click();
+await until(() => String(rows()) === "Pair,One,Two" && !$(over));
+assert.deepEqual(plain(last("removeRepository")), { id: 2, trash: false });
+assert.deepEqual(projects, savedProjects);
+assert.equal($(".project b").textContent, "Pair");
 window.close();
 
 async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null } = {}) {

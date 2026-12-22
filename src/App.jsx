@@ -328,22 +328,25 @@ export default function App({ client, initial, onExitSample }) {
     setProjects(next);
     client.git("saveProjects", { projects: next }).catch((e) => notify(problem(e).text, true));
   }
-  function saveProject(value) {
+  function saveProject(value, stay) {
     const id = value.id ?? Math.max(-1, ...projects.map((p) => p.id)) + 1;
     const next = { ...value, id };
     storeProjects(value.id === undefined ? [...projects, next] : projects.map((p) => (p.id === id ? next : p)));
-    setView({ project: id, repo: null });
+    if (!stay) setView({ project: id, repo: null });
   }
   function removeProject({ id }) {
     storeProjects(projects.filter((p) => p.id !== id));
     setLayouts(({ ["p" + id]: _, ...rest }) => rest);
-    setView({ project: null, repo: current });
+    if (view.project === id) setView({ project: null, repo: current });
   }
 
   // The list of repositories
-  async function added(id) {
+  async function register(id) {
     const found = (await client.load()).repos.find((r) => r.id === id);
     if (!live.current.some((r) => r.id === id)) store((list) => [...list, named(found)]);
+  }
+  async function added(id) {
+    await register(id);
     if (!project) return setView({ project: null, repo: id });
     if (!project.repos.includes(id))
       storeProjects(projects.map((p) => (p === project ? { ...p, repos: [...p.repos, id] } : p)));
@@ -379,8 +382,8 @@ export default function App({ client, initial, onExitSample }) {
     if (!stays && (project || view.repo === id)) setView(restore(null, rest, left));
     store(rest);
   }
-  function removeRepo(target) {
-    ask({
+  function removal(target) {
+    return {
       title: `Remove ${target.name}?`,
       text: "Relay forgets this repository. Its files stay where they are.",
       fields: target.missing || target.error ? [] : [{ name: "trash", type: "check", label: "Also move the folder to the Trash", value: false }],
@@ -390,10 +393,10 @@ export default function App({ client, initial, onExitSample }) {
         await client.git("removeRepository", { id: target.id, trash });
         forget(target.id);
       },
-    });
+    };
   }
-  function renameRepo(target) {
-    ask({
+  function renaming(target) {
+    return {
       title: `Rename ${target.name}`,
       text: "Only Relay shows this name. The folder and the remote keep theirs.",
       fields: [{ name: "name", label: "Name", value: target.name, placeholder: nameOf(target.path), select: true }],
@@ -404,8 +407,10 @@ export default function App({ client, initial, onExitSample }) {
         setSettings({ names: next === nameOf(target.path) ? names : { ...names, [target.id]: next } });
         update(target.id, { name: next });
       },
-    });
+    };
   }
+  const removeRepo = (target) => ask(removal(target));
+  const renameRepo = (target) => ask(renaming(target));
   async function moveTo(id, path) {
     await client.git("relocate", { id, path });
     const found = (await client.load()).repos.find((r) => r.id === id);
@@ -452,6 +457,25 @@ export default function App({ client, initial, onExitSample }) {
         },
       { text: "Remove repository…", off, danger: true, run: () => removeRepo(r) },
     ];
+  };
+
+  // What the settings need to manage everything without changing what is open.
+  const manage = {
+    projects,
+    repos,
+    project,
+    views,
+    open,
+    saveProject: (value) => saveProject(value, true),
+    removeProject,
+    removal,
+    renaming,
+    moveTo,
+    async added(id) {
+      await register(id);
+      await refresh(id);
+    },
+    refreshAll: () => repos.forEach((r) => !ids.includes(r.id) && refresh(r.id)),
   };
 
   const zoomed = useRef(1);
@@ -766,7 +790,7 @@ export default function App({ client, initial, onExitSample }) {
           picking={moving?.type === "commit"}
           addFolder={client.sample ? null : addFolder}
           addRepository={openView}
-          openSettings={() => openView("settings")}
+          openSettings={(tab) => openView("settings", { tab })}
           openWorktree={(repo, branch) => openView("worktrees", { repo, branch })}
           setRemote={(remote) => update(current, { remote })}
         />
@@ -892,7 +916,7 @@ export default function App({ client, initial, onExitSample }) {
         {View && (
           <View
             key={dialog.key}
-            {...{ client, act, ask, notify, openMenu, added, commands }}
+            {...{ client, act, ask, notify, openMenu, added, commands, manage }}
             perform={act.perform}
             openFolder={addPath}
             {...dialog.props}

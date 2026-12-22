@@ -1,5 +1,6 @@
 import { useContext, useId, useRef, useState } from "react";
 import { Dialog as Base } from "@base-ui/react/dialog";
+import RepoPicks from "../RepoPicks";
 import { problem } from "../repo";
 import { getSettings, setSettings } from "../settings";
 import { Presence, deafWhen } from "./presence";
@@ -9,7 +10,7 @@ import { Presence, deafWhen } from "./presence";
 export const Title = Base.Title;
 export function Frame({ title, close, wide, look, children }) {
   const box = useRef(null);
-  const { closing, gone, swap } = useContext(Presence);
+  const { closing, gone, swap, over } = useContext(Presence);
   // Start in the first text field. Without one, on the button that does the thing.
   const first = () =>
     box.current?.querySelector("input:not([type=checkbox], [type=radio]), textarea") ??
@@ -18,7 +19,7 @@ export function Frame({ title, close, wide, look, children }) {
   return (
     <Base.Root open={!closing} onOpenChange={(open) => !open && close()} onOpenChangeComplete={(open) => !open && gone?.()}>
       <Base.Portal>
-        <Base.Backdrop className={"backdrop" + (swap ? " swap" : "")} />
+        <Base.Backdrop forceRender={over} className={"backdrop" + (swap ? " swap" : "") + (over ? " over" : "")} />
         <Base.Popup
           ref={box}
           inert={closing}
@@ -92,6 +93,15 @@ function Input({ field, value, set, client }) {
   const { type = "text", label, hint, options, placeholder } = field;
   if (type === "check") return <Toggle label={label} hint={hint} checked={value} onChange={set} />;
   if (type === "choice") return <Choice label={label} value={value} options={options} onChange={set} />;
+  if (type === "repos")
+    return (
+      <fieldset className="choice">
+        <legend>{label}</legend>
+        <div className="group picks">
+          <RepoPicks {...field} value={value} onChange={set} />
+        </div>
+      </fieldset>
+    );
   return (
     <Field label={label} hint={hint}>
       {(id) =>

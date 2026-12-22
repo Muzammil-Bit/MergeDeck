@@ -6,6 +6,7 @@ import Avatar from "./Avatar";
 import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
+import RepoPicks from "./RepoPicks";
 import { deafWhen } from "./dialogs/presence";
 import { branchOf, plural, tracking } from "./repo";
 import { showDate } from "./settings";
@@ -59,29 +60,7 @@ function ProjectForm({ project, projects, repos, save, remove }) {
       />
       <h3>Repositories</h3>
       <div className="options">
-        {repos.map((repo) => (
-          <label key={repo.id} className="pick" title={repo.path}>
-            <input
-              type="checkbox"
-              checked={picked.includes(repo.id)}
-              onChange={(e) =>
-                setPicked(
-                  e.target.checked
-                    ? [...picked, repo.id]
-                    : picked.filter((id) => id !== repo.id),
-                )
-              }
-            />
-            <Avatar repo={repo} size={20} />
-            <span>{repo.name}</span>
-            <small>
-              {projects
-                .filter((p) => p.id !== project?.id && p.repos.includes(repo.id))
-                .map((p) => p.name)
-                .join(", ")}
-            </small>
-          </label>
-        ))}
+        <RepoPicks {...{ repos, projects, project }} value={picked} onChange={setPicked} />
       </div>
       <button className="primary" disabled={!ready}>
         <span>{project ? "Save project" : "Create project"}</span>
@@ -115,6 +94,7 @@ function ProjectMenu({
   addRepository,
   openMenu,
   repoMenu,
+  openSettings,
   close,
 }) {
   const [query, setQuery] = useState("");
@@ -234,6 +214,13 @@ function ProjectMenu({
           />
         </>
       )}
+      <Option
+        name="Manage projects and repositories…"
+        onClick={() => {
+          close();
+          openSettings("projects");
+        }}
+      />
     </>
   );
 }
@@ -424,7 +411,7 @@ export default function TopBar(props) {
       </Dnd>
       <Sync key={repo.id} {...props} />
       <span className="grow" data-tauri-drag-region="" />
-      <button className="icon gear" aria-label="Settings" title="Settings (⌘,)" onClick={openSettings}>
+      <button className="icon gear" aria-label="Settings" title="Settings (⌘,)" onClick={() => openSettings()}>
         <Settings />
       </button>
       {onExitSample && (
