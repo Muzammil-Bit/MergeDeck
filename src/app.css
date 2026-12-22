@@ -1976,7 +1976,8 @@ input[type="checkbox"].switch:checked {
   position: absolute;
   right: 16px;
   bottom: 16px;
-  z-index: 4;
+  /* Above dialogs, because their actions report here, too. */
+  z-index: 7;
   display: flex;
   align-items: flex-start;
   gap: 10px;
