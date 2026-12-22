@@ -63,8 +63,8 @@ Merge Deck is at version 0.1 and has no ready-made downloads yet, so you build i
 You need [Git](https://git-scm.com), [Node.js](https://nodejs.org), [Rust](https://rustup.rs) 1.92 or newer, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
 
 ```sh
-git clone https://github.com/Muzammil-Bit/Relay.git
-cd Relay
+git clone https://github.com/Muzammil-Bit/MergeDeck.git
+cd MergeDeck
 npm install
 npm run desktop
 ```
