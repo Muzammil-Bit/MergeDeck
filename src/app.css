@@ -616,10 +616,11 @@ small {
 .pick:hover {
   background: var(--hover);
 }
-.pick span {
+.pick > span:not(.avatar) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 .popup form .primary {
@@ -649,7 +650,6 @@ small {
   flex: none;
   max-height: 40%;
   overflow: auto;
-  padding: 4px 0;
   border-bottom: 1px solid var(--line);
 }
 .repo {
