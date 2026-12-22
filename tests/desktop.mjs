@@ -129,8 +129,11 @@ assert.deepEqual({ ...last("switch_branches"), ids: [...last("switch_branches").
 
 // A change made outside of Relay.
 branches[0] = "external-change";
+const reads = count("preview");
 events[0].onmessage();
-await until(() => segment() === "external-change");
+await until(
+  () => segment() === "external-change" && count("preview") > reads,
+);
 
 // Reading a file again uses the cache until the repository changes.
 $('.file[title="file-1"]').click();

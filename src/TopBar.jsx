@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
 import { Check, ChevronDown, CloudUpload, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
@@ -6,6 +6,13 @@ import { Meta } from "./Side";
 import { branchOf, plural, timeAgo, tracking } from "./repo";
 
 function Segment({ className, label, value, title, open, setOpen, children }) {
+  // A closing menu stays mounted for a moment. Reopening it then must not bring back its old state.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpening(opening + 1);
+  }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger className={"segment " + className} title={title}>
@@ -18,7 +25,7 @@ function Segment({ className, label, value, title, open, setOpen, children }) {
       <Popover.Portal>
         <Popover.Positioner align="start" sideOffset={0} collisionPadding={0} className="positioner">
           <Popover.Popup className="popup" aria-label={label}>
-            {children}
+            <Fragment key={opening}>{children}</Fragment>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

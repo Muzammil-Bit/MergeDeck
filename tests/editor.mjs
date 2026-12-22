@@ -83,7 +83,9 @@ assert.deepEqual($$(".hunk button").map((b) => b.textContent), ["Unstage hunk", 
 assert.equal($$(".hunk.staged").length, 1);
 $$(".hunk button")[1].click();
 await until(() => $(table).checked && !$(table).indeterminate);
-assert.deepEqual($$(".hunk button").map((b) => b.textContent), ["Unstage hunk", "Unstage hunk"]);
+// The diff follows a moment after the file list.
+await until(() => $$(".hunk button").every((b) => b.textContent === "Unstage hunk"));
+assert.equal($$(".hunk button").length, 2);
 const settled = () => until(() => !$('.all input[aria-disabled], .commit .primary:disabled'));
 await settled();
 button("Include all files").click();
@@ -94,7 +96,7 @@ await until(() => $(".empty")?.textContent.includes("No local changes"));
 assert.equal(row("Admin panel").querySelector(".meta").textContent, "↑2");
 $$(".tabs button")[1].click();
 await until(() => $(".entry.on")?.textContent.includes("Admin draft"));
-assert.equal($$(".line.filename").length, 2);
+await until(() => $$(".line.filename").length === 2);
 $$(".tabs button")[0].click();
 
 // Split panes follow the focus.
@@ -227,7 +229,9 @@ await until(() => $(".popup .option"));
 byText(".option", "Edit Halal Scanner").click();
 await until(() => $(".quiet"));
 $(".quiet").click();
-await until(() => !$(".repos"));
+// Reopen before the menu has finished closing. It starts over instead of showing the old form.
+for (let i = 0; i < 500 && $(".repos"); i++) await Promise.resolve();
+assert.ok($(".popup") && !$(".repos"), "The menu is still closing");
 press("p", { metaKey: true });
 await until(() => $$(".popup .options .option").length === 4);
 // Holding Command shows the numbers.
