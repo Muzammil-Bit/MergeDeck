@@ -950,9 +950,6 @@ small {
 .stash-row svg {
   color: var(--dim);
 }
-.commit:not(:focus-within, .open) textarea {
-  display: none;
-}
 
 .viewport {
   min-width: 0;
@@ -2168,8 +2165,7 @@ input[type="checkbox"].switch:checked {
   animation: dialog-out 0.12s ease-out forwards;
   pointer-events: none;
 }
-.prefs-page,
-.commit textarea {
+.prefs-page {
   animation: appear 0.14s ease-out;
 }
 .segment .lucide-chevron-down {

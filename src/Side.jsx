@@ -190,7 +190,7 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
   const start = already.length ? already.join(",") + ", " : "";
   return (
     <form
-      className={"commit" + (repo.summary || repo.body || repo.amend || adding ? " open" : "")}
+      className="commit"
       onSubmit={commit}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commit(e);
