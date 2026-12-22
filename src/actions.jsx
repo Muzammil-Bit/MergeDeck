@@ -1,0 +1,621 @@
+import { nameOf, plural, problem, short, tracking, webAddress } from "./repo";
+import { getSettings } from "./settings";
+
+export const local = (name) => "refs/heads/" + name;
+export const refOf = (branch) =>
+  branch.remote ? `refs/remotes/${branch.remote}/${branch.name}` : local(branch.name);
+export const labelOf = (branch) => (branch.remote ? branch.remote + "/" : "") + branch.name;
+
+const trailer = /^co-authored-by:\s*(.+?)\s*$/i;
+const signed = /^signed-off-by:/i;
+
+// Summary, description and co-authors of a commit message. Signatures stay in the description.
+export function splitMessage(message) {
+  const [summary, ...rest] = message.split("\n");
+  const lines = rest.join("\n").trim().split("\n");
+  const people = [];
+  const signatures = [];
+  while (lines.length) {
+    const line = lines.at(-1);
+    const [, person] = trailer.exec(line) ?? [];
+    if (person) people.unshift(person);
+    else if (signed.test(line)) signatures.unshift(line);
+    else if (line.trim() || !(people.length || signatures.length)) break;
+    lines.pop();
+  }
+  if (signatures.length) lines.push("", ...signatures);
+  return { summary, body: lines.join("\n").trim(), coauthors: people.length ? people.join(", ") : null };
+}
+
+export function joinMessage({ summary, body, coauthors }) {
+  const people = (coauthors ?? "")
+    .split(",")
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .map((name) => "Co-authored-by: " + name);
+  return [summary.trim(), body.trim(), people.join("\n")].filter(Boolean).join("\n\n");
+}
+
+const listOf = (names) => (
+  <ul className="names-list">
+    {names.slice(0, 6).map((name) => (
+      <li key={name}>{name}</li>
+    ))}
+    {names.length > 6 && <li>and {names.length - 6} more</li>}
+  </ul>
+);
+
+export const targetOf = ({ name, from, code, staged, unstaged }) => ({ name, from, code, staged, unstaged });
+
+// Everything a person can do to a repository, in one place. Buttons, menus and shortcuts share it.
+// `ctx` gives access to the current state and to the dialog, notice and lock of the app.
+export function createActions(ctx) {
+  const { client, ask, notify, update, refresh, perform, write, repoOf } = ctx;
+  const { git } = client;
+
+  // Which of these commits did somebody else possibly fetch already?
+  const shared = (repo, hashes) =>
+    repo.status.remotes.length > 0 && hashes.some((hash) => !repo.log?.local.has(hash));
+  const sharedNote = (repo) =>
+    `Some of these commits are already on ${tracking(repo).remote}. Changing them means you have to force push, and others who have them will need to update.`;
+
+  let tools;
+  const findTools = () => (tools ??= git("tools").catch(() => ({ editors: [], terminals: [] })));
+
+  async function openIn(repo, file, terminal) {
+    const chosen = getSettings()[terminal ? "terminal" : "editor"];
+    try {
+      const app = chosen || (await findTools())[terminal ? "terminals" : "editors"][0];
+      if (!app) {
+        notify(`Choose ${terminal ? "a terminal" : "an editor"} in the settings first.`, true);
+        return ctx.openSettings("integrations");
+      }
+      await git("open", { id: repo.id, app, file, terminal });
+    } catch (e) {
+      notify(problem(e).text, true);
+    }
+  }
+
+  const quietly = (work) => work.catch((e) => notify(problem(e).text, true));
+
+  const act = {
+    findTools,
+    openEditor: (repo, file = null) => openIn(repo, file, false),
+    openTerminal: (repo) => openIn(repo, null, true),
+    reveal: (repo, file = null) => quietly(git("reveal", { id: repo.id, file })),
+    launch: (repo, file) => quietly(git("launch", { id: repo.id, file })),
+    copy(text, what) {
+      quietly(navigator.clipboard.writeText(text).then(() => notify(`Copied ${what}`)));
+    },
+    browse(repo, at) {
+      const url = webAddress(repo, at);
+      if (url) quietly(git("browse", { url }));
+      else notify("The remote of this repository has no website Relay knows.");
+    },
+
+    // Files
+    write,
+    stage(repo, files, staged, next) {
+      // The old name of a staged rename is gone from the index. Only unstaging brings it back.
+      const names = files.flatMap((f) => (f.from && !staged ? [f.name, f.from] : f.name));
+      return write(repo.id, () => git("stage", { id: repo.id, files: names, staged }), next);
+    },
+    stageAll: (repo, staged) => write(repo.id, () => git("stageAll", { id: repo.id, staged })),
+    discard(repo, files) {
+      const names = files.map((f) => f.name);
+      const run = (permanent) => async () => {
+        try {
+          await perform(repo.id, () => git("discard", { id: repo.id, files: names, permanent }));
+        } catch (e) {
+          if (permanent || problem(e).code !== "trash") throw e;
+          return {
+            title: "Delete them for good?",
+            text: "The files could not be moved to the Trash. Deleting them for good cannot be undone.",
+            confirm: "Delete for good",
+            danger: true,
+            run: run(true),
+          };
+        }
+      };
+      ask({
+        title: names.length === 1 ? `Discard changes to ${nameOf(names[0])}?` : `Discard changes to ${plural(names.length, "file")}?`,
+        text: (
+          <>
+            {names.length > 1 && listOf(names)}
+            <p>Your current version goes to the Trash.</p>
+          </>
+        ),
+        confirm: "Discard changes",
+        danger: true,
+        remember: "discard",
+        run: run(false),
+      });
+    },
+    discardLines(repo, file, what, lines, tag, view) {
+      ask({
+        title: `Discard this ${what}?`,
+        text: `It is removed from ${nameOf(file.name)} on your disk. This cannot be undone.`,
+        confirm: `Discard ${what}`,
+        danger: true,
+        remember: "discardLines",
+        run: () => perform(repo.id, () => git("discardLines", { id: repo.id, file: file.name, tag, view, lines })),
+      });
+    },
+    ignore(repo, file, kind) {
+      return write(repo.id, () => git("ignore", { id: repo.id, file, kind }));
+    },
+    stash(repo, files = []) {
+      ask({
+        title: files.length ? `Stash ${plural(files.length, "file")}` : "Stash all changes",
+        text: "Your changes are put aside and the files go back to the last commit. You can restore them at any time.",
+        fields: [{ name: "message", label: "Name", value: "Changes on " + repo.status.branch, select: true }],
+        confirm: "Stash changes",
+        validate: ({ message }) => !message.trim(),
+        run: ({ message }) => perform(repo.id, () => git("stash", { id: repo.id, files, message: message.trim() })),
+      });
+    },
+    async restoreStash(repo, stash) {
+      if (await write(repo.id, () => git("restoreStash", { id: repo.id, hash: stash.hash })))
+        update(repo.id, { tab: "changes", stash: null });
+    },
+    dropStash(repo, stash) {
+      ask({
+        title: "Discard this stash?",
+        text: `“${stash.title}” is deleted for good.`,
+        confirm: "Discard stash",
+        danger: true,
+        remember: "dropStash",
+        run: () => perform(repo.id, () => git("dropStash", { id: repo.id, hash: stash.hash })),
+      });
+    },
+
+    // Commits
+    async commit(repo, hidden = 0, options = {}) {
+      const { id, status } = repo;
+      const staged = status.files.filter((f) => f.staged);
+      if (hidden && !options.hidden)
+        return ask({
+          title: `Commit ${plural(hidden, "file")} you cannot see?`,
+          text: "The filter hides some of the selected files. They are part of this commit.",
+          confirm: "Commit all of them",
+          remember: "hidden",
+          run: async () => void act.commit(repoOf(id), hidden, { ...options, hidden: true }),
+        });
+      update(id, { failure: null });
+      try {
+        await perform(id, (progress) =>
+          git(
+            "commit",
+            {
+              id,
+              message: joinMessage(repo),
+              expected: staged.map((f) => f.name),
+              options: {
+                amend: !!repo.amend,
+                empty: !staged.length,
+                signOff: repo.signOff,
+                skipHooks: repo.skipHooks || !!options.skipHooks,
+                allowLarge: !!options.allowLarge,
+              },
+            },
+            progress,
+          ),
+        );
+        update(id, { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] });
+        return true;
+      } catch (e) {
+        const { code, text } = problem(e);
+        if (code === "cancelled") return false;
+        if (code === "heavy")
+          ask({
+            title: "Commit very large files?",
+            text: (
+              <>
+                {listOf(text.split("\n"))}
+                <p>GitHub refuses files over 100 MB. Git LFS can store them instead. You find it in the repository settings.</p>
+              </>
+            ),
+            confirm: "Commit anyway",
+            danger: true,
+            run: async () => void act.commit(repoOf(id), hidden, { ...options, allowLarge: true }),
+          });
+        else update(id, { failure: { text, hook: code === "hook" } });
+        return false;
+      }
+    },
+    emptyCommit(repo) {
+      const { id, signOff, skipHooks } = repo;
+      ask({
+        title: "Create an empty commit",
+        text: "It has a message but no changes, for example to start a build again.",
+        fields: [{ name: "summary", label: "Summary" }],
+        confirm: "Create commit",
+        validate: ({ summary }) => !summary.trim(),
+        run: ({ summary }) =>
+          perform(id, () =>
+            git("commit", {
+              id,
+              message: summary.trim(),
+              expected: [],
+              options: { amend: false, empty: true, signOff, skipHooks, allowLarge: false },
+            }),
+          ),
+      });
+    },
+    async amend(repo) {
+      if (repo.amend) return update(repo.id, { amend: null, ...repo.amend.draft });
+      const { id, status, summary, body, coauthors } = repo;
+      const start = async () => {
+        const { message } = await git("details", { id, from: null, to: status.head });
+        update(id, { tab: "changes", amend: { draft: { summary, body, coauthors } }, ...splitMessage(message) });
+      };
+      if (status.last || !status.remotes.length) return quietly(start());
+      ask({
+        title: "Amend a commit that is already pushed?",
+        text: sharedNote(repo),
+        confirm: "Amend",
+        remember: "amendPushed",
+        run: start,
+      });
+    },
+    undoCommit(repo) {
+      const { last } = repo.status;
+      if (!last) return;
+      const run = async () => {
+        const { message } = await git("details", { id: repo.id, from: null, to: last.hash });
+        await perform(repo.id, () => git("undoCommit", { id: repo.id, hash: last.hash }));
+        const { summary, body } = repoOf(repo.id);
+        update(repo.id, { tab: "changes", amend: null, ...(!summary && !body && splitMessage(message)) });
+      };
+      ask({
+        title: "Undo the last commit?",
+        text: `“${last.title}” is taken back. Its changes stay in your files and are selected for the next commit.`,
+        confirm: "Undo commit",
+        remember: "undo",
+        run,
+      });
+    },
+    revert(repo, commit) {
+      return write(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), { hash: null, hashes: [] });
+    },
+    reset(repo, commit) {
+      ask({
+        title: `Reset ${repo.status.branch} to this commit?`,
+        text: (
+          <>
+            <p>Every commit after “{commit.title}” is removed from the branch. The changes stay in your files.</p>
+            {shared(repo, repo.log.commits.slice(0, repo.log.commits.indexOf(commit)).map((c) => c.hash)) && <p>{sharedNote(repo)}</p>}
+          </>
+        ),
+        confirm: "Reset branch",
+        danger: true,
+        remember: "reset",
+        run: () => perform(repo.id, () => git("reset", { id: repo.id, hash: commit.hash })),
+      });
+    },
+    checkout(repo, commit) {
+      ask({
+        title: "Check out this commit?",
+        text: "You will leave your branch. New commits then belong to no branch until you create one.",
+        confirm: "Check out commit",
+        remember: "checkout",
+        run: () => perform(repo.id, () => git("checkout", { id: repo.id, hash: commit.hash })),
+      });
+    },
+    async cherryPick(repo, commits, branch) {
+      if (commits.length > 1 && commits.some((c) => c.parents > 1))
+        return notify("Merge commits can only be copied one at a time.", true);
+      // Oldest first, so they end up in the same order.
+      const hashes = commits.map((c) => c.hash).reverse();
+      const to = branch && { branch: branch.name, base: branch.remote };
+      if (await write(repo.id, () => git("cherryPick", { id: repo.id, hashes, branch: to }), { hash: null, hashes: [] }))
+        if (!repoOf(repo.id).status?.operation)
+          notify(`Copied ${plural(commits.length, "commit")} to ${branch?.name ?? repo.status.branch}`);
+    },
+    reorder(repo, commits, after) {
+      const run = () =>
+        perform(repo.id, () =>
+          git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null }),
+        );
+      const list = repo.log.commits;
+      // Everything above the lowest place that changes gets a new hash.
+      const lowest = after ? list.indexOf(after) - 1 : list.length - 1;
+      const affected = list.slice(0, Math.max(lowest, ...commits.map((c) => list.indexOf(c))) + 1);
+      if (!shared(repo, affected.map((c) => c.hash))) return write(repo.id, () => git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null }));
+      ask({ title: "Reorder pushed commits?", text: sharedNote(repo), confirm: "Reorder", danger: true, remember: "rewrite", run });
+    },
+    async squash(repo, commits, into) {
+      const all = [into, ...commits.filter((c) => c !== into).reverse()];
+      const messages = await Promise.all(
+        all.map((c) => git("details", { id: repo.id, from: null, to: c.hash }).then((d) => splitMessage(d.message))),
+      ).catch((e) => notify(problem(e).text, true));
+      if (!messages) return;
+      const rest = messages.slice(1).flatMap((m) => [m.summary, m.body]);
+      const people = [...new Set(messages.flatMap((m) => m.coauthors?.split(", ") ?? []))].join(", ");
+      const list = repo.log.commits;
+      const affected = list.slice(0, Math.max(...all.map((c) => list.indexOf(c))) + 1);
+      ask({
+        title: `Squash ${all.length} commits into one`,
+        text: shared(repo, affected.map((c) => c.hash)) ? sharedNote(repo) : null,
+        fields: [
+          { name: "summary", label: "Summary", value: messages[0].summary },
+          { name: "body", label: "Description", type: "long", rows: 6, value: [messages[0].body, ...rest].filter(Boolean).join("\n\n") },
+        ],
+        confirm: "Squash commits",
+        validate: ({ summary }) => !summary.trim(),
+        run: async (values) => {
+          const message = joinMessage({ ...values, coauthors: people });
+          const moved = all.slice(1).map((c) => c.hash);
+          await perform(repo.id, () => git("rewrite", { id: repo.id, moved, after: into.hash, message }));
+          update(repo.id, { hash: null, hashes: [] });
+        },
+      });
+    },
+
+    // Tags
+    tag(repo, commit) {
+      const { remote } = tracking(repo);
+      ask({
+        title: "Create a tag",
+        text: `It marks “${commit.title}”.`,
+        fields: [
+          { name: "name", label: "Name", placeholder: "v1.0.0" },
+          { name: "message", label: "Description", placeholder: "Optional" },
+          remote && { name: "push", type: "check", label: `Push the tag to ${remote}`, value: false },
+        ].filter(Boolean),
+        confirm: "Create tag",
+        validate: ({ name }) => !name.trim(),
+        run: ({ name, message, push }) =>
+          perform(repo.id, () =>
+            git("tag", { id: repo.id, name: name.trim(), hash: commit.hash, message, remote: push ? remote : null }),
+          ),
+      });
+    },
+    deleteTag(repo, name) {
+      const { remote } = tracking(repo);
+      ask({
+        title: `Delete the tag ${name}?`,
+        fields: remote ? [{ name: "remote", type: "check", label: `Also delete it on ${remote}`, value: false }] : [],
+        confirm: "Delete tag",
+        danger: true,
+        run: (values) => perform(repo.id, () => git("deleteTag", { id: repo.id, name, remote: values.remote ? remote : null })),
+      });
+    },
+    async pushTag(repo, name = null) {
+      const { remote } = tracking(repo);
+      if (await write(repo.id, () => git("pushTag", { id: repo.id, remote, name })))
+        notify(name ? `Pushed ${name} to ${remote}` : `Pushed all tags to ${remote}`);
+    },
+
+    // Branches
+    async switchTo(ids, branch, { create = false, base = null, stash } = {}) {
+      const { switching } = getSettings();
+      const dirty = ids.filter((id) => repoOf(id).status?.files.length);
+      if (stash === undefined && switching === "ask" && dirty.length) {
+        ask({
+          title: `Switch to ${branch}`,
+          text: `You have changes in ${dirty.map((id) => repoOf(id).name).join(", ")}.`,
+          fields: [
+            {
+              name: "how",
+              type: "choice",
+              value: "bring",
+              options: [
+                { value: "bring", label: "Bring my changes along" },
+                { value: "leave", label: "Leave my changes here", hint: "They are stashed and wait for you to come back." },
+              ],
+            },
+          ],
+          confirm: "Switch branch",
+          run: async ({ how }) => {
+            const blocked = await act.switchTo(ids, branch, { create, base, stash: how === "leave" });
+            if (blocked.length) throw blocked.map((b) => `${repoOf(b.id)?.name ?? "Relay"}: ${b.reason}`).join("\n");
+          },
+        });
+        return [];
+      }
+      return ctx.lockAll(ids, () =>
+        git("switch", { ids, to: { branch, create, base, stash: stash ?? switching === "stash" } }),
+      );
+    },
+    newBranch(repo, commit) {
+      const current = repo.status.branch;
+      git("branches", { id: repo.id }).then(({ main, list }) => {
+        const start = list.find((b) => b.name === main && b.remote === "origin") ?? list.find((b) => b.name === main);
+        const choices = !commit && start && main !== current && !repo.status.unborn;
+        ask({
+          title: "Create a branch",
+          text: commit && `It starts at “${commit.title}”.`,
+          fields: [
+            { name: "name", label: "Name", placeholder: "feature/new-idea" },
+            choices && {
+              name: "base",
+              type: "choice",
+              label: "Start from",
+              value: "",
+              options: [
+                { value: "", label: current, hint: "The current branch" },
+                { value: refOf(start), label: labelOf(start), hint: "The default branch" },
+              ],
+            },
+          ].filter(Boolean),
+          confirm: "Create branch",
+          validate: ({ name }) => !name.trim(),
+          run: async ({ name, base }) => {
+            const branch = name.trim().replace(/\s+/g, "-");
+            const blocked = await act.switchTo([repo.id], branch, { create: true, base: commit?.hash ?? (base || null) });
+            if (blocked.length) throw blocked[0].reason;
+          },
+        });
+      }, (e) => notify(problem(e).text, true));
+    },
+    renameBranch(repo, branch) {
+      const pushed = branch.upstream;
+      ask({
+        title: `Rename ${branch.name}`,
+        text: pushed && `The branch on the remote keeps its old name. Publish the renamed branch to add it there.`,
+        fields: [{ name: "name", label: "New name", value: branch.name, select: true }],
+        confirm: "Rename branch",
+        validate: ({ name }) => !name.trim() || name.trim() === branch.name,
+        run: ({ name }) =>
+          perform(repo.id, () => git("renameBranch", { id: repo.id, from: branch.name, to: name.trim().replace(/\s+/g, "-") })),
+      });
+    },
+    async deleteBranch(repo, branch) {
+      const { main, list } = await git("branches", { id: repo.id });
+      const copy = branch.remote
+        ? branch
+        : list.find((b) => b.remote && labelOf(b) === branch.upstream) ?? list.find((b) => b.remote && b.name === branch.name);
+      const current = !branch.remote && branch.name === repo.status.branch;
+      if (current && (!main || main === branch.name)) return notify("The default branch cannot be deleted while it is checked out.", true);
+      ask({
+        title: `Delete ${labelOf(branch)}?`,
+        text: branch.remote
+          ? `It is deleted on ${branch.remote} for everyone.`
+          : `Commits that are on no other branch are lost with it.${current ? ` You will be switched to ${main}.` : ""}`,
+        fields:
+          !branch.remote && copy
+            ? [{ name: "remote", type: "check", label: `Also delete it on ${copy.remote}`, value: false }]
+            : [],
+        confirm: "Delete branch",
+        danger: true,
+        run: async (values) => {
+          if (current) {
+            const blocked = await act.switchTo([repo.id], main);
+            if (blocked.length) throw blocked[0].reason;
+          }
+          const hash = await perform(repo.id, () =>
+            git("deleteBranch", {
+              id: repo.id,
+              branch: branch.name,
+              local: !branch.remote,
+              remote: branch.remote ?? (values.remote ? copy.remote : null),
+            }),
+          );
+          if (hash)
+            notify(`Deleted ${branch.name}`, false, {
+              label: "Undo",
+              run: () => act.switchTo([repo.id], branch.name, { create: true, base: hash }),
+            });
+        },
+      });
+    },
+    merge: (repo, branch, how = "merge") => ctx.openView("merge", { repo, branch, how }),
+    async mergeNamed(repo, { ref }) {
+      const { list } = await git("branches", { id: repo.id });
+      const branch = list.find((b) => refOf(b) === ref);
+      if (branch) act.merge(repo, branch);
+    },
+    async updateFromMain(repo) {
+      try {
+        const { main, list } = await git("branches", { id: repo.id });
+        const { remote } = tracking(repo);
+        const branch = list.find((b) => b.name === main && b.remote === remote) ?? list.find((b) => b.name === main);
+        if (!branch) return notify("This repository has no default branch yet.");
+        act.merge(repo, branch);
+      } catch (e) {
+        notify(problem(e).text, true);
+      }
+    },
+    compare(repo, branch) {
+      update(repo.id, {
+        tab: "history",
+        compare: branch && { ref: refOf(branch), name: labelOf(branch), side: "behind" },
+        log: null,
+        hash: null,
+        hashes: [],
+      });
+    },
+    async finish(repo, action) {
+      if (action !== "abort") return write(repo.id, () => git("finish", { id: repo.id, action }));
+      ask({
+        title: `Stop this ${repo.status.operation.kind}?`,
+        text: "Everything goes back to how it was before, including the conflicts you already resolved.",
+        confirm: "Stop and go back",
+        danger: true,
+        run: () => perform(repo.id, () => git("finish", { id: repo.id, action })),
+      });
+    },
+    resolve(repo, files, side) {
+      return write(repo.id, () => git("resolve", { id: repo.id, files, side }));
+    },
+
+    // Remotes
+    async sync(targets, action, { silent = false } = {}) {
+      const failed = [];
+      await Promise.all(
+        targets.map(async ({ id }) => {
+          const repo = repoOf(id);
+          if (repo.syncing || (repo.busy && action !== "fetch")) return;
+          const { remote } = tracking(repo);
+          if (!remote) return;
+          if (!silent) update(id, { syncing: action, progress: null });
+          try {
+            await git(
+              "sync",
+              { id, action, remote, branch: repo.status.branch, silent },
+              silent ? undefined : (text) => update(id, { progress: text }),
+            );
+          } catch (e) {
+            const found = problem(e);
+            if (silent) return;
+            if (found.code === "behind") {
+              await git("sync", { id, action: "fetch", remote, branch: repo.status.branch, silent }).catch(() => {});
+              await refresh(id);
+              update(id, { syncing: null, progress: null });
+              return act.integrate(repoOf(id), `Somebody pushed to ${remote} before you.`);
+            }
+            failed.push(
+              `${repo.name}: ${found.text}` +
+                (found.code === "auth" ? "\nCheck that you have access to this repository, and your name and password or key." : ""),
+            );
+          }
+          await refresh(id);
+          if (!silent) update(id, { syncing: null, progress: null });
+        }),
+      );
+      if (failed.length) notify(`Could not ${action === "force" ? "force push" : action} ${failed.join("\n")}`, true);
+      else if (!silent) ctx.clearProblem();
+    },
+    // Both sides have commits the other one lacks.
+    integrate(repo, why) {
+      const { ahead, behind, remote, target } = tracking(repo);
+      if (!behind) return;
+      if (!ahead) return act.sync([repo], "pull");
+      ask({
+        title: "Both sides have new commits",
+        text: `${why ? why + " " : ""}You have ${plural(ahead, "commit")} that ${remote} does not have, and ${target} has ${plural(behind, "commit")} that you do not have.`,
+        fields: [
+          {
+            name: "how",
+            type: "choice",
+            value: "merge",
+            options: [
+              { value: "merge", label: "Merge", hint: "Combine both and add a merge commit." },
+              { value: "rebase", label: "Rebase", hint: "Put your commits on top of the new ones." },
+              { value: "force", label: "Force push", hint: `Replace the commits on ${remote} with yours. Right after an amend or rebase this is what you want.` },
+            ],
+          },
+        ],
+        confirm: "Continue",
+        run: async ({ how }) => {
+          if (how === "force") return act.force(repo, true);
+          void act.sync([repo], how);
+        },
+      });
+    },
+    force(repo, asConfig) {
+      const { target, behind } = tracking(repo);
+      const config = {
+        title: `Force push to ${target}?`,
+        text: `${behind ? `${plural(behind, "commit")} on the remote will be replaced. ` : ""}Relay stops if somebody pushed since your last fetch.`,
+        confirm: "Force push",
+        danger: true,
+        remember: "force",
+        run: async () => void act.sync([repo], "force"),
+      };
+      return asConfig && !getSettings().silent.force ? config : void ask(config);
+    },
+  };
+  return act;
+}
