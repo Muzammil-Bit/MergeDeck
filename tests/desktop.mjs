@@ -38,6 +38,12 @@ function answer(cmd, args) {
     case "saveSettings":
       settings = plain(args.settings);
       return null;
+    case "identity":
+      return { name: "Sam", email: "a@example.invalid", defaultBranch: "main" };
+    case "tools":
+      return { editors: [], terminals: [] };
+    case "saveIdentity":
+      return null;
     case "saveProjects":
       projects = plain(args.projects);
       return null;
@@ -288,6 +294,30 @@ await until(() => $(".code.split .half"));
 assert.equal(settings.split, true);
 press("s", { metaKey: true, altKey: true });
 await until(() => $(".code") && !$(".code.split"));
+
+// The settings dialog opens from the top bar. Everything applies at once and is saved.
+$('[aria-label="Settings"]').click();
+await until(() => $(".prefs"));
+$('[data-tab="diffs"]').click();
+await until(() => $("#setting-signs"));
+$("#setting-signs").click();
+await until(() => $(".pane .code.signs") && settings.signs);
+$('[data-tab="commits"]').click();
+await until(() => $("#setting-email"));
+type($("#setting-email"), "b@example.invalid");
+await until(() => $("#setting-email").value === "b@example.invalid");
+// Closing any way saves the identity, too.
+press("Escape", {}, $("#setting-email"));
+await until(() => !$(".prefs"));
+assert.equal(last("saveIdentity").identity.email, "b@example.invalid");
+press(",", { metaKey: true });
+await until(() => $(".prefs"));
+byText(".prefs button", "Restore defaults").click();
+await until(() => $(".restore .link"));
+$(".restore .link").click();
+await until(() => settings.signs === false);
+$(".prefs .primary").click();
+await until(() => !$(".prefs"));
 
 // A project shows its repositories and their branches together.
 press("o", { metaKey: true });

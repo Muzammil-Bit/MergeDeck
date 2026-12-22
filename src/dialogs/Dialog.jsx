@@ -4,7 +4,9 @@ import { problem } from "../repo";
 import { getSettings, setSettings } from "../settings";
 
 // The frame around every dialog.
-export function Frame({ title, close, wide, children }) {
+// With a `look` of its own a dialog also places its title.
+export const Title = Base.Title;
+export function Frame({ title, close, wide, look, children }) {
   const box = useRef(null);
   // Start in the first text field. Without one, on the button that does the thing.
   const first = () =>
@@ -15,8 +17,8 @@ export function Frame({ title, close, wide, children }) {
     <Base.Root open onOpenChange={(open) => !open && close()}>
       <Base.Portal>
         <Base.Backdrop className="backdrop" />
-        <Base.Popup ref={box} initialFocus={first} className={"dialog" + (wide ? " wide" : "")}>
-          <Base.Title className="dialog-title">{title}</Base.Title>
+        <Base.Popup ref={box} initialFocus={first} className={"dialog" + (wide ? " wide" : "") + (look ? " " + look : "")}>
+          {!look && <Title className="dialog-title">{title}</Title>}
           {children}
         </Base.Popup>
       </Base.Portal>
@@ -32,6 +34,14 @@ export function Field({ label, hint, children }) {
       {children(id)}
       {hint && <small>{hint}</small>}
     </div>
+  );
+}
+
+export function Text({ label, hint, ...props }) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id) => <input id={id} spellCheck={false} autoComplete="off" {...props} onChange={(e) => props.onChange(e.target.value)} />}
+    </Field>
   );
 }
 

@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, CloudUpload, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, CloudUpload, Settings, ArrowDown, ArrowUp, RefreshCw } from "lucide-react";
 import BranchMenu from "./BranchMenu";
 import { Dnd } from "./dnd";
 import { Finder, Option } from "./Finder";
@@ -370,7 +370,7 @@ function Sync({ repo, group, act, setRemote }) {
 }
 
 export default function TopBar(props) {
-  const { project, repo, group, menu, setMenu, onExitSample, picking } = props;
+  const { project, repo, group, menu, setMenu, onExitSample, openSettings, picking } = props;
   const close = () => setMenu(null);
   const toggle = (name) => (open) => setMenu(open ? { name } : null);
   const { status } = repo;
@@ -407,6 +407,9 @@ export default function TopBar(props) {
       </Dnd>
       <Sync key={repo.id} {...props} />
       <span className="grow" data-tauri-drag-region="" />
+      <button className="icon gear" aria-label="Settings" title="Settings (⌘,)" onClick={openSettings}>
+        <Settings />
+      </button>
       {onExitSample && (
         <button className="exit-sample" onClick={onExitSample}>
           Exit sample

@@ -32,7 +32,6 @@ const dialogs = async () => (views ??= await import("./dialogs/views"));
 const storageKey = "relay.session.v2";
 const sideLimits = [220, 460];
 const clamp = (value, [min, max]) => Math.min(max, Math.max(min, value));
-const FETCH_EVERY = 10 * 60 * 1000;
 
 // Reads the first page again and keeps the older pages if nothing below it changed.
 function joinLog(old, page, key) {
@@ -442,14 +441,6 @@ export default function App({ client, initial, onExitSample }) {
     ];
   };
 
-  // Look and size
-  useLayoutEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = settings.theme;
-    root.classList.toggle("underline", settings.underline);
-    root.classList.toggle("still", !settings.motion);
-    root.style.setProperty("--zoom", settings.zoom);
-  }, [settings.theme, settings.underline, settings.motion, settings.zoom]);
   const zoomed = useRef(1);
   useEffect(() => {
     if (zoomed.current === settings.zoom) return;
@@ -461,20 +452,21 @@ export default function App({ client, initial, onExitSample }) {
   const fetchable = useRef([]);
   fetchable.current = group;
   useEffect(() => {
-    if (!settings.autoFetch || client.sample) return;
+    if (!settings.fetchEvery || client.sample) return;
+    const every = settings.fetchEvery * 60;
     const run = () => {
       // Skip what was fetched a moment ago, for example by hand.
-      const old = Date.now() / 1000 - FETCH_EVERY / 1000 + 30;
+      const old = Date.now() / 1000 - every + 30;
       const targets = fetchable.current.filter((r) => tracking(r).remote && (r.status.fetched ?? 0) < old);
       if (targets.length) act.sync(targets, "fetch", { silent: true });
     };
     const soon = setTimeout(run, 20000);
-    const timer = setInterval(run, FETCH_EVERY);
+    const timer = setInterval(run, every * 1000);
     return () => {
       clearTimeout(soon);
       clearInterval(timer);
     };
-  }, [settings.autoFetch]);
+  }, [settings.fetchEvery]);
   // Git or SSH needs a password, a passphrase or a yes.
   useEffect(
     () =>
@@ -745,6 +737,7 @@ export default function App({ client, initial, onExitSample }) {
           picking={moving?.type === "commit"}
           addFolder={client.sample ? null : addFolder}
           addRepository={openView}
+          openSettings={() => openView("settings")}
           openWorktree={(repo, branch) => openView("worktrees", { repo, branch })}
           setRemote={(remote) => update(current, { remote })}
         />

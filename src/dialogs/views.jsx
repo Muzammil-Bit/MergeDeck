@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Ellipsis, Plus, X } from "lucide-react";
-import { Choice, Field, Form, Frame, Toggle } from "./Dialog";
+import { Choice, Field, Form, Frame, Text, Toggle } from "./Dialog";
 import MergeView from "./Merge";
+import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
 import { nameOf, plural, problem, short } from "../repo";
 import { setSettings, useSettings } from "../settings";
@@ -132,14 +133,6 @@ function Buttons({ busy, close, label = "Save" }) {
         <span>{busy ? "Saving…" : label}</span>
       </button>
     </div>
-  );
-}
-
-function Text({ label, hint, ...props }) {
-  return (
-    <Field label={label} hint={hint}>
-      {(id) => <input id={id} spellCheck={false} autoComplete="off" {...props} onChange={(e) => props.onChange(e.target.value)} />}
-    </Field>
   );
 }
 
@@ -321,182 +314,6 @@ export function Config({ client, repo, perform, close }) {
         </div>
         {error && <div role="alert">{error}</div>}
         <Buttons busy={busy} close={close} />
-      </form>
-    </Frame>
-  );
-}
-
-const questions = {
-  discard: "Discarding files",
-  discardLines: "Discarding lines",
-  undo: "Undoing a commit",
-  force: "Force pushing",
-  reset: "Resetting a branch",
-  rewrite: "Reordering pushed commits",
-  amendPushed: "Amending a pushed commit",
-  checkout: "Checking out a commit",
-  dropStash: "Discarding a stash",
-  hidden: "Committing files the filter hides",
-};
-
-function App({ client, name, label, terminal, value }) {
-  const [found, setFound] = useState(null);
-  useEffect(() => {
-    client.git("tools").then((tools) => setFound(tools[terminal ? "terminals" : "editors"]), () => setFound([]));
-  }, []);
-  const custom = found && value && !found.includes(value);
-  const [typing, setTyping] = useState(false);
-  return (
-    <>
-      <Field label={label}>
-        {(id) => (
-          <select
-            id={id}
-            value={typing || custom ? "custom" : value}
-            onChange={(e) => {
-              setTyping(e.target.value === "custom");
-              if (e.target.value !== "custom") setSettings({ [name]: e.target.value });
-            }}
-          >
-            <option value="">{found?.length ? `Automatic (${found[0]})` : "Automatic"}</option>
-            {found?.map((app) => (
-              <option key={app} value={app}>
-                {app}
-              </option>
-            ))}
-            <option value="custom">Another app…</option>
-          </select>
-        )}
-      </Field>
-      {(typing || custom) && (
-        <Text
-          label="Command"
-          hint="A program or an .app, with options if you like. % stands for the file or folder."
-          placeholder={terminal ? "/Applications/Rio.app" : "/usr/local/bin/subl --add %"}
-          value={found?.includes(value) ? "" : value}
-          onChange={(text) => setSettings({ [name]: text })}
-        />
-      )}
-    </>
-  );
-}
-
-const themes = { system: "Same as the system", light: "Light", dark: "Dark" };
-const dates = { relative: "3 hours ago", date: "Only the day", full: "Day and time" };
-const options = (map) => Object.entries(map).map(([value, label]) => ({ value, label }));
-
-// Settings of the app. All but the Git identity apply at once.
-export function Settings({ client, close, tab: first = "general" }) {
-  const settings = useSettings();
-  const [tab, setTab] = useState(first);
-  const [identity, setIdentity] = useState(null);
-  const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    client.git("identity").then(setIdentity, () => {});
-  }, []);
-  const change = (changes) => {
-    setTouched(true);
-    setIdentity({ ...identity, ...changes });
-  };
-  const { busy, error, submit } = useSaving(async () => {
-    if (touched) await client.git("saveIdentity", { identity });
-  }, close);
-  return (
-    <Frame title="Settings" close={() => !busy && close()} wide>
-      <form onSubmit={submit}>
-        <Tabs
-          label="Settings"
-          tabs={{ general: "General", git: "Git", integrations: "Editor and terminal", prompts: "Questions", access: "Accessibility" }}
-          tab={tab}
-          setTab={setTab}
-        />
-        <div className="settings">
-          {tab === "general" && (
-            <>
-              <Choice label="Theme" value={settings.theme} options={options(themes)} onChange={(theme) => setSettings({ theme })} />
-              <Choice label="Dates" value={settings.dates} options={options(dates)} onChange={(dates) => setSettings({ dates })} />
-              <Field label="Tab size in diffs">
-                {(id) => (
-                  <select id={id} value={settings.tabSize} onChange={(e) => setSettings({ tabSize: Number(e.target.value) })}>
-                    {[1, 2, 3, 4, 6, 8].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </>
-          )}
-          {tab === "git" && (
-            <>
-              {identity && (
-                <>
-                  <Text label="Name" hint="Written into every commit you make." value={identity.name} onChange={(name) => change({ name })} />
-                  <Text label="Email" value={identity.email} onChange={(email) => change({ email })} />
-                  <Text label="Default branch of new repositories" placeholder="main" value={identity.defaultBranch} onChange={(defaultBranch) => change({ defaultBranch })} />
-                </>
-              )}
-              <Choice
-                label="When you switch branches with uncommitted changes"
-                value={settings.switching}
-                onChange={(switching) => setSettings({ switching })}
-                options={[
-                  { value: "bring", label: "Bring them along" },
-                  { value: "stash", label: "Leave them on the old branch, in a stash" },
-                  { value: "ask", label: "Ask every time" },
-                ]}
-              />
-              <Toggle
-                label="Fetch in the background"
-                hint="Every ten minutes, so you see new commits without asking for them."
-                checked={settings.autoFetch}
-                onChange={(autoFetch) => setSettings({ autoFetch })}
-              />
-            </>
-          )}
-          {tab === "integrations" && (
-            <>
-              <App client={client} name="editor" label="Editor" value={settings.editor} />
-              <App client={client} name="terminal" label="Terminal" terminal value={settings.terminal} />
-            </>
-          )}
-          {tab === "prompts" && (
-            <fieldset className="choice">
-              <legend>Ask before</legend>
-              {Object.entries(questions).map(([key, label]) => (
-                <Toggle
-                  key={key}
-                  label={label}
-                  checked={!settings.silent[key]}
-                  onChange={(on) => setSettings({ silent: { ...settings.silent, [key]: !on } })}
-                />
-              ))}
-            </fieldset>
-          )}
-          {tab === "access" && (
-            <>
-              <Toggle label="Show + and − in diffs" hint="Tells added and removed lines apart without colour." checked={settings.signs} onChange={(signs) => setSettings({ signs })} />
-              <Toggle label="Underline links" checked={settings.underline} onChange={(underline) => setSettings({ underline })} />
-              <Toggle label="Animations" checked={settings.motion} onChange={(motion) => setSettings({ motion })} />
-              <Field label="Size of everything">
-                {(id) => (
-                  <select id={id} value={settings.zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })}>
-                    {[0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2].map((n) => (
-                      <option key={n} value={n}>
-                        {Math.round(n * 100)}%
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-            </>
-          )}
-        </div>
-        {error && <div role="alert">{error}</div>}
-        <div className="buttons">
-          <button className="primary" disabled={busy}>
-            <span>Done</span>
-          </button>
-        </div>
       </form>
     </Frame>
   );

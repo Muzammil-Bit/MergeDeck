@@ -3,6 +3,7 @@ import { Archive, ArrowUp, Columns2, Ellipsis, Filter, UserPlus, X } from "lucid
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
 import { branchOf, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
+import { signsOff } from "./actions";
 import { showDate, fullDate, useSettings } from "./settings";
 
 export function Check({ label, checked, mixed, disabled, onChange }) {
@@ -162,7 +163,8 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
   const staged = files.filter((f) => f.staged);
   const locked = isLocked(repo);
   const ready = !locked && !conflict && !!repo.summary.trim();
-  const long = repo.summary.length > 72;
+  const { summaryLimit } = useSettings();
+  const long = summaryLimit > 0 && repo.summary.length > summaryLimit;
   const [people, setPeople] = useState([]);
   const list = useId();
   const adding = repo.coauthors !== null;
@@ -215,7 +217,7 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
           onChange={(e) => update(id, { summary: e.target.value })}
         />
         {long && (
-          <small className="warn" title="Many tools cut summaries after 72 characters. Put details in the description.">
+          <small className="warn" title={`Longer than ${summaryLimit} characters. Many tools cut it off, so put details in the description.`}>
             {repo.summary.length}
           </small>
         )}
@@ -228,7 +230,7 @@ function CommitForm({ repo, files, hidden, conflict, update, act, openMenu, clie
             openMenu(e, [
               { text: "Amend last commit", checked: !!repo.amend, off: status.unborn, run: () => act.amend(repo) },
               { text: "Add co-authors", checked: adding, run: () => update(id, { coauthors: adding ? null : "" }) },
-              { text: "Sign off", checked: repo.signOff, run: () => update(id, { signOff: !repo.signOff }) },
+              { text: "Sign off", checked: signsOff(repo), run: () => update(id, { signOff: !signsOff(repo) }) },
               { text: "Skip commit hooks", checked: repo.skipHooks, run: () => update(id, { skipHooks: !repo.skipHooks }) },
             ])
           }

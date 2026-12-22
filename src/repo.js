@@ -40,7 +40,8 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
     body: "",
     coauthors: null,
     amend: null,
-    signOff: false,
+    // Null follows the settings.
+    signOff: null,
     skipHooks: false,
     busy: false,
     progress: null,

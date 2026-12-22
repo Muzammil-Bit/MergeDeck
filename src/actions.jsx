@@ -36,6 +36,8 @@ export function joinMessage({ summary, body, coauthors }) {
   return [summary.trim(), body.trim(), people.join("\n")].filter(Boolean).join("\n\n");
 }
 
+export const signsOff = (repo) => repo.signOff ?? getSettings().signOff;
+
 const listOf = (names) => (
   <ul className="names-list">
     {names.slice(0, 6).map((name) => (
@@ -68,7 +70,7 @@ export function createActions(ctx) {
       const app = chosen || (await findTools())[terminal ? "terminals" : "editors"][0];
       if (!app) {
         notify(`Choose ${terminal ? "a terminal" : "an editor"} in the settings first.`, true);
-        return ctx.openSettings("integrations");
+        return ctx.openSettings("tools");
       }
       await git("open", { id: repo.id, app, file, terminal });
     } catch (e) {
@@ -193,7 +195,7 @@ export function createActions(ctx) {
               options: {
                 amend: !!repo.amend,
                 empty: !staged.length,
-                signOff: repo.signOff,
+                signOff: signsOff(repo),
                 skipHooks: repo.skipHooks || !!options.skipHooks,
                 allowLarge: !!options.allowLarge,
               },
@@ -224,7 +226,7 @@ export function createActions(ctx) {
       }
     },
     emptyCommit(repo) {
-      const { id, signOff, skipHooks } = repo;
+      const { id, skipHooks } = repo;
       ask({
         title: "Create an empty commit",
         text: "It has a message but no changes, for example to start a build again.",
@@ -237,7 +239,7 @@ export function createActions(ctx) {
               id,
               message: summary.trim(),
               expected: [],
-              options: { amend: false, empty: true, signOff, skipHooks, allowLarge: false },
+              options: { amend: false, empty: true, signOff: signsOff(repo), skipHooks, allowLarge: false },
             }),
           ),
       });

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronUp, SlidersHorizontal, UnfoldVertical, X } from "lu
 import Rows from "../Rows";
 import ImageDiff, { isPicture } from "./ImageDiff";
 import { problem, short } from "../repo";
-import { setSettings, useSettings } from "../settings";
+import { rowHeight, setSettings, useSettings } from "../settings";
 import { languageOf, pieces, tokenize } from "./highlight";
 import {
   ADD,
@@ -266,7 +266,7 @@ export default function DiffView({
     [parsed, ready?.full, split, open, whole],
   );
   const about = useMemo(() => parsed && facts(parsed.head), [parsed]);
-  const rules = useMemo(() => languageOf(name), [name]);
+  const rules = useMemo(() => (settings.colours ? languageOf(name) : null), [name, settings.colours]);
 
   // Lines change their look at once. Git's answer replaces this guess.
   const total = parsed ? parsed.adds + parsed.dels : 0;
@@ -502,14 +502,14 @@ export default function DiffView({
         </div>
       )}
       <Rows
-        key={split}
+        key={split + ":" + settings.codeSize}
         boxRef={box}
         count={rows.length}
         className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (settings.signs ? " signs" : "")}
         style={{ "--tab": settings.tabSize }}
-        height={20}
+        height={rowHeight(settings)}
         memory={memory}
-        place={id + ":" + source.key + (split ? ":split" : "")}
+        place={id + ":" + source.key + (split ? ":split" : "") + ":" + settings.codeSize}
         reveal={current && place.get(current.row)}
         tabIndex={0}
         role="region"
