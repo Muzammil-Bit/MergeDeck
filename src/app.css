@@ -7,6 +7,9 @@
   --dim: #5f6871;
   --hover: #eceef0;
   --selected: #dde8fb;
+  --picked: #b3cffc;
+  --picked-dim: #434c56;
+  --picked-amber: #6e4a00;
   --accent: #1f64d6;
   --link: #1f64d6;
   --add: #e4f6e8;
@@ -41,6 +44,9 @@
     --dim: #9aa3ac;
     --hover: #2b2f33;
     --selected: #2b3d5c;
+    --picked: #2f5597;
+    --picked-dim: #d3dae4;
+    --picked-amber: #f5cd7e;
     --accent: #3b78e0;
     --link: #86aff5;
     --add: #1c3225;
@@ -75,6 +81,9 @@
   --dim: #9aa3ac;
   --hover: #2b2f33;
   --selected: #2b3d5c;
+  --picked: #2f5597;
+  --picked-dim: #d3dae4;
+  --picked-amber: #f5cd7e;
   --accent: #3b78e0;
   --link: #86aff5;
   --add: #1c3225;
@@ -664,9 +673,6 @@ small {
 .repo:hover {
   background: var(--hover);
 }
-.repo.on {
-  background: var(--selected);
-}
 .repo.on .names b {
   font-weight: 600;
 }
@@ -739,12 +745,44 @@ small {
   flex: 1;
   min-width: 0;
 }
-.all label input:not([type="checkbox"]) {
-  height: 24px;
-  padding: 2px 6px;
-}
 .all .icon {
   margin-right: -5px;
+}
+.filter {
+  position: relative;
+  display: flex;
+  flex: none;
+  padding: 8px 10px 4px;
+}
+.filter > svg {
+  position: absolute;
+  top: 15px;
+  left: 18px;
+  width: 13px;
+  height: 13px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.filter input:not([type="checkbox"]) {
+  height: 28px;
+  padding: 3px 28px;
+}
+.filter .icon {
+  position: absolute;
+  top: 11px;
+  right: 13px;
+}
+.hidden-files {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 7px 6px 7px 12px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
+}
+.hidden-files span {
+  flex: 1;
 }
 .compare {
   width: 100%;
@@ -808,9 +846,12 @@ small {
 .entry:hover {
   background: var(--hover);
 }
+.repo.on,
 .file.on,
 .entry.on {
-  background: var(--selected);
+  --dim: var(--picked-dim);
+  --amber: var(--picked-amber);
+  background: var(--picked);
 }
 .tick {
   display: grid;

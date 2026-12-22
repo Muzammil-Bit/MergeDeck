@@ -215,10 +215,10 @@ check("file-1").click();
 await until(() => check("file-1").checked && !check("file-1").indeterminate && idle());
 
 // The context menu of a hidden commit warning, and the filter that causes it.
-$('[aria-label="Filter files"]').click();
-await until(() => $('input[aria-label="Filter files"]'));
+assert.equal($(".hidden-files"), null);
 type($('input[aria-label="Filter files"]'), "file-99");
 await until(() => $$(".file").length === 11);
+assert.match($(".hidden-files").textContent, /1 ticked file is hidden/);
 type($(".commit input"), "Example");
 type($(".commit textarea"), "Why it matters");
 await until(() => !$(".commit .primary").disabled);
@@ -229,6 +229,7 @@ await until(() => !$('[role="dialog"]'));
 assert.equal(count("commit"), 0);
 $('[aria-label="Clear filter"]').click();
 await until(() => check("file-1"));
+assert.equal($(".hidden-files"), null);
 assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
 
 // A failing hook keeps the draft and offers a way around.

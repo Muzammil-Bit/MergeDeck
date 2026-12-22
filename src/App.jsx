@@ -551,6 +551,10 @@ export default function App({ client, initial, onExitSample }) {
     renameRepo,
     removeRepo,
     selected: picked,
+    focusFilter() {
+      update(current, { tab: "changes" });
+      setTimeout(() => document.querySelector("[data-filter]")?.select());
+    },
     focusSummary() {
       update(current, { tab: "changes" });
       setTimeout(() => document.querySelector("[data-summary]")?.focus());

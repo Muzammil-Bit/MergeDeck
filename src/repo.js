@@ -28,7 +28,7 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }) {
     // The focused file and everything selected with it.
     file: null,
     files: [],
-    filter: null,
+    filter: "",
     // The focused commit and everything selected with it.
     hash: null,
     hashes: [],

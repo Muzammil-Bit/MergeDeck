@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Archive, ArrowUp, Columns2, Ellipsis, Filter, UserPlus, X } from "lucide-react";
+import { Archive, ArrowUp, Columns2, Ellipsis, Search, UserPlus, X } from "lucide-react";
 import Avatar from "./Avatar";
 import Rows from "./Rows";
 import { Dnd } from "./dnd";
@@ -346,7 +346,7 @@ function LastCommit({ repo, act }) {
 function Changes({ repo, files, selected, act, update, openMenu, client, memory }) {
   const { id, status, filter } = repo;
   const locked = isLocked(repo);
-  const text = filter?.trim().toLowerCase();
+  const text = filter.trim().toLowerCase();
   const shown = useMemo(
     () => (text ? files.filter((f) => f.name.toLowerCase().includes(text)) : files),
     [files, text],
@@ -400,6 +400,33 @@ function Changes({ repo, files, selected, act, update, openMenu, client, memory 
   }
   return (
     <>
+      <label className="filter">
+        <Search />
+        <input
+          data-filter=""
+          aria-label="Filter files"
+          placeholder="Filter files"
+          spellCheck={false}
+          autoComplete="off"
+          value={filter}
+          onChange={(e) => update(id, { filter: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && filter) {
+              e.stopPropagation();
+              update(id, { filter: "" });
+            } else if (e.key === "ArrowDown" && shown.length) {
+              e.preventDefault();
+              e.currentTarget.closest(".side").querySelector(".list").focus();
+              if (!shown.includes(selected)) choose(names[0], {});
+            }
+          }}
+        />
+        {filter && (
+          <button type="button" className="icon" aria-label="Clear filter" title="Clear filter" onClick={() => update(id, { filter: "" })}>
+            <X />
+          </button>
+        )}
+      </label>
       <div className="all">
         <label className={conflict || !shown.length ? "blocked" : undefined}>
           <Check
@@ -413,38 +440,10 @@ function Changes({ repo, files, selected, act, update, openMenu, client, memory 
                 : act.stageAll(repo, !all)
             }
           />
-          {filter !== null ? (
-            <input
-              autoFocus
-              aria-label="Filter files"
-              placeholder="Filter files"
-              value={filter}
-              onChange={(e) => update(id, { filter: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  update(id, { filter: null });
-                }
-              }}
-            />
-          ) : (
-            plural(files.length, "changed file")
-          )}
+          {text ? `${shown.length.toLocaleString()} of ${plural(files.length, "changed file")}` : plural(files.length, "changed file")}
         </label>
-        {filter !== null && text && (
-          <small>
-            {shown.length} of {files.length}
-          </small>
-        )}
-        <button
-          className="icon"
-          aria-label={filter === null ? "Filter files" : "Clear filter"}
-          title={filter === null ? "Filter files" : "Clear filter"}
-          onClick={() => update(id, { filter: filter === null ? "" : null })}
-        >
-          {filter === null ? <Filter /> : <X />}
-        </button>
       </div>
+      {!shown.length && <div className="empty">No changed file matches</div>}
       <Rows
         key={id}
         count={shown.length}
@@ -485,6 +484,16 @@ function Changes({ repo, files, selected, act, update, openMenu, client, memory 
           );
         }}
       </Rows>
+      {hidden > 0 && (
+        <div className="hidden-files" role="status">
+          <span>
+            {hidden === 1 ? "1 ticked file is" : `${hidden.toLocaleString()} ticked files are`} hidden by the filter and will be committed too.
+          </span>
+          <button className="link" onClick={() => update(id, { filter: "" })}>
+            Show all
+          </button>
+        </div>
+      )}
       {!status.operation && (
         <CommitForm {...{ repo, files, hidden, conflict, update, act, openMenu, client }} />
       )}
