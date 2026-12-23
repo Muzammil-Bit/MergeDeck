@@ -11,7 +11,7 @@ import ConflictView from "./ConflictView";
 import DiffView, { DiffOptions } from "./DiffView";
 import { targetOf } from "../app/actions";
 import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "../data/repo";
-import { fullDate } from "../data/settings";
+import { editorName, fullDate, useEditorName } from "../data/settings";
 import type { Change, Details, Side, Status, Touched } from "../data/api";
 import type { Parsed } from "./model";
 import type { Act, Client, Commit, Memory, OpenMenu, Repo, Update } from "../types";
@@ -47,6 +47,7 @@ function sidesOf({ operation, branch }: Status): [ours: string, theirs: string] 
 function Conflict({ repo, file, act, marked }: { repo: Repo; file: Change; act: Act; marked: number }) {
   const [ours, theirs] = sidesOf(repo.status!);
   const locked = isLocked(repo);
+  const editor = useEditorName();
   const take = (side: Side) => act.resolve(repo, [file.name], side);
   return (
     <div className="conflict">
@@ -58,7 +59,7 @@ function Conflict({ repo, file, act, marked }: { repo: Repo; file: Change; act: 
       </p>
       <div className="buttons">
         <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
-          Open in editor
+          Open in {editor}
         </button>
         <button className="plain" disabled={locked} onClick={() => take("ours")}>
           Use {ours}
@@ -276,7 +277,7 @@ function Files({
                     onContextMenu={(e) =>
                       openMenu(e, [
                         { text: "Show its history", run: () => act.trackFile(repo, f.name) },
-                        { text: "Open in editor", run: () => act.openEditor(repo, f.name) },
+                        { text: `Open in ${editorName()}`, run: () => act.openEditor(repo, f.name) },
                         { text: "Show in folder", run: () => act.reveal(repo, f.name) },
                         { text: "Copy path in repository", run: () => act.copy(f.name, "the path") },
                       ])

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Empty, { type ArtName } from "../ui/Empty";
 import { isBusy, plural, tracking } from "../data/repo";
+import { useEditorName } from "../data/settings";
 import type { Selection } from "../sidebar/Side";
 import type { Act, Repo, Update } from "../types";
 
@@ -10,9 +11,10 @@ function Clean({ repo, act, sample }: { repo: Repo; act: Act; sample?: boolean }
   const status = repo.status!;
   const t = tracking(repo);
   const off = isBusy(repo) || !!repo.syncing;
+  const name = useEditorName();
   const editor = !sample && (
     <button className="plain" onClick={() => act.openEditor(repo)}>
-      Open in editor
+      Open in {name}
     </button>
   );
   const main = (text: string, run: () => void) => (

@@ -5,7 +5,7 @@ import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
-import { showDate, fullDate, useSettings } from "../data/settings";
+import { editorName, showDate, fullDate, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
   Act,
@@ -523,7 +523,7 @@ function Changes({
       { text: "Copy path", run: () => act.copy(group.map((f) => repo.path + "/" + f.name).join("\n"), one ? "the path" : "the paths") },
       { text: "Copy path in repository", run: () => act.copy(group.map((f) => f.name).join("\n"), one ? "the path" : "the paths") },
       null,
-      one && { text: "Open in editor", off: gone, run: () => act.openEditor(repo, file.name) },
+      one && { text: `Open in ${editorName()}`, off: gone, run: () => act.openEditor(repo, file.name) },
       one && { text: "Open with its usual app", off: gone, run: () => act.launch(repo, file.name) },
       one && { text: "Show in folder", off: gone, run: () => act.reveal(repo, file.name) },
     ]);

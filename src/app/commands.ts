@@ -1,5 +1,5 @@
 import { commitPlan, isBusy, syncPlan, tracking, webAddress } from "../data/repo";
-import { getSettings, setSettings } from "../data/settings";
+import { editorName, getSettings, setSettings } from "../data/settings";
 import type { Change } from "../data/api";
 import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "../types";
 
@@ -12,6 +12,8 @@ export interface Command {
   run: () => unknown;
   off?: boolean;
   checked?: boolean;
+  /** More words that find it in the palette. */
+  also?: string;
 }
 /** Something the system does by itself. */
 interface Role {
@@ -25,7 +27,7 @@ export interface CommandMenu {
 /** What the native menu gets to see. */
 export interface MenuDescription {
   text: string;
-  items: (Omit<Command, "run"> | Role)[];
+  items: (Omit<Command, "run" | "also"> | Role)[];
 }
 
 interface App {
@@ -59,6 +61,7 @@ export function createCommands(app: App): CommandMenu[] {
   const branch = !!status && !status.detached && !status.unborn;
   const files = status?.files ?? [];
   const settings = getSettings();
+  const editor = editorName("Editor");
   const command = (id: string, text: string, key: string | null, run: () => unknown, off: boolean | undefined = false, checked?: boolean): Command => ({ id, text, key, run, off, checked });
   const real = (item: Command): Command => ({ ...item, off: item.off || sample });
   // Only used while there is a branch.
@@ -138,7 +141,7 @@ export function createCommands(app: App): CommandMenu[] {
         real(command("web", "View on the Web", "CmdOrCtrl+Shift+G", () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
         real(command("terminal", "Open in Terminal", "Ctrl+`", () => act.openTerminal(repo))),
         real(command("folder", mac ? "Show in Finder" : "Show in Folder", "CmdOrCtrl+Shift+F", () => act.reveal(repo))),
-        real(command("editor", "Open in Editor", "CmdOrCtrl+Shift+A", () => act.openEditor(repo))),
+        real({ ...command("editor", `Open in ${editor}`, "CmdOrCtrl+Shift+A", () => act.openEditor(repo)), also: "editor" }),
         line,
         real(command("worktrees", "Worktrees…", null, () => openView("worktrees", { repo }), !status)),
         real(command("rename", "Rename in Merge Deck…", null, () => app.renameRepo(repo))),
@@ -170,7 +173,7 @@ export function createCommands(app: App): CommandMenu[] {
         command("undoCommit", "Undo Last Commit", "CmdOrCtrl+Shift+Z", () => act.undoCommit(repo), busy || !status?.last),
         line,
         command("discardFile", "Discard Selected File", null, () => act.discard(repo, [selected!]), locked || !selected),
-        real(command("openFile", "Open Selected File in Editor", null, () => act.openEditor(repo, selected!.name), !selected)),
+        real({ ...command("openFile", `Open Selected File in ${editor}`, null, () => act.openEditor(repo, selected!.name), !selected), also: "editor" }),
       ],
     },
     mac && { text: "Window", items: [{ role: "minimize" }, { role: "zoom" }] },
@@ -222,7 +225,7 @@ export const describe = (menus: CommandMenu[]): MenuDescription[] =>
     items: items.map((item) => {
       if (!item) return { role: "line" };
       if (!("run" in item)) return item;
-      const { run: _, ...rest } = item;
+      const { run: _, also: __, ...rest } = item;
       return rest;
     }),
   }));

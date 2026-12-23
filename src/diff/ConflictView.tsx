@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { UnfoldVertical } from "lucide-react";
 import { isLocked, plural, problem } from "../data/repo";
-import { useSettings } from "../data/settings";
+import { useEditorName, useSettings } from "../data/settings";
 import type { Change, Decision, Piece, Pieces } from "../data/api";
 import type { Act, Client, Memory, Repo } from "../types";
 import { type Rules, languageOf, pieces as split, tokenize } from "./highlight";
@@ -142,6 +142,7 @@ export default function ConflictView({
   const place = `${repo.id}:choices:${file.name}`;
   const [choices, setChoices] = useState(() => (memory.get(place) as Choices | undefined) ?? { tag: null, list: [] });
   const { colours, tabSize } = useSettings();
+  const editor = useEditorName();
   const rules = useMemo(() => (colours ? languageOf(file.name) : null), [file.name, colours]);
   useEffect(() => {
     let active = true;
@@ -202,7 +203,7 @@ export default function ConflictView({
             </>
           )}
           <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
-            Open in editor
+            Open in {editor}
           </button>
         </div>
       </div>

@@ -109,15 +109,29 @@ export function setSettings(changes: Partial<Settings>) {
 // Names and avatars of repositories are no preference, so they stay.
 export const resetSettings = () => setSettings({ ...defaults, names: current.names, avatars: current.avatars });
 
-export function useSettings() {
-  return useSyncExternalStore(
-    (read) => {
-      readers.add(read);
-      return () => readers.delete(read);
-    },
-    () => current,
-  );
+function subscribe(read: () => void) {
+  readers.add(read);
+  return () => void readers.delete(read);
 }
+export const useSettings = () => useSyncExternalStore(subscribe, () => current);
+
+// The installed editor that opens while none is chosen.
+let automatic = "";
+export function setAutomaticEditor(name: string) {
+  automatic = name;
+  readers.forEach((read) => read());
+}
+
+/** What to call the editor. A custom command goes by the name of its program. */
+export function editorName(unknown = "editor") {
+  const chosen = current.editor.trim();
+  // Names of known editors have spaces too, but no paths, quotes or options.
+  if (!/[\\/%"']|\s-/.test(chosen)) return chosen || automatic || unknown;
+  const program = /^(?:"[^"]*"|'[^']*'|[^\s"'])+/.exec(chosen)?.[0].replace(/["']/g, "") ?? "";
+  const name = program.split(/[\\/]/).findLast(Boolean) ?? "";
+  return name.replace(/\.(app|exe|cmd|bat)$/i, "") || unknown;
+}
+export const useEditorName = (unknown?: string) => useSyncExternalStore(subscribe, () => editorName(unknown));
 
 const units: [seconds: number, word: string][] = [
   [60, "minute"],

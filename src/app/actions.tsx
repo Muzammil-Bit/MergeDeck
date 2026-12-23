@@ -1,5 +1,5 @@
 import { isConflict, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
-import { getSettings } from "../data/settings";
+import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
 import type { Range } from "../diff/model";
 import type { Api, Blocked, Change, Decision, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
@@ -122,7 +122,14 @@ export function createActions(ctx: Context) {
     `Some of these commits are already on ${tracking(repo).remote}. Changing them means you have to force push, and others who have them will need to update.`;
 
   let tools: Promise<Tools> | undefined;
-  const findTools = () => (tools ??= git("tools").catch(() => ({ editors: [], terminals: [] })));
+  const findTools = () =>
+    (tools ??= git("tools").then(
+      (found) => {
+        setAutomaticEditor(found.editors[0] ?? "");
+        return found;
+      },
+      () => ({ editors: [], terminals: [] }),
+    ));
 
   async function openIn(repo: Repo, file: string | null, terminal: boolean) {
     const chosen = getSettings()[terminal ? "terminal" : "editor"];

@@ -13,6 +13,8 @@ interface Entry {
   note: string;
   icon?: ReactNode;
   keys?: string | null;
+  /** More words that find it. */
+  also?: string;
   /** In the open project. */
   near?: boolean;
   /** What is open already. */
@@ -66,6 +68,7 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
         name: item.text.replace("…", ""),
         note: menu.text,
         keys: item.key && showKey(item.key),
+        also: item.also,
         run: () => manage.run(item.id),
       })),
   );
@@ -94,7 +97,7 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = words.length
     ? [...actions, ...places, ...switches]
-        .map((item) => ({ item, rank: score(item.name, words) }))
+        .map((item) => ({ item, rank: score(item.also ? `${item.name} ${item.also}` : item.name, words) }))
         .filter(({ rank }) => rank > 0)
         .sort((a, b) => b.rank - a.rank)
         .map(({ item }) => item)

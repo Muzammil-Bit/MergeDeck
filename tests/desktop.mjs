@@ -43,7 +43,7 @@ function answer(cmd, args) {
     case "identity":
       return { name: "Sam", email: "a@example.invalid", defaultBranch: "main" };
     case "tools":
-      return { editors: [], terminals: [] };
+      return { editors: ["Zed"], terminals: [] };
     case "saveIdentity":
       return null;
     case "saveProjects":
@@ -172,6 +172,17 @@ assert.ok($$(".file").length < 60);
 // The menu bar hears about every command once, and not again without a change.
 await until(() => count("set_menu") === 1);
 assert.ok(last("set_menu").menus.some((m) => m.text === "Branch"));
+
+// Everything that opens the editor names it. The palette still finds it by what it is.
+const menuText = (id) => last("set_menu").menus.flatMap((m) => m.items).find((item) => item.id === id).text;
+await until(() => menuText("editor") === "Open in Zed");
+assert.equal(menuText("openFile"), "Open Selected File in Zed");
+press("k", { metaKey: true });
+await until(() => $(".palette .finder input"));
+type($(".palette .finder input"), "editor");
+await until(() => byText(".palette .option", "Open in Zed"));
+press("Escape", {}, $(".palette .finder input"));
+await until(() => !$(".palette"));
 
 // Switching branches.
 press("b", { metaKey: true });
@@ -359,6 +370,24 @@ $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
 $("#setting-signs").click();
 await until(() => $(".pane .code.signs") && settings.signs);
+$('[data-tab="tools"]').click();
+await until(() => $("#setting-editor option[value=Zed]"));
+const pick = (value) => {
+  $("#setting-editor").value = value;
+  $("#setting-editor").dispatchEvent(new window.Event("change", { bubbles: true }));
+};
+pick("custom");
+await until(() => $("#setting-editor-command"));
+for (const [command, name] of [
+  ["/usr/local/bin/subl --add %", "subl"],
+  ['"/Applications/My Editor.app" %', "My Editor"],
+  ["Visual Studio Code", "Visual Studio Code"],
+]) {
+  type($("#setting-editor-command"), command);
+  await until(() => menuText("editor") === "Open in " + name);
+}
+pick("");
+await until(() => menuText("editor") === "Open in Zed");
 $('[data-tab="commits"]').click();
 await until(() => $("#setting-email"));
 type($("#setting-email"), "b@example.invalid");
@@ -503,6 +532,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
     }
     if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
+    if (cmd === "tools") return { editors: [], terminals: [] };
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
     if (cmd === "diff") return { raw: "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
     if (cmd === "conflict") {

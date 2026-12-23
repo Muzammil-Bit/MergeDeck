@@ -24,7 +24,7 @@ import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
 import { type MenuDescription, createCommands, describe, flat, matches } from "./commands";
 import { nameOf, newRepo, plural, problem, tracking } from "../data/repo";
-import { getSettings, setSettings, useSettings } from "../data/settings";
+import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { Presence } from "../ui/presence";
 import type { Change, Page, Project, Report, Blocked } from "../data/api";
 import type {
@@ -178,6 +178,7 @@ function readSession(client: Client): Partial<Session> | null {
 
 export default function App({ client, initial, onExitSample }: { client: Client; initial: Loaded; onExitSample?: () => void }) {
   const settings = useSettings();
+  const editor = useEditorName();
   const [saved] = useState(() => readSession(client));
   const named = (r: KnownRepo) => newRepo({ ...r, ...(getSettings().names[r.id] && !client.sample && { name: getSettings().names[r.id] }) });
   const [repos, setRepos] = useState(() => initial.repos.map(named));
@@ -371,6 +372,10 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     // Following folders needs what is defined further down, so that is added there.
     return Object.assign(made, { perform, openView }) as Act;
   });
+  // Menus and buttons name the editor they open.
+  useEffect(() => {
+    if (!client.sample) act.findTools();
+  }, []);
   const pickBranch: PickBranch = (mode, commits) => setMenu({ name: "branch", mode, commits });
 
   const loading = useRef(new Set<number>());
@@ -523,7 +528,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const repoMenu = (r: Repo): MenuItems => {
     const off = client.sample;
     return [
-      { text: "Open in editor", off, run: () => act.openEditor(r) },
+      { text: `Open in ${editor}`, off, run: () => act.openEditor(r) },
       { text: "Open in terminal", off, run: () => act.openTerminal(r) },
       { text: "Show in folder", off, run: () => act.reveal(r) },
       null,
