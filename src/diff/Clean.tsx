@@ -1,4 +1,4 @@
-import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
 import { isBusy, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
@@ -39,6 +39,13 @@ function describe(repo: Repo, act: Act, fresh: boolean): Now {
       title: "Not published yet",
       text: `${status.branch} is not on ${t.remote} yet.`,
       button: { text: "Publish branch", run: () => act.sync([repo], "publish") },
+    };
+  if (t.remote && repo.unchecked)
+    return {
+      icon: CloudAlert,
+      title: "Could not look for new commits",
+      text: `${repo.unchecked}${status.fetched ? ` Last checked ${showDate(status.fetched)}.` : ""}`,
+      button: { text: "Try again", run: () => act.sync([repo], "fetch") },
     };
   const checked = !t.remote ? "" : fresh ? " Checked just now." : status.fetched ? ` Checked ${showDate(status.fetched)}.` : " Never checked.";
   return {

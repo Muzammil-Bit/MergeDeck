@@ -73,6 +73,8 @@ export interface Repo extends Draft {
   syncing: SyncAction | null;
   /** When somebody last fetched or pulled, in milliseconds. Null once another sync or a problem came after. */
   checked: number | null;
+  /** Why the last look at the remote failed. What is known about it may be out of date. */
+  unchecked: string | null;
   failure: { text: string; hook?: boolean } | null;
   undo: (() => Promise<void>) | null;
   remote: string | null;

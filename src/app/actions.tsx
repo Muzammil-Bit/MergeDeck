@@ -807,8 +807,10 @@ export function createActions(ctx: Context) {
               silent ? undefined : (text) => update(id, { progress: text }),
             );
             if (action === "fetch" || action === "pull") checked = Date.now();
+            update(id, { unchecked: null });
           } catch (e) {
             const found = problem(e);
+            if (action === "fetch") update(id, { unchecked: found.code === "auth" ? `${remote} did not accept your sign-in.` : found.text.split("\n")[0] });
             if (silent) return;
             if (found.code === "behind") {
               await git("sync", { id, action: "fetch", remote, branch: repo.status!.branch, silent }).catch(() => {});

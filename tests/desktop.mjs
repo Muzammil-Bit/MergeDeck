@@ -27,7 +27,7 @@ const statusOf = (branch, files = [], more = {}) => ({
   upstream: "origin/" + branch,
   ahead: 0,
   behind: 0,
-  remotes: [{ name: "origin", url: "https://example.invalid/one.git" }],
+  remotes: [{ name: "origin", url: "https://github.com/team/one.git" }],
   fetched: null,
   operation: null,
   last: null,
@@ -628,12 +628,13 @@ assert.deepEqual(projects, savedProjects);
 assert.equal($(".project b").textContent, "Pair");
 window.close();
 
-async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null } = {}) {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {} } = {}) {
   const heard = [];
   const w = boot({ "relay.session.v2": saved }, async (command, params) => {
     if (command !== "call") return 1;
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
+    if (answers[cmd]) return plain(answers[cmd](args) ?? null);
     if (cmd === "load") {
       if (list instanceof Error) throw list;
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
@@ -712,6 +713,23 @@ for (const [status, title, text, asks] of [
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();
+}
+// A look at the remote that failed must not pass for good news.
+{
+  let down = true;
+  const sync = () => {
+    if (down) throw "[auth] Authentication failed";
+  };
+  const blind = await reopen(null, ["/src/One"], [], { status: github, answers: { sync } });
+  await blind.until(() => blind.$(".now h2")?.textContent === "Up to date");
+  blind.$(".now button").click();
+  await blind.until(() => blind.$(".now h2").textContent === "Could not look for new commits");
+  assert.match(blind.$(".now").textContent, /origin did not accept your sign-in/);
+  assert.equal(blind.$(".sync b").textContent, "Fetch failed");
+  down = false;
+  blind.$(".now button").click();
+  await blind.until(() => blind.$(".now h2").textContent === "Up to date");
+  blind.w.close();
 }
 // A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });
