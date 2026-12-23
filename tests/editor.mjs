@@ -337,4 +337,24 @@ w.close();
   await until(() => $(".sync b").textContent === "Fetch all 3 repositories");
   window.close();
 }
+
+// Without a project there is nothing to take a repository out of, and its menu has no line in that place.
+{
+  const { window } = boot();
+  const { $, $$, until, press, byText } = driver(window);
+  await until(() => $$(".repo").length === 3);
+  press("p", { metaKey: true });
+  await until(() => byText(".options .option", "Dotfiles"));
+  byText(".options .option", "Dotfiles").click();
+  await until(() => $(".project b").textContent === "Dotfiles" && !$(".popup"));
+  press("p", { metaKey: true });
+  await until(() => byText(".options .option", "Dotfiles"));
+  byText(".options .option", "Dotfiles").dispatchEvent(
+    new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+  );
+  const remove = () => byText('[role="menuitem"]', "Remove repository");
+  await until(remove);
+  assert.match(remove().previousElementSibling.textContent, /Repository settings/);
+  window.close();
+}
 console.log("Workspace interactions passed");
