@@ -4,7 +4,6 @@ import { nameOf, problem } from "../data/repo";
 import { Presence } from "../ui/presence";
 import type { Client, ViewArgs, ViewProps } from "../types";
 
-let views: typeof import("../dialogs/views") | undefined;
 // Only these two can open before there is a repository.
 type Opened = "clone" | "create";
 interface Dialog {
@@ -14,7 +13,7 @@ interface Dialog {
   closing?: boolean;
 }
 
-const load = async () => (views ??= await import("../dialogs/views"));
+const load = () => import("../dialogs/views");
 
 export default function Welcome({
   client,
@@ -29,8 +28,13 @@ export default function Welcome({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(loadError);
+  const [views, setViews] = useState<Awaited<ReturnType<typeof load>>>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const show = (name: Opened, props?: ViewArgs[Opened]) => load().then(() => setDialog({ key: performance.now(), name, props }));
+  const show = (name: Opened, props?: ViewArgs[Opened]) =>
+    load().then((loaded) => {
+      setViews(loaded);
+      setDialog({ key: performance.now(), name, props });
+    });
   const mac = navigator.platform.startsWith("Mac");
   async function add(path: string) {
     try {

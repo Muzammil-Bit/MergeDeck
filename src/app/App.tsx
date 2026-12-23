@@ -58,8 +58,7 @@ import "../styles/app.css";
 
 // Dialogs are never the first thing on screen, so they load after it. React's own way of waiting
 // for code can hold a dialog back for 300 ms, so this only opens one once its code is there.
-let views: typeof import("../dialogs/views") | undefined;
-const dialogs = async () => (views ??= await import("../dialogs/views"));
+const load = () => import("../dialogs/views");
 
 const storageKey = "relay.session.v2";
 type Limits = [min: number, max: number];
@@ -198,6 +197,9 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const [width, setWidth] = useState(() => clamp(Number(saved?.width) || 272, sideLimits));
   const [menu, setMenu] = useState<TopMenu | null>(null);
   const [context, setContext] = useState<OpenedMenu | null>(null);
+  // Kept as state, because a hot update resets variables outside of components while a dialog stays open.
+  const [views, setViews] = useState<Awaited<ReturnType<typeof load>>>();
+  const dialogs = useCallback(() => load().then(setViews), []);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState<Message | null>(null);
   const [hint, setHint] = useState<Drop | null>(null);
