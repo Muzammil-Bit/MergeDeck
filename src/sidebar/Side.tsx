@@ -753,7 +753,7 @@ function Changes(props: Props & { selected?: Change }) {
         }}
         clear={clear}
       />
-      <div className="all">
+      <div className="all count">
         <label className={free.length ? undefined : "blocked"}>
           <Check
             label="Include all files"

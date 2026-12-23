@@ -6,6 +6,7 @@
   --text: #1d2126;
   --dim: #5c656f;
   --hover: #e0e4e8;
+  --hover-row: #e0e4e8b3;
   --selected: #dde8fb;
   --on: #fff;
   --thumb: #fff;
@@ -41,6 +42,7 @@
     --text: #e6e9ec;
     --dim: #98a1ab;
     --hover: #2c3035;
+    --hover-row: #2c303580;
     --selected: #2b3d5c;
     --on: #30353b;
     --thumb: #474f59;
@@ -76,6 +78,7 @@
   --text: #e6e9ec;
   --dim: #98a1ab;
   --hover: #2c3035;
+  --hover-row: #2c303580;
   --selected: #2b3d5c;
   --on: #30353b;
   --thumb: #474f59;
@@ -1032,6 +1035,13 @@ mark {
   padding: 0 4px 0 8px;
   color: var(--dim);
 }
+/* Heads the list of files, rather than looking like one of them. */
+.all.count {
+  height: 30px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
+  font-size: 12px;
+}
 .list,
 .code {
   flex: 1;
@@ -1041,13 +1051,15 @@ mark {
 .file {
   display: flex;
   align-items: center;
-  height: 28px;
+  /* With the gap, as tall as the list expects. */
+  height: 27px;
+  margin-bottom: 1px;
   padding-right: 8px;
   border-radius: 7px;
 }
-.file:hover,
-.entry:hover {
-  background: var(--hover);
+.file:where(:not(.on)):hover,
+.entry:where(:not(.on)):hover {
+  background: var(--hover-row);
 }
 .tick {
   display: grid;
@@ -2009,7 +2021,7 @@ mark {
   box-shadow: none;
 }
 .touched .file {
-  height: 26px;
+  height: 25px;
   padding-left: 8px;
 }
 .files-diff {
