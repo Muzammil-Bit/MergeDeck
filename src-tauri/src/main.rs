@@ -16,6 +16,7 @@ mod log;
 mod repositories;
 mod setup;
 mod shell;
+mod signin;
 mod task;
 mod undo;
 mod watch;
@@ -60,7 +61,7 @@ fn bridge() {
 }
 
 fn main() {
-    shell::ask_if_asked();
+    signin::ask_if_asked();
     // Shell profiles can be slow. Start reading the PATH before anything needs it.
     std::thread::spawn(shell::path);
     #[cfg(feature = "benchmark")]
@@ -94,7 +95,7 @@ fn main() {
                 }
             }
             let handle = app.handle().clone();
-            shell::listen(move |question| {
+            signin::listen(move |question| {
                 let _ = handle.emit("question", question);
             });
             Ok(())

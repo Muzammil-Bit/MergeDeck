@@ -99,7 +99,12 @@ export interface Loaded {
 }
 
 interface Events {
-  question: { key: number; text: string };
+  question: {
+    key: number;
+    text: string;
+    /** Set when Git needs a name and a password. `fixed` means that the name is already decided. */
+    signIn: { place: string; user: string | null; fixed: boolean; refused: boolean } | null;
+  };
   menu: string;
 }
 

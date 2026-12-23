@@ -705,9 +705,10 @@ assert.deepEqual(projects, savedProjects);
 assert.equal($(".project b").textContent, "Pair");
 window.close();
 
-async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, platform, system = [] } = {}) {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, listeners = {}, platform, system = [] } = {}) {
   const heard = [];
   const w = boot({ "relay.session.v2": saved }, async (command, params) => {
+    if (command === "plugin:event|listen") listeners[params.event] = params.handler;
     if (command !== "call") return system.push(command);
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
@@ -807,6 +808,50 @@ for (const [status, title, text, asks] of [
   blind.$(".now button").click();
   await blind.until(() => blind.$(".now h2").textContent === "Up to date");
   blind.w.close();
+}
+// Git asks for a name and a password in one dialog, and says when the server refused them.
+{
+  const listeners = {};
+  const server = await reopen(null, ["/src/One"], [], { listeners });
+  await server.until(() => listeners.question !== undefined);
+  const ask = (key, signIn, text = "") => server.w.callbacks[listeners.question]({ event: "question", id: 1, payload: { key, text, signIn } });
+  const send = () => server.$(".dialog .primary").click();
+  const field = (type) => server.$(`.dialog input[type="${type}"]`);
+  const place = "https://git.corp:8443";
+  const heard = () => plain(server.heard.findLast(([cmd]) => cmd === "answer")?.[1] ?? null);
+  ask(1, { place, user: null, fixed: false, refused: false });
+  await server.until(() => server.byText(".dialog-title", "Sign in to git.corp:8443"));
+  assert.ok(server.$(".dialog .primary").disabled);
+  server.type(field("text"), "sam");
+  server.type(field("password"), "bad");
+  await server.until(() => !server.$(".dialog .primary").disabled);
+  send();
+  await server.until(() => heard()?.key === 1 && !server.$(".dialog"));
+  assert.deepEqual(heard(), { key: 1, user: "sam", value: "bad" });
+  // The name stays, so only the password has to be typed again.
+  ask(2, { place, user: "sam", fixed: false, refused: true });
+  await server.until(() => /did not accept your sign-in/.test(server.$(".dialog-text")?.textContent));
+  assert.equal(field("text").value, "sam");
+  server.press("Escape", {}, field("password"));
+  await server.until(() => heard().key === 2 && !server.$(".dialog"));
+  assert.deepEqual(heard(), { key: 2, user: null, value: null });
+  // A name that is already decided cannot be changed.
+  ask(3, { place, user: "sam", fixed: true, refused: false });
+  await server.until(() => field("password"));
+  assert.equal(field("text"), null);
+  assert.match(server.$(".dialog-text").textContent, /User name: sam/);
+  server.type(field("password"), "good");
+  await server.until(() => !server.$(".dialog .primary").disabled);
+  send();
+  await server.until(() => heard().key === 3 && !server.$(".dialog"));
+  // Everything else is still a question in the words of SSH.
+  ask(4, null, "Enter passphrase for key '/a': ");
+  await server.until(() => /Enter passphrase/.test(server.$(".dialog-text")?.textContent));
+  server.type(field("password"), "key");
+  send();
+  await server.until(() => heard().key === 4);
+  assert.deepEqual(heard(), { key: 4, user: null, value: "key" });
+  server.w.close();
 }
 // On Windows the app draws the title bar, with the same menus in it.
 {

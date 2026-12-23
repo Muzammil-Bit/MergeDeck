@@ -1,4 +1,4 @@
-use crate::task;
+use crate::{signin, task};
 use serde::Serialize;
 use std::{
     io::Read,
@@ -97,12 +97,50 @@ pub fn command(root: &Path, args: &[&str], login: Login) -> Command {
     match login {
         // Reads never wait for the shell, but use its PATH as soon as it is known.
         Login::No => crate::shell::known_path(&mut command),
-        _ => crate::shell::prepare(&mut command, login == Login::Ask),
+        _ => {
+            crate::shell::own_path(&mut command);
+            let ask = match login {
+                Login::Ask => signin::Ask::Window,
+                _ => signin::Ask::Silent,
+            };
+            signin::prepare(&mut command, ask);
+        }
     }
     command
 }
 
 pub fn bytes(root: &Path, args: &[&str], options: Options) -> R<Vec<u8>> {
+    if options.login == Login::No {
+        return once(root, args, &options, None);
+    }
+    let attempt = signin::Attempt::new(options.login == Login::Silent);
+    // The server refuses before anything changes, so these can start over.
+    let repeats = || match args[0] {
+        "fetch" | "pull" | "push" => true,
+        // With the repository in place, only a submodule was refused.
+        "clone" => !Path::new(args[args.len() - 1]).join(".git").exists(),
+        _ => false,
+    };
+    loop {
+        match once(root, args, &options, Some(&attempt)) {
+            Err(e) if attempt.refused(&e) && repeats() => {}
+            Err(e) if !e.starts_with('[') => {
+                return Err(match attempt.dismissed() {
+                    Some(place) => format!("You cancelled the sign-in to {place}."),
+                    None => e,
+                });
+            }
+            result => return result,
+        }
+    }
+}
+
+fn once(
+    root: &Path,
+    args: &[&str],
+    options: &Options,
+    attempt: Option<&signin::Attempt>,
+) -> R<Vec<u8>> {
     use std::io::{Seek, Write};
     // Files instead of pipes, so neither side can block the other.
     let mut errors = tempfile::tempfile().map_err(|e| e.to_string())?;
@@ -118,7 +156,8 @@ pub fn bytes(root: &Path, args: &[&str], options: Options) -> R<Vec<u8>> {
     };
     let task = (options.login != Login::No).then(task::current).flatten();
     let mut command = command(root, args, options.login);
-    if options.login != Login::No {
+    if let Some(attempt) = attempt {
+        attempt.prepare(&mut command);
         let urls = match args[0] {
             "clone" => args.iter().rev().nth(1).map(|url| vec![(*url).into()]),
             "fetch" | "pull" | "push" => crate::setup::remotes(root)
@@ -129,7 +168,7 @@ pub fn bytes(root: &Path, args: &[&str], options: Options) -> R<Vec<u8>> {
         crate::hosting::lend(&mut command, &urls.unwrap_or_default());
     }
     let mut child = command
-        .envs(options.env)
+        .envs(options.env.iter().map(|(key, value)| (key, value)))
         .stdin(input)
         .stdout(Stdio::piped())
         .stderr(match task {
