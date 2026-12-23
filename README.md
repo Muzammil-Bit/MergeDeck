@@ -8,7 +8,7 @@
   A fast, calm Git client for work that spans more than one repository.
 </p>
 
-![Merge Deck showing changes in four repositories, with single lines picked for the next commit](docs/screenshots/changes.webp)
+![All changes of a project in one list, with one message for three repositories and single lines picked for the commit](docs/screenshots/changes.webp)
 
 One feature often touches the app, the API and the website. Most Git clients show you one repository at a time, so you switch windows, repeat the same commit message and hope that no push was forgotten.
 
@@ -22,7 +22,7 @@ Work in one repository at a time, or choose **All repositories** to see every ch
 
 ### Commit exactly what you mean
 
-Every change is ticked from the start. Untick files, or click line numbers to leave out single lines. Keep the fix, leave the experiment for later, and never open a staging prompt again.
+Every change is ticked from the start, and a symbol shows whether a file is new, modified, renamed or deleted. Untick files, or click line numbers to leave out single lines. Keep the fix, leave the experiment for later, and never open a staging prompt again.
 
 ### See both sides of a change
 
@@ -40,7 +40,13 @@ If a branch exists in several repositories, one click moves all of them. If one 
 
 Read one history or all of them in one list, where the same change in several repositories is one entry. Search by message, author or hash, and compare branches. Drag commits to reorder them, squash them, or copy them to another branch.
 
-![The history of a repository with the details of one commit](docs/screenshots/history.webp)
+![The history of a whole project, with a commit that was made in three repositories](docs/screenshots/history.webp)
+
+### Always know the next step
+
+With nothing left to commit, Merge Deck offers what makes sense now: pull, push, publish the branch or look for new commits. Your editor, terminal, folder, website and stashes are one click away.
+
+![A repository without changes offering to pull two commits, with links to the editor, folder, terminal, website and stashes](docs/screenshots/next-step.webp)
 
 ### Room for mistakes
 
@@ -50,7 +56,7 @@ Undo the last commit, a discard or a reset. Resolve merge conflicts one at a tim
 
 - **Quick with big diffs.** Only the lines on screen are drawn, however long the file is.
 - **Always current.** Changes from your editor or terminal show up by themselves.
-- **Made for the keyboard.** <kbd>⌘K</kbd> finds any action, <kbd>⌘P</kbd> any repository and <kbd>⌘B</kbd> any branch.
+- **Made for the keyboard.** <kbd>⌘K</kbd> finds any action, <kbd>⌘P</kbd> any repository, <kbd>⌘B</kbd> any branch and <kbd>⌘L</kbd> any file or commit in the list.
 - **Your own Git.** It uses the Git you have installed, with your hooks, credentials and settings.
 - **No account.** Your code goes only to your own remotes. To show profile pictures, the history asks GitHub using the email addresses of commit authors.
 
@@ -85,5 +91,6 @@ Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the in
 | `npm test` | Checks the types, builds the interface and runs its tests |
 | `cargo test` | Tests the Git backend. Run it in `src-tauri` |
 | `npm run bench` | Measures start-up, file switching and memory |
+| `npm run screenshots` | Takes the pictures on this page again. It needs Google Chrome |
 
 <sub>The project and people in the screenshots are made up.</sub>
