@@ -111,5 +111,6 @@ jobs:
           options=(--draft --verify-tag --generate-notes)
           # A version such as 0.1.0-alpha.1 is a pre-release.
           case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" installers/* "${options[@]}" \
-            --notes "[How to install Merge Deck](https://github.com/$GITHUB_REPOSITORY#install)"
+          # The Linux installers arrive in folders of their own.
+          find installers -type f -exec gh release create "$GITHUB_REF_NAME" "${options[@]}" \
+            --notes "[How to install Merge Deck](https://github.com/$GITHUB_REPOSITORY#install)" {} +
