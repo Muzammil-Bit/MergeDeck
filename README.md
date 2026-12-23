@@ -93,4 +93,8 @@ Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the in
 | `npm run bench` | Measures start-up, file switching and memory |
 | `npm run screenshots` | Takes the pictures on this page again. It needs Google Chrome |
 
+## License
+
+Merge Deck is released under the [MIT License](LICENSE).
+
 <sub>The project and people in the screenshots are made up.</sub>
