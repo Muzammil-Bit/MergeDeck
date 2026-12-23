@@ -115,7 +115,7 @@ export interface MenuItem {
   items?: MenuItems;
 }
 /** Null draws a line. False leaves the entry out. */
-export type MenuItems = (MenuItem | null | false | undefined)[];
+export type MenuItems = (MenuItem | null | false)[];
 export type OpenMenu = (event: ReactMouseEvent<HTMLElement>, items: MenuItems) => void;
 
 export interface NoticeAction {

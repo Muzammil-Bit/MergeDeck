@@ -534,7 +534,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       { text: "Rename in Merge Deck…", off, run: () => renameRepo(r) },
       { text: "Change avatar…", off: off || !r.status, run: () => openView("config", { repo: r, tab: "avatar" }) },
       { text: "Repository settings…", off: off || !r.status, run: () => openView("config", { repo: r }) },
-      project?.repos.includes(r.id) &&
+      !!project?.repos.includes(r.id) &&
         project.repos.length > 1 && {
           text: `Take out of ${project.name}`,
           run: () => {
