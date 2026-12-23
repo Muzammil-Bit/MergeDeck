@@ -1,8 +1,8 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { Check, ChevronRight } from "lucide-react";
-import { deafWhen } from "./dialogs/presence";
+import { deafWhen } from "./presence";
 import type { MouseEvent, ReactNode } from "react";
-import type { MenuItems } from "./types";
+import type { MenuItems } from "../types";
 
 /** A menu on screen, or one that is fading out. */
 export interface OpenedMenu {

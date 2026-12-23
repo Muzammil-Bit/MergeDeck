@@ -1,8 +1,8 @@
 import { type SyntheticEvent, useEffect, useState } from "react";
 import { Choice, Frame } from "./Dialog";
-import { plural, problem } from "../repo";
-import { labelOf, refOf } from "../actions";
-import type { Comparison } from "../api";
+import { plural, problem } from "../data/repo";
+import { labelOf, refOf } from "../app/actions";
+import type { Comparison } from "../data/api";
 import type { MergeKind, ViewArgs, ViewProps } from "../types";
 
 // Bring another branch in. It says beforehand what will happen and where it will stop.

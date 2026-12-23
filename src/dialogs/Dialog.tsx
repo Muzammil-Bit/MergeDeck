@@ -1,10 +1,10 @@
 import { type ComponentProps, type ReactNode, type SyntheticEvent, useContext, useId, useRef, useState } from "react";
 import { Dialog as Base } from "@base-ui/react/dialog";
-import RepoPicks from "../RepoPicks";
-import { problem } from "../repo";
-import { getSettings, setSettings } from "../settings";
-import { Presence, deafWhen } from "./presence";
-import type { Work } from "../api";
+import RepoPicks from "../ui/RepoPicks";
+import { problem } from "../data/repo";
+import { getSettings, setSettings } from "../data/settings";
+import { Presence, deafWhen } from "../ui/presence";
+import type { Work } from "../data/api";
 import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Problem } from "../types";
 
 // The frame around every dialog.

@@ -1,8 +1,8 @@
-import { isConflict, nameOf, plural, problem, syncPlan, tracking, webAddress } from "./repo";
-import { getSettings } from "./settings";
-import type { Place, SyncPlan, CommitPlan } from "./repo";
-import type { Range } from "./diff/model";
-import type { Api, Blocked, Change, Decision, Report, Side, Switch, SyncAction, Tools, Touched, View } from "./api";
+import { isConflict, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
+import { getSettings } from "../data/settings";
+import type { Place, SyncPlan, CommitPlan } from "../data/repo";
+import type { Range } from "../diff/model";
+import type { Api, Blocked, Change, Decision, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
 import type {
   Ask,
   Branch,
@@ -20,7 +20,7 @@ import type {
   Stash,
   Update,
   Write,
-} from "./types";
+} from "../types";
 
 /** What identifies a branch. The menu bar knows no more than this about the current one. */
 type BranchName = Pick<Branch, "name" | "remote" | "upstream">;

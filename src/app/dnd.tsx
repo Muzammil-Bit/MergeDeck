@@ -13,7 +13,7 @@ import {
   type DraggableSyntheticListeners,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import type { DragData, Zone } from "./types";
+import type { DragData, Zone } from "../types";
 
 interface Point {
   x: number;

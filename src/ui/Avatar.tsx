@@ -1,7 +1,7 @@
 import { memo, type SyntheticEvent, useState } from "react";
-import { type Found, type FoundPicture, useFound } from "./avatars";
-import { type AvatarChoice, useSettings } from "./settings";
-import type { Repo } from "./types";
+import { type Found, type FoundPicture, useFound } from "../data/avatars";
+import { type AvatarChoice, useSettings } from "../data/settings";
+import type { Repo } from "../types";
 
 // Every repository has a small icon in a quiet colour, so it is found by its look and not only by its name.
 // The icons are solid shapes on a 24 px grid. Shapes inside of others cut holes.

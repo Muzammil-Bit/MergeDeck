@@ -1,5 +1,5 @@
 import Avatar from "./Avatar";
-import type { Project, Repo } from "./types";
+import type { Project, Repo } from "../types";
 
 // Ticks the repositories of a project. Behind each one stand the other projects that have it.
 export default function RepoPicks({

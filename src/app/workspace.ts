@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Zone } from "./types";
+import type { Zone } from "../types";
 
 // A layout is a tree. Leaves show one repository, branches split the space in two.
 export interface Leaf {

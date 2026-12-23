@@ -1,11 +1,11 @@
 import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, type LucideIcon, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
-import Empty from "../Empty";
-import Rows from "../Rows";
+import Empty from "../ui/Empty";
+import Rows from "../ui/Rows";
 import ImageDiff, { type Pictures, isPicture } from "./ImageDiff";
-import { problem, short } from "../repo";
-import { rowHeight, setSettings, useSettings } from "../settings";
-import type { View } from "../api";
+import { problem, short } from "../data/repo";
+import { rowHeight, setSettings, useSettings } from "../data/settings";
+import type { View } from "../data/api";
 import type { Client, Memory, OpenMenu, Problem } from "../types";
 import { type Coloured, type Rules, type Token, languageOf, pieces, tokenize } from "./highlight";
 import {

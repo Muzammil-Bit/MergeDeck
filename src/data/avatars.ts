@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Client, Repo } from "./types";
+import type { Client, Repo } from "../types";
 
 // What Merge Deck found inside of repositories: their own logos, made small, and their kind.
 // It is kept between starts, so avatars are there with the first paint and never change in front of people.

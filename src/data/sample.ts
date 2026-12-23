@@ -1,7 +1,7 @@
-import { RepositoryCache } from "./desktop/cache";
-import { ADD, CONTEXT, DEL, marksOf, parse, type Range, rangesOf, textOf } from "./diff/model";
+import { RepositoryCache } from "./cache";
+import { ADD, CONTEXT, DEL, marksOf, parse, type Range, rangesOf, textOf } from "../diff/model";
 import type { Answer, Args, Command, Git } from "./api";
-import type { Client } from "./types";
+import type { Client } from "../types";
 
 interface SampleFile {
   name: string;

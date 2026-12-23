@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { UnfoldVertical } from "lucide-react";
-import { isLocked, plural, problem } from "../repo";
-import { useSettings } from "../settings";
-import type { Change, Decision, Piece, Pieces } from "../api";
+import { isLocked, plural, problem } from "../data/repo";
+import { useSettings } from "../data/settings";
+import type { Change, Decision, Piece, Pieces } from "../data/api";
 import type { Act, Client, Memory, Repo } from "../types";
 import { type Rules, languageOf, pieces as split, tokenize } from "./highlight";
 

@@ -1,20 +1,20 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { X } from "lucide-react";
-import Avatar from "./Avatar";
-import Empty from "./Empty";
+import Avatar from "../ui/Avatar";
+import Empty from "../ui/Empty";
 import Vacant from "./Vacant";
-import Rows from "./Rows";
-import { Dnd } from "./dnd";
-import { Dot, Path, useSelection } from "./Side";
-import { Benchmark } from "./desktop/benchmark";
-import ConflictView from "./diff/ConflictView";
-import DiffView, { DiffOptions } from "./diff/DiffView";
-import { targetOf } from "./actions";
-import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "./repo";
-import { fullDate } from "./settings";
-import type { Change, Details, Side, Status, Touched } from "./api";
-import type { Parsed } from "./diff/model";
-import type { Act, Client, Commit, Memory, OpenMenu, Repo, Update } from "./types";
+import Rows from "../ui/Rows";
+import { Dnd } from "../app/dnd";
+import { Dot, Path, useSelection } from "../sidebar/Side";
+import { Benchmark } from "./benchmark";
+import ConflictView from "./ConflictView";
+import DiffView, { DiffOptions } from "./DiffView";
+import { targetOf } from "../app/actions";
+import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "../data/repo";
+import { fullDate } from "../data/settings";
+import type { Change, Details, Side, Status, Touched } from "../data/api";
+import type { Parsed } from "./model";
+import type { Act, Client, Commit, Memory, OpenMenu, Repo, Update } from "../types";
 
 interface Shared {
   client: Client;

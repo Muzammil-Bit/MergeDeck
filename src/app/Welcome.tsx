@@ -1,7 +1,7 @@
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { Hero } from "../Empty";
-import { nameOf, problem } from "../repo";
-import { Presence } from "../dialogs/presence";
+import { Hero } from "../ui/Empty";
+import { nameOf, problem } from "../data/repo";
+import { Presence } from "../ui/presence";
 import type { Client, ViewArgs, ViewProps } from "../types";
 
 let views: typeof import("../dialogs/views") | undefined;

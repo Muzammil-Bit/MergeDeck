@@ -1,7 +1,7 @@
-import { commitPlan, isBusy, syncPlan, tracking, webAddress } from "./repo";
-import { getSettings, setSettings } from "./settings";
-import type { Change } from "./api";
-import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "./types";
+import { commitPlan, isBusy, syncPlan, tracking, webAddress } from "../data/repo";
+import { getSettings, setSettings } from "../data/settings";
+import type { Change } from "../data/api";
+import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "../types";
 
 const mac = navigator.platform.startsWith("Mac");
 

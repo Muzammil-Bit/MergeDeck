@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import App from "../App";
-import { sampleClient } from "../sample";
+import App from "./App";
+import { sampleClient } from "../data/sample";
 import type { Client, Loaded } from "../types";
 import Welcome from "./Welcome";
 

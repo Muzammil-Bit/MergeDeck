@@ -1,5 +1,5 @@
 import { type HTMLAttributes, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Memory } from "./types";
+import type { Memory } from "../types";
 
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onScroll"> {
   count: number;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Branches } from "./api";
-import type { Client, Repo } from "./types";
+import type { Branches } from "../data/api";
+import type { Client, Repo } from "../types";
 
 // The branches of each repository stay known after a menu closes. It then opens at its full height at once,
 // and Git is only asked again if the repository was read since.

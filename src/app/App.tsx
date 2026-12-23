@@ -15,18 +15,18 @@ import {
   type Workspace,
 } from "./workspace";
 import { Dnd, dragPoint, resetKeyPoint, underPoint, useRelaySensors, zoneAt } from "./dnd";
-import { discover } from "./avatars";
-import DiffPane from "./DiffPane";
-import Menu, { type OpenedMenu, menuAt } from "./Menu";
-import Notice, { type Message } from "./Notice";
-import Side, { selection } from "./Side";
-import TopBar from "./TopBar";
+import { discover } from "../data/avatars";
+import DiffPane from "../diff/DiffPane";
+import Menu, { type OpenedMenu, menuAt } from "../ui/Menu";
+import Notice, { type Message } from "../ui/Notice";
+import Side, { selection } from "../sidebar/Side";
+import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
 import { type MenuDescription, createCommands, describe, flat, matches } from "./commands";
-import { nameOf, newRepo, plural, problem, tracking } from "./repo";
-import { getSettings, setSettings, useSettings } from "./settings";
-import { Presence } from "./dialogs/presence";
-import type { Change, Page, Project, Report, Blocked } from "./api";
+import { nameOf, newRepo, plural, problem, tracking } from "../data/repo";
+import { getSettings, setSettings, useSettings } from "../data/settings";
+import { Presence } from "../ui/presence";
+import type { Change, Page, Project, Report, Blocked } from "../data/api";
 import type {
   Ask,
   Client,
@@ -51,13 +51,13 @@ import type {
   ViewProps,
   Write,
   Zone,
-} from "./types";
-import "./app.css";
+} from "../types";
+import "../styles/app.css";
 
 // Dialogs are never the first thing on screen, so they load after it. React's own way of waiting
 // for code can hold a dialog back for 300 ms, so this only opens one once its code is there.
-let views: typeof import("./dialogs/views") | undefined;
-const dialogs = async () => (views ??= await import("./dialogs/views"));
+let views: typeof import("../dialogs/views") | undefined;
+const dialogs = async () => (views ??= await import("../dialogs/views"));
 
 const storageKey = "relay.session.v2";
 type Limits = [min: number, max: number];

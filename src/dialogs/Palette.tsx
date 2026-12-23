@@ -1,9 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { NoMatch } from "../Empty";
-import Avatar from "../Avatar";
-import { Finder, Option } from "../Finder";
-import { flat, showKey } from "../commands";
-import { branchOf } from "../repo";
+import { NoMatch } from "../ui/Empty";
+import Avatar from "../ui/Avatar";
+import { Finder, Option } from "../ui/Finder";
+import { flat, showKey } from "../app/commands";
+import { branchOf } from "../data/repo";
 import { Frame, Title } from "./Dialog";
 import type { Branch, ViewProps } from "../types";
 

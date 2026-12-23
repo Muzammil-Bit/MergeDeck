@@ -6,10 +6,10 @@ import MergeView from "./Merge";
 import Palette from "./Palette";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
-import { nameOf, plural, problem, short } from "../repo";
-import { type AvatarChoice, getSettings, setSettings, useSettings } from "../settings";
-import { flat, showKey } from "../commands";
-import type { Config as RepoConfig, Identity, Remote, Work, Worktree } from "../api";
+import { nameOf, plural, problem, short } from "../data/repo";
+import { type AvatarChoice, getSettings, setSettings, useSettings } from "../data/settings";
+import { flat, showKey } from "../app/commands";
+import type { Config as RepoConfig, Identity, Remote, Work, Worktree } from "../data/api";
 import type { Branch, FormConfig, Next, ViewArgs, ViewProps } from "../types";
 
 const join = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);

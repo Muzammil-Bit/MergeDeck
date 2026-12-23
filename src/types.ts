@@ -1,10 +1,10 @@
 // Shapes that several parts of the interface share. What Rust answers with is in api.ts.
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import type { Act } from "./actions";
-import type { Branch, Commit, Git, Project, Stash, Status, SyncAction, Undo, Work } from "./api";
-import type { CommandMenu, MenuDescription } from "./commands";
-import type { RepositoryCache } from "./desktop/cache";
-import type { Workspace } from "./workspace";
+import type { Act } from "./app/actions";
+import type { Branch, Commit, Git, Project, Stash, Status, SyncAction, Undo, Work } from "./data/api";
+import type { CommandMenu, MenuDescription } from "./app/commands";
+import type { RepositoryCache } from "./data/cache";
+import type { Workspace } from "./app/workspace";
 
 export type { Act, Branch, Commit, Project, Stash, Status, Undo, Workspace };
 

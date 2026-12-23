@@ -75,7 +75,7 @@ For an optimised build, run `npm run desktop:build`. The app ends up in `src-tau
 
 ## Development
 
-Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the interface, and Rust runs Git. The types in `src/api.ts` mirror what Rust sends, so change both together.
+Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the interface, and Rust runs Git. The types in `src/data/api.ts` mirror what Rust sends, so change both together.
 
 | Command | What it does |
 | --- | --- |

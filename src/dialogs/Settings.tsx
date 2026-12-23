@@ -2,10 +2,10 @@ import { type ComponentProps, type ComponentType, type KeyboardEvent, type React
 import { type LucideIcon, AppWindow, GitBranch, GitCommitHorizontal, FileDiff, FolderGit2, Palette, ShieldCheck } from "lucide-react";
 import { Form, Frame, Title } from "./Dialog";
 import Projects from "./Projects";
-import { Presence } from "./presence";
-import { problem } from "../repo";
-import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../settings";
-import type { Identity } from "../api";
+import { Presence } from "../ui/presence";
+import { problem } from "../data/repo";
+import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
+import type { Identity } from "../data/api";
 import type { Client, FormConfig, Next, NextDialog, OpenDialog, ViewArgs, ViewProps } from "../types";
 
 /** The names of all settings with this type of value. */

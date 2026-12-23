@@ -1,6 +1,6 @@
 // What goes to Rust and what comes back. This mirrors `Call` in src-tauri/src/api.rs and the
 // structs behind it, so a change there needs one here, too.
-import type { Patch, Range } from "./diff/model";
+import type { Patch, Range } from "../diff/model";
 import type { Settings } from "./settings";
 
 export interface Remote {

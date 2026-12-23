@@ -1,12 +1,12 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent, useEffect, useId, useMemo, useState } from "react";
 import { Archive, ArrowUp, Columns2, Ellipsis, Search, UserPlus, X } from "lucide-react";
-import Avatar, { Person } from "./Avatar";
-import Rows from "./Rows";
-import { Dnd } from "./dnd";
-import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
-import { signsOff } from "./actions";
-import { showDate, fullDate, useSettings } from "./settings";
-import type { Change, Comparison, OperationKind } from "./api";
+import Avatar, { Person } from "../ui/Avatar";
+import Rows from "../ui/Rows";
+import { Dnd } from "../app/dnd";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "../data/repo";
+import { signsOff } from "../app/actions";
+import { showDate, fullDate, useSettings } from "../data/settings";
+import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
   Act,
   Client,
@@ -22,7 +22,7 @@ import type {
   Stash,
   Status,
   Update,
-} from "./types";
+} from "../types";
 
 interface Props {
   client: Client;

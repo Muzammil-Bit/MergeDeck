@@ -1,13 +1,13 @@
 import { type MouseEvent, useState } from "react";
 import { Ellipsis } from "lucide-react";
-import { NoMatch } from "./Empty";
-import { Finder, Option } from "./Finder";
+import { NoMatch } from "../ui/Empty";
+import { Finder, Option } from "../ui/Finder";
 import { useBranches } from "./branches";
-import { isBusy, plural, webAddress } from "./repo";
-import { labelOf, refOf } from "./actions";
-import { showDate } from "./settings";
-import type { Switch } from "./api";
-import type { Act, Branch, BranchMode, Client, OpenMenu, Repo, TopMenu } from "./types";
+import { isBusy, plural, webAddress } from "../data/repo";
+import { labelOf, refOf } from "../app/actions";
+import { showDate } from "../data/settings";
+import type { Switch } from "../data/api";
+import type { Act, Branch, BranchMode, Client, OpenMenu, Repo, TopMenu } from "../types";
 
 const LIMIT = 80;
 

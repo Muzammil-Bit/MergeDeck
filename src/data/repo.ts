@@ -1,5 +1,5 @@
 import type { Change } from "./api";
-import type { KnownRepo, Problem, Repo } from "./types";
+import type { KnownRepo, Problem, Repo } from "../types";
 
 // How a repository's Git status is read by the interface.
 export const plural = (n: number, word: string) =>

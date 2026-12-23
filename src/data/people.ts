@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Commit } from "./api";
-import type { Client, Log } from "./types";
+import type { Client, Log } from "../types";
 
 // Profile pictures of commit authors by email. They are kept between starts, and looked up again after a week.
 // Someone without a picture is remembered too, so nobody is looked up over and over.

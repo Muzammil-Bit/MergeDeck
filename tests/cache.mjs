@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { RepositoryCache } from "../src/desktop/cache.ts";
+import { RepositoryCache } from "../src/data/cache.ts";
 
 const cache = new RepositoryCache(1024, 2);
 cache.put("1:a", "first");

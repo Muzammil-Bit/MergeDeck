@@ -2,17 +2,17 @@ import { Fragment, type ReactNode, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
 import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudUpload, LoaderCircle, type LucideIcon, RefreshCw, Settings, Tag } from "lucide-react";
-import Avatar from "./Avatar";
-import { NoMatch } from "./Empty";
+import Avatar from "../ui/Avatar";
+import { NoMatch } from "../ui/Empty";
 import BranchMenu from "./BranchMenu";
 import { usePreload } from "./branches";
-import { Dnd } from "./dnd";
-import { Finder, Option } from "./Finder";
-import RepoPicks from "./RepoPicks";
-import { deafWhen } from "./dialogs/presence";
-import { branchOf, plural, syncPlan, tracking } from "./repo";
-import { showDate } from "./settings";
-import type { SyncAction } from "./api";
+import { Dnd } from "../app/dnd";
+import { Finder, Option } from "../ui/Finder";
+import RepoPicks from "../ui/RepoPicks";
+import { deafWhen } from "../ui/presence";
+import { branchOf, plural, syncPlan, tracking } from "../data/repo";
+import { showDate } from "../data/settings";
+import type { SyncAction } from "../data/api";
 import type {
   Act,
   Branch,
@@ -24,7 +24,7 @@ import type {
   ProjectDraft,
   Repo,
   TopMenu,
-} from "./types";
+} from "../types";
 
 interface Props {
   client: Client;

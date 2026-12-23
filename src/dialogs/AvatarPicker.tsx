@@ -1,7 +1,7 @@
-import { Look, Picture, Tile, icons, suggested, tones } from "../Avatar";
+import { Look, Picture, Tile, icons, suggested, tones } from "../ui/Avatar";
 import type { ReactNode } from "react";
-import { useFound } from "../avatars";
-import type { AvatarChoice } from "../settings";
+import { useFound } from "../data/avatars";
+import type { AvatarChoice } from "../data/settings";
 import type { Repo } from "../types";
 
 function Pick({

@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Api, Report, SavedSettings, Work } from "../api";
+import type { Api, Report, SavedSettings, Work } from "./api";
 import type { Client, Loaded } from "../types";
 import { RepositoryCache } from "./cache";
 

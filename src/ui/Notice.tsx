@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import type { NoticeAction } from "./types";
+import type { NoticeAction } from "../types";
 
 export interface Message {
   text: string;

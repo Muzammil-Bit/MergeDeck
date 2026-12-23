@@ -1,8 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
-import { Art, NoMatch } from "../Empty";
-import Avatar from "../Avatar";
-import { nameOf, problem } from "../repo";
+import { Art, NoMatch } from "../ui/Empty";
+import Avatar from "../ui/Avatar";
+import { nameOf, problem } from "../data/repo";
 import type { FormConfig, MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
 
 // From this many repositories on, a search field is worth its space.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { problem } from "../repo";
+import { problem } from "../data/repo";
 import type { Client } from "../types";
 
 /** A picture in the working folder, or in the commit `at`. */

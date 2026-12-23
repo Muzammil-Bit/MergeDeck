@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import Empty, { type ArtName } from "./Empty";
-import { isBusy, plural, tracking } from "./repo";
-import type { Selection } from "./Side";
-import type { Act, Repo, Update } from "./types";
+import Empty, { type ArtName } from "../ui/Empty";
+import { isBusy, plural, tracking } from "../data/repo";
+import type { Selection } from "../sidebar/Side";
+import type { Act, Repo, Update } from "../types";
 
 // With nothing to commit, the next step is usually to sync.
 function Clean({ repo, act, sample }: { repo: Repo; act: Act; sample?: boolean }) {
