@@ -6,13 +6,14 @@ import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
 import Palette from "./Palette";
 import ProjectView from "./Project";
+import { NewPullRequest, Pulls } from "./Pulls";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
 import { guessName, nameOf, parentOf, plural, problem, short } from "../data/repo";
 import { type AvatarChoice, getSettings, setSettings, useSettings } from "../data/settings";
 import { flat, showKey } from "../app/commands";
 import type { Config as RepoConfig, Identity, Remote, Work, Worktree } from "../data/api";
-import type { Branch, FormConfig, Next, ViewArgs, ViewProps } from "../types";
+import type { Branch, FormConfig, FormOption, Next, ViewArgs, ViewProps } from "../types";
 
 const join = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);
 const list = (values: string[]) => values.map((value) => ({ value, label: value || "None" }));
@@ -22,6 +23,11 @@ const addressOf = (text: string) => (/^[\w.-]+\/[\w.-]+$/.test(text.trim()) ? `h
 
 export function Clone({ client, close, added, url = "" }: Pick<ViewProps, "client" | "close" | "added"> & ViewArgs["clone"]) {
   const { cloneFolder } = useSettings();
+  // Without an answer the address still works.
+  const [picks, setPicks] = useState<FormOption[]>([]);
+  useEffect(() => {
+    client.git("cloneable").then((found) => setPicks(found.map(({ name, url, site }) => ({ value: url, label: name, hint: site }))), () => {});
+  }, []);
   const config: FormConfig<{ url: string; path: string; branch: string }> = {
     title: "Clone a repository",
     fields: [
@@ -30,6 +36,8 @@ export function Clone({ client, close, added, url = "" }: Pick<ViewProps, "clien
         label: "Address",
         value: url,
         placeholder: "https://github.com/owner/name or owner/name",
+        hint: picks.length ? "Or type a part of the name to find it in your accounts." : undefined,
+        picks,
         change: (url: string, all) => ({ path: join(parentOf(all.path) || cloneFolder, guessName(url)) }),
       },
       {
@@ -529,4 +537,4 @@ export function Worktrees({
   );
 }
 
-export { Form, Add as add, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };
+export { Form, Add as add, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts, Pulls as pulls, NewPullRequest as newPull };

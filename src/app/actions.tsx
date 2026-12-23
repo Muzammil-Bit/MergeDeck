@@ -227,6 +227,7 @@ export function createActions(ctx: Context) {
     openTerminal: (repo: Repo) => openIn(repo, null, true),
     reveal: (repo: Repo, file: string | null = null) => quietly(git("reveal", { id: repo.id, file })),
     launch: (repo: Repo, file: string) => quietly(git("launch", { id: repo.id, file })),
+    showLog: () => quietly(git("showLog")),
     copy(text: string, what: string) {
       quietly(navigator.clipboard.writeText(text).then(() => notify(`Copied ${what}`)));
     },

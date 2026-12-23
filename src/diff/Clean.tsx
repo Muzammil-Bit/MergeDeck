@@ -1,6 +1,6 @@
-import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, GitPullRequest, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
-import { isBusy, plural, tracking, webAddress, working } from "../data/repo";
+import { hostOf, isBusy, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
 import { useFresh } from "../ui/fresh";
 import type { Act, Repo, Update } from "../types";
@@ -101,6 +101,7 @@ export default function Clean({ repo, act, update, sample }: { repo: Repo; act: 
             {tile(Code, editor, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
             {tile(Folder, folders, "Show in " + folders, keys.folder, () => act.reveal(repo))}
             {tile(SquareTerminal, "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
+            {hostOf(repo) && tile(GitPullRequest, "Pull requests", "Show pull requests", keys.pulls, () => act.openView("pulls"))}
             {host && tile(Globe, host, "View on the web", keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
           </>
         )}

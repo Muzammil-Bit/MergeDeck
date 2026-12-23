@@ -132,6 +132,13 @@ export function Choice<T extends string>({
   );
 }
 
+// A finished address needs no more help.
+function matching(picks: FormOption[] = [], typed: string) {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length || typed.includes("://")) return [];
+  return picks.filter((pick) => words.every((word) => pick.label.toLowerCase().includes(word))).slice(0, 6);
+}
+
 // Every type of field has its own type of value. The form starts all of them with a fitting one.
 function Input({
   field,
@@ -176,17 +183,27 @@ function Input({
             </button>
           </span>
         ) : (
-          <input
-            id={id}
-            type={type}
-            list={field.suggestions && id + "-list"}
-            placeholder={placeholder}
-            spellCheck={false}
-            autoComplete="off"
-            value={value}
-            onFocus={(e) => field.select && e.target.select()}
-            onChange={(e) => set(e.target.value)}
-          />
+          <>
+            <input
+              id={id}
+              type={type}
+              list={field.suggestions && id + "-list"}
+              placeholder={placeholder}
+              spellCheck={false}
+              autoComplete="off"
+              value={value}
+              onFocus={(e) => field.select && e.target.select()}
+              onChange={(e) => set(e.target.value)}
+            />
+            {matching(field.picks, value).map((pick) => (
+              <button type="button" key={pick.value} className="option" title={pick.value} onClick={() => set(pick.value)}>
+                <span className="names">
+                  <b>{pick.label}</b>
+                </span>
+                {pick.hint && <span className="meta">{pick.hint}</span>}
+              </button>
+            ))}
+          </>
         )
       }
     </Field>

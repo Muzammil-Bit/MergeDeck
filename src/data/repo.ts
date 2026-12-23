@@ -198,6 +198,13 @@ export interface Place {
   file?: string;
 }
 
+/** The website with pull requests that this repository belongs to. */
+export function hostOf(repo: Repo): "Azure DevOps" | "GitHub" | null {
+  const url = webAddress(repo);
+  const host = url && new URL(url).hostname;
+  return host === "dev.azure.com" ? "Azure DevOps" : host && /^(ssh\.)?github\./.test(host) ? "GitHub" : null;
+}
+
 /** GitHub knows the pictures of people. Other hosts' repositories keep the emails to themselves. */
 export const onGitHub = (repo: Repo) => !!repo.status?.remotes.some((r) => /^(?:\w+:\/\/)?(?:[^@/]*@)?(?:ssh\.)?github\.com[:/]/.test(r.url));
 

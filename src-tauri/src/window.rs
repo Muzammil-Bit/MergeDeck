@@ -1,5 +1,5 @@
 //! The commands the web view can call, the native menu and dialogs.
-use crate::{api, diff, git::R, repositories::Repositories, task};
+use crate::{api, diff, git::R, log, repositories::Repositories, task};
 use serde::Deserialize;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{
@@ -31,6 +31,12 @@ pub async fn call(app: AppHandle, key: Option<u32>, call: api::Call) -> R<Respon
                 task::scope(key, Box::new(report), work)
             }
         };
+        // Everything else with a code in front is a question and not a problem.
+        if let Err(e) = &result
+            && (!e.starts_with('[') || e.starts_with("[auth]"))
+        {
+            log::note(e);
+        }
         result.map(Response::new)
     })
     .await
