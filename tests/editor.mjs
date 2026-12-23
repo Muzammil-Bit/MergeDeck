@@ -151,42 +151,44 @@ function mouse(kind, el, x, y) {
     new w.MouseEvent(kind, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }),
   );
 }
-async function drag(source, x, y, end = () => mouse("mouseup", d, x, y)) {
+// Expects the zone of the preview, "blocked" where nothing fits, or null outside of every pane.
+async function drag(source, x, y, expected) {
+  const preview = () =>
+    $(".dropzone")?.dataset.zone ?? (d.documentElement.dataset.drag === "blocked" ? "blocked" : null);
   mouse("mousedown", source, 500, 500);
-  await wait();
   mouse("mousemove", d, 520, 520);
-  await wait();
+  await until(() => $(".dragchip"));
   mouse("mousemove", d, x, y);
-  await wait();
-  assert.ok($(".dragchip"), "Expected a drag preview");
-  const zone = $(".dropzone")?.dataset.zone;
+  // The chip follows the pointer, so its place tells that the move has been drawn.
+  await until(() => $(".dragchip").parentElement.style.transform.startsWith(`translate3d(${x - 500}px, ${y - 500}px`));
+  // The preview follows a moment after the chip. Give a wrong one the time to show up.
+  if (expected) await until(() => preview() === expected);
+  else await wait();
+  assert.equal(preview(), expected);
   const target = $(".dropzone")?.style.cssText;
-  end();
-  await wait();
-  assert.equal($(".dragchip"), null);
-  assert.equal($(".dropzone"), null);
+  mouse("mouseup", d, x, y);
+  await until(() => !$(".dragchip") && !$(".dropzone"));
   if (target)
     assert.ok(
       $$(".slot").some((s) => s.style.cssText === target),
       "The drop lands where the preview was",
     );
-  return zone;
 }
 const handle = (name) => $(`.pane[aria-label="${name}"] .head`);
 const source = (name) => row(name).querySelector("button");
-assert.equal(await drag(source("Landing page"), 1100, 1390), "bottom");
+await drag(source("Landing page"), 1100, 1390, "bottom");
 assert.deepEqual(panes(), ["Admin panel", "Landing page", "Mobile app"]);
-assert.equal(await drag(handle("Mobile app"), 1100, 1100), "center");
+await drag(handle("Mobile app"), 1100, 1100, "center");
 assert.deepEqual(panes(), ["Mobile app", "Landing page", "Admin panel"]);
-assert.equal(await drag(handle("Landing page"), 1390, 1200), "right");
+await drag(handle("Landing page"), 1390, 1200, "right");
 assert.deepEqual(panes(), ["Mobile app", "Admin panel", "Landing page"]);
-assert.equal(await drag(handle("Mobile app"), 700, 700), undefined);
+await drag(handle("Mobile app"), 700, 700, null);
 assert.equal(panes().length, 3);
 w.resizeEditor(610, 900);
 await wait();
 // Too narrow for three columns.
-assert.equal(await drag(handle("Mobile app"), 1390, 1200), undefined);
-assert.match($(".notice").textContent, /Not enough room/);
+await drag(handle("Mobile app"), 1390, 1200, "blocked");
+await until(() => /Not enough room/.test($(".notice")?.textContent));
 w.resizeEditor(1440, 900);
 await wait();
 
