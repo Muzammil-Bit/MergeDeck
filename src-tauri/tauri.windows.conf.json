@@ -1,0 +1,17 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "app": {
+    "windows": [
+      {
+        "title": "Merge Deck",
+        "create": false,
+        "decorations": false,
+        "backgroundColor": "#191b1e",
+        "width": 1240,
+        "height": 800,
+        "minWidth": 700,
+        "minHeight": 480
+      }
+    ]
+  }
+}

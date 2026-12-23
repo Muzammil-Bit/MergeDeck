@@ -13,7 +13,7 @@ export interface OpenedMenu {
   anchor: Element | { getBoundingClientRect: () => Omit<DOMRect, "toJSON"> };
 }
 
-function Items({ items }: { items: MenuItems }): ReactNode {
+export function Items({ items }: { items: MenuItems }): ReactNode {
   return items.map((item, i) => {
     if (!item) return i > 0 && items[i - 1] && i < items.length - 1 && <hr key={i} />;
     if (item.items)

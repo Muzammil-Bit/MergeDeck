@@ -37,7 +37,14 @@ export function Frame({
     box.current?.querySelector<HTMLElement>(".primary:enabled") ??
     true);
   return (
-    <Base.Root open={!closing} onOpenChange={(open) => !open && close()} onOpenChangeComplete={(open) => !open && gone?.()}>
+    <Base.Root
+      open={!closing}
+      onOpenChange={(open, { event }) => {
+        // Moving the window is no answer to the dialog.
+        if (!open && !(event.target instanceof Element && event.target.closest(".titlebar"))) close();
+      }}
+      onOpenChangeComplete={(open) => !open && gone?.()}
+    >
       <Base.Portal>
         <Base.Backdrop forceRender={over} className={"backdrop" + (swap ? " swap" : "") + (over ? " over" : "")} />
         <Base.Popup
