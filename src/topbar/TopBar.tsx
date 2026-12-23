@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudUpload, GitBranch, LoaderCircle, type LucideIcon, RefreshCw, Tag } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudAlert, CloudUpload, GitBranch, LoaderCircle, type LucideIcon, RefreshCw, Tag } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import BranchMenu from "./BranchMenu";
 import ProjectMenu, { type ProjectMenuProps } from "./ProjectMenu";
@@ -117,6 +117,8 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
     t.ahead > 0 && `${plural(t.ahead, "commit")} to push to ${t.target}`,
     t.behind > 0 && `${plural(t.behind, "commit")} to pull from ${t.target}`,
   ].filter(Boolean).join("\n");
+  const unchecked = (all ? reachable : [repo]).filter((r) => r.unchecked);
+  const missed = unchecked.map((r) => `${r.name}: ${r.unchecked}`).join("\n");
   const again = { icon: RefreshCw, label: "Fetch" };
   const done = { icon: Check, label: "Up to date" };
   let main: Main;
@@ -124,6 +126,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   else if (all) {
     if (plan.push.length) main = { icon: ArrowUp, ...everything("push", plan.push) };
     else if (plan.pull.length) main = { icon: ArrowDown, ...everything("pull", plan.pull) };
+    else if (missed) main = { icon: CloudAlert, label: "Fetch failed", title: missed, run: () => sync(unchecked, "fetch") };
     else if (reachable.length) main = { ...(fresh && !plan.stuck.length ? done : again), title: `Fetch ${reachable.map((r) => r.name).join(", ")}`, run: fetchAll };
     else main = { icon: RefreshCw, label: "No remote", title: "Nothing to sync with" };
   } else if (t.behind)
@@ -131,6 +134,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   else if (t.ahead) main = { icon: ArrowUp, label: "Push " + t.ahead.toLocaleString(), title: counts, action: "push" };
   else if (t.canSync && !t.published)
     main = { icon: CloudUpload, label: "Publish branch", title: `${repo.status!.branch} is not on ${t.remote} yet`, action: "publish" };
+  else if (t.remote && missed) main = { icon: CloudAlert, label: "Fetch failed", title: missed, action: "fetch" };
   else if (t.remote) main = { ...(fresh && t.published ? done : again), title: `Fetch ${t.remote}\n${fetched}`, action: "fetch" };
   else main = { icon: RefreshCw, label: repo.status ? "No remote" : "Fetch", title: repo.status ? "Nothing to sync with" : "" };
   const Icon = main.icon;

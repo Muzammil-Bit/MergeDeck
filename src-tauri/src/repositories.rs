@@ -136,6 +136,16 @@ impl Repositories {
         save(&self.beside("settings.json"), settings)
     }
 
+    pub fn roots(&self) -> Vec<PathBuf> {
+        self.roots
+            .lock()
+            .unwrap()
+            .iter()
+            .flatten()
+            .cloned()
+            .collect()
+    }
+
     pub fn get(&self, id: usize) -> R<PathBuf> {
         let root = self.roots.lock().unwrap().get(id).cloned().flatten();
         root.ok_or_else(|| "Unknown repository".into())

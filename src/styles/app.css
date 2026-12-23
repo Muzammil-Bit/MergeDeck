@@ -2650,6 +2650,43 @@ input[type="checkbox"].switch:checked {
   color: var(--text);
   white-space: pre-wrap;
 }
+.pulls header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+}
+.pulls h3 {
+  margin: 0;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pulls .option {
+  margin-inline: -8px;
+}
+.pulls .names {
+  flex: 1;
+}
+.pulls .state {
+  flex: none;
+  color: var(--dim);
+}
+.pulls .state.good {
+  color: var(--green);
+}
+.pulls .state.bad {
+  color: var(--red);
+}
+.pulls .state.wait {
+  color: var(--amber);
+}
+.pulls .dim {
+  color: var(--dim);
+}
+.dialog-text p {
+  white-space: pre-line;
+}
 .names-list {
   margin: 0 0 8px;
   padding: 0;

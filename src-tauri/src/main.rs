@@ -11,6 +11,8 @@ mod conflict;
 mod diff;
 mod git;
 mod history;
+mod hosting;
+mod log;
 mod repositories;
 mod setup;
 mod shell;
@@ -80,6 +82,8 @@ fn main() {
             };
             #[cfg(not(feature = "benchmark"))]
             let path = app.path().app_data_dir()?.join("repositories.json");
+            #[cfg(not(feature = "benchmark"))]
+            log::start(app.path().app_log_dir()?);
             app.manage(repositories::Repositories::load(path)?);
             let handle = app.handle().clone();
             shell::listen(move |question| {

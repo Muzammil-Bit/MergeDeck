@@ -42,6 +42,10 @@ Read one history or all of them in one list, where the same change in several re
 
 ![The history of a whole project, with a commit that was made in three repositories](docs/screenshots/history.webp)
 
+### Pull requests that belong together
+
+See the open pull requests of every repository with their reviews, checks and policies, on Azure DevOps and GitHub. Open one for each repository on the same branch in a single step, and they link to each other. Approve, merge, or let them merge by themselves once everything is done.
+
 ### Always know the next step
 
 With nothing left to commit, Merge Deck offers what makes sense now: pull, push, publish the branch or look for new commits. Your editor, terminal, folder, website and stashes are one click away.
@@ -58,7 +62,7 @@ Undo the last commit, a discard or a reset. Resolve merge conflicts one at a tim
 - **Always current.** Changes from your editor or terminal show up by themselves.
 - **Made for the keyboard.** <kbd>⌘K</kbd> finds any action, <kbd>⌘P</kbd> any repository, <kbd>⌘B</kbd> any branch and <kbd>⌘L</kbd> any file or commit in the list.
 - **Your own Git.** It uses the Git you have installed, with your hooks, credentials and settings.
-- **No account.** Your code goes only to your own remotes. To show profile pictures, the history asks GitHub using the email addresses of commit authors.
+- **No account.** Your code goes only to your own remotes. Pull requests and the search for repositories to clone ask Azure DevOps or GitHub directly. To show profile pictures in repositories on GitHub, the history asks GitHub using the email addresses of commit authors. You can turn that off in the settings.
 
 It also covers stashes, tags, worktrees, rebasing, image diffs, Git LFS, co-authors, and light and dark themes.
 
@@ -79,6 +83,20 @@ Not ready to open your own work? Choose **Try a sample project** on the first sc
 
 For an optimised build, run `npm run desktop:build`. The app ends up in `src-tauri/target/release`.
 
+## Signing in to Azure DevOps and GitHub
+
+Usually there is nothing to do. Merge Deck tries these in order:
+
+1. An access token you saved in **Pull requests**. It is kept in the password store Git uses.
+2. The command line tools: `az login` for Azure DevOps, or the `AZURE_DEVOPS_EXT_PAT` variable, and `gh auth login` for GitHub.
+3. The password or token Git uses for the remote.
+
+If Git has no sign-in of its own for an `https` remote, it borrows one of the first two to fetch and push. Requests to the websites need `curl`, which macOS and Windows include.
+
+## If something goes wrong
+
+**Help > Show Log File** opens a list of recent problems. It stays on your computer, and passwords in addresses are left out.
+
 ## Development
 
 Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the interface, and Rust runs Git. The types in `src/data/api.ts` mirror what Rust sends, so change both together.
@@ -90,8 +108,13 @@ Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the in
 | `npm run typecheck` | Checks the types of the interface |
 | `npm test` | Checks the types, builds the interface and runs its tests |
 | `cargo test` | Tests the Git backend. Run it in `src-tauri` |
+| `npx tauri build` | Builds an app and an installer |
 | `npm run bench` | Measures start-up, file switching and memory |
 | `npm run screenshots` | Takes the pictures on this page again. It needs Google Chrome |
+
+### Releases
+
+A tag such as `v0.2.0` builds the Mac app and adds it to a draft release on GitHub. It has to match the version in `src-tauri/tauri.conf.json`. To sign and notarise it, add these secrets to the repository: `APPLE_CERTIFICATE` (a Developer ID certificate as base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`.
 
 ## License
 

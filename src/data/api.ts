@@ -214,6 +214,54 @@ export interface Folders {
   folders: { name: string; repo: boolean }[];
 }
 
+export type PullWay = "merge" | "squash" | "rebase";
+export interface Pull {
+  number: number;
+  title: string;
+  body: string;
+  url: string;
+  author: string;
+  mine: boolean;
+  /** Approved by the person who is signed in. */
+  approved: boolean;
+  source: string;
+  target: string;
+  /** The last commit. Approving and merging only work for what was on screen. */
+  head: string;
+  draft: boolean;
+  /** It comes from a copy of the repository. */
+  fork: boolean;
+  review: "none" | "approved" | "changes";
+  checks: { name: string; state: "ok" | "waiting" | "failed"; optional: boolean }[];
+  conflicts: boolean;
+  /** It merges by itself once everything is fine. */
+  auto: boolean;
+}
+
+export interface Pulls {
+  site: "Azure DevOps" | "GitHub";
+  /** Where the sign-in came from. */
+  from: "saved" | "cli" | "git" | null;
+  list: Pull[];
+  ways: PullWay[];
+  canWait: boolean;
+  more: boolean;
+}
+
+export interface NewPull {
+  title: string;
+  body: string;
+  source: string;
+  target: string;
+  draft: boolean;
+  workItems: number[];
+}
+
+export type PullStep =
+  | { do: "approve" | "hold" | "close" | "reopen" | "ready" }
+  | { do: "merge"; way: PullWay; tidy: boolean; wait: boolean }
+  | { do: "describe"; body: string };
+
 /** Earlier versions stored `autoFetch` instead of `fetchEvery`. */
 export type SavedSettings = Partial<Settings> & { autoFetch?: boolean };
 
@@ -255,6 +303,8 @@ export interface Api {
   browse(args: { url: string }): null;
   answer(args: { key: number; value: string | null }): null;
   cancel(args: { key: number }): null;
+  report(args: { text: string }): null;
+  showLog(args?: {}): null;
   look(args: Id): { pictures: string[]; kind: string | null };
 
   // Local work
@@ -303,6 +353,16 @@ export interface Api {
   addWorktree(args: Id & { path: string; branch: string; create: boolean }): number;
   moveWorktree(args: Id & { path: string; to: string }): null;
   removeWorktree(args: Id & { path: string; force: boolean }): null;
+
+  // The website of a remote
+  pulls(args: Id & { remote: string }): Pulls;
+  createPull(args: Id & { remote: string; new: NewPull }): { number: number; url: string };
+  /** False when the website is still working on it. */
+  actOnPull(args: Id & { remote: string; number: number; head: string; step: PullStep }): boolean;
+  /** False when the token is forgotten at the end. */
+  saveToken(args: Id & { remote: string; token: string }): boolean;
+  forgetToken(args: Id & { remote: string }): null;
+  cloneable(args?: {}): { name: string; url: string; site: string }[];
 
   // History
   history(

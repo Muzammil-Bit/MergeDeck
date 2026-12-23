@@ -1,4 +1,4 @@
-import { commitPlan, isBusy, syncPlan, tracking, webAddress } from "../data/repo";
+import { commitPlan, hostOf, isBusy, syncPlan, tracking, webAddress } from "../data/repo";
 import { editorName, getSettings, setSettings } from "../data/settings";
 import type { Change } from "../data/api";
 import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "../types";
@@ -65,7 +65,7 @@ const roles = (...names: (string | null)[]) => names.map((role) => (role ? { rol
 /** Goes to the search field above the list that is open. */
 export const listKey = "CmdOrCtrl+L";
 /** Shortcuts that are also written next to buttons. */
-export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", stashes: "CmdOrCtrl+Alt+3" };
+export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", pulls: "CmdOrCtrl+Alt+R", stashes: "CmdOrCtrl+Alt+3" };
 
 // One list of everything the app can do. The menu bar, the shortcuts and the help all read it,
 // so they always agree. `key` is written the way native menus want it.
@@ -179,6 +179,9 @@ export function createCommands(app: App): CommandMenu[] {
         command("deleteBranch", "Delete…", "CmdOrCtrl+Shift+D", () => act.deleteBranch(repo, own), busy || !branch),
         line,
         real(command("update", "Update from Default Branch…", "CmdOrCtrl+Shift+U", () => act.updateFromMain(repo), busy || !branch)),
+        real(command("pulls", "Pull Requests…", keys.pulls, () => openView("pulls"), !group.some(hostOf))),
+        real(command("newPull", "New Pull Request…", null, () => openView("newPull", { repo }), busy || !branch || !hostOf(repo))),
+        line,
         real(command("compare", "Compare with a Branch…", "CmdOrCtrl+Shift+B", () => pickBranch("compare"), !status || status.unborn)),
         real(command("merge", "Merge into Current Branch…", "CmdOrCtrl+Shift+M", () => pickBranch("merge"), busy || !branch)),
         real(command("squash", "Squash and Merge into Current Branch…", "CmdOrCtrl+Shift+K", () => pickBranch("squash"), busy || !branch)),
@@ -201,7 +204,10 @@ export function createCommands(app: App): CommandMenu[] {
     mac && { text: "Window", items: [{ role: "minimize" }, { role: "zoom" }] },
     {
       text: "Help",
-      items: [command("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/", () => openView("shortcuts"))],
+      items: [
+        command("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/", () => openView("shortcuts")),
+        real(command("log", "Show Log File", null, act.showLog)),
+      ],
     },
   ].filter(Boolean);
 }

@@ -7,6 +7,8 @@ use crate::{
     diff::{self, Ranges, Target, View},
     git::{self, R},
     history,
+    hosting::{self, NewPull, Step},
+    log,
     repositories::{self, Project, Repositories},
     setup, shell, task,
     undo::{self, Undo},
@@ -81,6 +83,11 @@ pub enum Call {
     Cancel {
         key: u32,
     },
+    /// The interface ran into a problem of its own.
+    Report {
+        text: String,
+    },
+    ShowLog {},
     // Local work
     Status {
         id: usize,
@@ -255,6 +262,33 @@ pub enum Call {
         path: String,
         force: bool,
     },
+    // The website of a remote
+    Pulls {
+        id: usize,
+        remote: String,
+    },
+    CreatePull {
+        id: usize,
+        remote: String,
+        new: NewPull,
+    },
+    ActOnPull {
+        id: usize,
+        remote: String,
+        number: u64,
+        head: String,
+        step: Step,
+    },
+    SaveToken {
+        id: usize,
+        remote: String,
+        token: String,
+    },
+    ForgetToken {
+        id: usize,
+        remote: String,
+    },
+    Cloneable {},
     // History
     History {
         id: usize,
@@ -422,6 +456,16 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         }
 
         Call::Look { id } => json(avatar::look(&at(id)?)?),
+        Call::Report { text } => {
+            log::note(&format!("Interface: {text}"));
+            json(())
+        }
+        Call::ShowLog {} => {
+            let file = log::file().filter(|file| file.exists());
+            json(shell::reveal(
+                &file.ok_or("Nothing went wrong so far, so there is no log.")?,
+            )?)
+        }
         Call::Status { id } => json(overview(&at(id)?)?),
         Call::Diff {
             id,
@@ -536,6 +580,21 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         Call::RemoveWorktree { id, path, force } => {
             json(branches::remove_worktree(&at(id)?, &path, force)?)
         }
+
+        Call::Pulls { id, remote } => json(hosting::pulls(&at(id)?, &remote)?),
+        Call::CreatePull { id, remote, new } => json(hosting::create(&at(id)?, &remote, &new)?),
+        Call::ActOnPull {
+            id,
+            remote,
+            number,
+            head,
+            step,
+        } => json(hosting::act(&at(id)?, &remote, number, &head, &step)?),
+        Call::SaveToken { id, remote, token } => {
+            json(hosting::save_token(&at(id)?, &remote, &token)?)
+        }
+        Call::ForgetToken { id, remote } => json(hosting::forget_token(&at(id)?, &remote)?),
+        Call::Cloneable {} => json(hosting::cloneable(store)?),
 
         Call::History {
             id,

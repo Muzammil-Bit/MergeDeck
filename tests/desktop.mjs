@@ -27,7 +27,7 @@ const statusOf = (branch, files = [], more = {}) => ({
   upstream: "origin/" + branch,
   ahead: 0,
   behind: 0,
-  remotes: [{ name: "origin", url: "https://example.invalid/one.git" }],
+  remotes: [{ name: "origin", url: "https://github.com/team/one.git" }],
   fetched: null,
   operation: null,
   last: null,
@@ -628,12 +628,13 @@ assert.deepEqual(projects, savedProjects);
 assert.equal($(".project b").textContent, "Pair");
 window.close();
 
-async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null } = {}) {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {} } = {}) {
   const heard = [];
   const w = boot({ "relay.session.v2": saved }, async (command, params) => {
     if (command !== "call") return 1;
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
+    if (answers[cmd]) return plain((await answers[cmd](args)) ?? null);
     if (cmd === "load") {
       if (list instanceof Error) throw list;
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
@@ -712,6 +713,124 @@ for (const [status, title, text, asks] of [
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();
+}
+// A look at the remote that failed must not pass for good news.
+{
+  let down = true;
+  const sync = () => {
+    if (down) throw "[auth] Authentication failed";
+  };
+  const blind = await reopen(null, ["/src/One"], [], { status: github, answers: { sync } });
+  await blind.until(() => blind.$(".now h2")?.textContent === "Up to date");
+  blind.$(".now button").click();
+  await blind.until(() => blind.$(".now h2").textContent === "Could not look for new commits");
+  assert.match(blind.$(".now").textContent, /origin did not accept your sign-in/);
+  assert.equal(blind.$(".sync b").textContent, "Fetch failed");
+  down = false;
+  blind.$(".now button").click();
+  await blind.until(() => blind.$(".now h2").textContent === "Up to date");
+  blind.w.close();
+}
+// Pull requests of all repositories in one place, and new ones for all of them at once.
+{
+  const pull = (number, more) => ({
+    number, title: "Pull " + number, body: "", url: "https://github.com/a/b/pull/" + number, author: "Sara", mine: false, approved: false,
+    source: "topic", target: "main", head: "c".repeat(40), draft: false, fork: false, review: "none", checks: [], conflicts: false, auto: false, ...more,
+  });
+  const lint = (state, optional = false) => ({ name: "lint", state, optional });
+  const lists = {
+    0: [pull(1, { source: "other", checks: [lint("failed")] }), pull(2, { review: "approved", checks: [lint("ok"), lint("failed", true)] })],
+    1: [],
+  };
+  let signed = false;
+  let refuseFirst = true;
+  let arrive;
+  const late = new Promise((resolve) => (arrive = resolve));
+  const team = await reopen(null, ["/src/One", "/src/Two", "/src/Three"], [{ id: 1, name: "Team", repos: [0, 1, 2] }], {
+    answers: {
+      async status({ id }) {
+        if (id === 2) await late;
+        return statusOf("topic", [], { ...github, upstream: "origin/topic", ahead: 1 });
+      },
+      pulls: ({ id }) => {
+        if (id === 2) throw "Azure is down";
+        if (id === 1 && !signed) throw "[signin] GitHub needs a sign-in that can see b.";
+        return { site: "GitHub", from: "cli", list: lists[id], ways: ["squash", "merge"], canWait: true, more: false };
+      },
+      saveToken: ({ token }) => (signed = token === "secret"),
+      actOnPull: () => true,
+      branches: ({ id }) => ({ main: id === 2 ? "topic" : "main", list: [] }),
+      compare: () => ({ hash: "", ahead: 1, behind: 0, conflicts: [] }),
+      details: () => ({ message: "Add search\n\nPeople asked for it", committer: "", email: "", time: 0, files: [] }),
+      createPull: ({ id }) => {
+        if (id === 1 && refuseFirst) throw "Try later";
+        return { number: 10 + id, url: "https://github.com/a/b/pull/1" + id };
+      },
+    },
+  });
+  const sent = (cmd) => plain(team.heard.filter(([name]) => name === cmd).map(([, args]) => args));
+  await team.until(() => team.$$("[data-repo]").length === 3 && team.$(".sync b")?.textContent === "Push 1");
+  const open = () => team.press("r", { metaKey: true, altKey: true, code: "KeyR" });
+  open();
+  await team.until(() => team.$$(".pulls .option").length === 2 && team.byText(".pulls p", "needs a sign-in"));
+  // One that Git is still reading joins later.
+  assert.equal(team.$('.pulls [role="alert"]'), null);
+  arrive();
+  await team.until(() => team.$('.pulls [role="alert"]'));
+  const rows = () => team.$$(".pulls .option").map((o) => [o.querySelector("b").textContent, o.querySelector(".state").textContent]);
+  assert.deepEqual(rows(), [["Pull 2", "Approved"], ["Pull 1", "1 check failed"]], "The current branch comes first, optional checks do not count");
+  assert.match(team.$('.pulls [role="alert"]').textContent, /Azure is down/);
+  // Signing in leads back to the list.
+  team.byText(".pulls button", "Sign in…").click();
+  await team.until(() => team.$('.dialog input[type="password"]'));
+  team.type(team.$('.dialog input[type="password"]'), "secret");
+  await team.until(() => !team.$(".dialog .primary").disabled);
+  team.$(".dialog .primary").click();
+  await team.until(() => team.byText(".pulls p", "Nothing is open"));
+  // Merging says what is missing and only merges what was on screen.
+  await team.until(() => rows().length === 2);
+  team.$$(".pulls .option")[1].click();
+  await team.until(() => team.byText('[role="menuitem"]', "Merge…"));
+  team.byText('[role="menuitem"]', "Merge…").click();
+  await team.until(() => /Not done yet: lint/.test(team.$(".dialog-text")?.textContent));
+  team.$(".dialog .primary").click();
+  await team.until(() => sent("actOnPull").length);
+  assert.deepEqual(sent("actOnPull")[0], { id: 0, remote: "origin", number: 1, head: "c".repeat(40), step: { do: "merge", way: "squash", tidy: true, wait: true } });
+  // The new ones: one failure is named and does not stop the other.
+  await team.until(() => team.byText(".dialog .primary", "New pull request…"));
+  team.byText(".dialog .primary", "New pull request…").click();
+  await team.until(() => team.byText(".dialog-title", "New pull requests for topic"));
+  assert.match(team.$(".dialog-text").textContent, /pushed first.*Three: topic is the default branch/s);
+  assert.deepEqual([team.$(".dialog input").value, team.$(".dialog textarea").value], ["Add search", "People asked for it"]);
+  team.$(".dialog .primary").click();
+  await team.until(() => /Opened 1 pull request\s*Two: Try later/.test(team.$(".notice")?.textContent));
+  assert.deepEqual(sent("sync").map((s) => s.action), ["push", "push"]);
+  assert.deepEqual(sent("createPull")[0].new, { title: "Add search", body: "People asked for it", source: "topic", target: "main", draft: false, workItems: [] });
+  // Those that belong together link to each other.
+  refuseFirst = false;
+  open();
+  await team.until(() => team.byText(".dialog .primary:enabled", "New pull request…"));
+  team.byText(".dialog .primary", "New pull request…").click();
+  await team.until(() => team.byText(".dialog-title", "New pull requests for topic"));
+  team.$(".dialog .primary").click();
+  await team.until(() => sent("actOnPull").length === 3);
+  assert.match(sent("actOnPull")[2].step.body, /People asked for it\n\nBelongs together with:\n- .*pull\/1\d\n- .*pull\/1\d/);
+  await team.until(() => /Opened 2 pull requests/.test(team.$(".notice")?.textContent));
+  team.w.close();
+}
+// Cloning finds repositories by a part of their name.
+{
+  const picks = [{ name: "Filo/api", url: "https://dev.azure.com/o/Filo/_git/api", site: "Azure DevOps" }, { name: "me/web", url: "https://github.com/me/web.git", site: "GitHub" }];
+  const finder = await reopen(null, ["/src/One"], [], { answers: { cloneable: () => picks } });
+  await finder.until(() => finder.$(".pane"));
+  finder.press("o", { metaKey: true, shiftKey: true });
+  await finder.until(() => /in your accounts/.test(finder.$(".dialog")?.textContent));
+  assert.equal(finder.$(".dialog .option"), null);
+  finder.type(finder.$(".dialog input"), "filo ap");
+  await finder.until(() => finder.$$(".dialog .option").length === 1);
+  finder.$(".dialog .option").click();
+  await finder.until(() => finder.$(".dialog input").value === picks[0].url && !finder.$(".dialog .option"));
+  finder.w.close();
 }
 // A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });

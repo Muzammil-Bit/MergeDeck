@@ -40,7 +40,7 @@ A change that works where you tested it is often missing somewhere else. Before 
 
 ## Verifying
 
-There is no CI, so nothing catches what you skip.
+GitHub runs the tests on Linux for every pull request. The app is mainly used on macOS, so run them there as well.
 
 - While working, run `npm run typecheck` or a single Rust test with `cargo test <name>` in `src-tauri`.
 - Before calling code work done, run both `npm test` and `cargo test`. They don't depend on each other, so run them at the same time. Changes to docs alone need neither.
@@ -58,7 +58,7 @@ There is no CI, so nothing catches what you skip.
 - `src/sidebar`, `src/topbar`, `src/dialogs`: code for each area of the screen
 - `src/ui`: small pieces shared between areas
 - `src/styles/app.css`: all styles and theme colors
-- `src-tauri/src`: the Git backend, by topic. `git.rs` runs Git, `api.rs` receives requests, `task.rs` handles progress and cancelling
+- `src-tauri/src`: the Git backend, by topic. `git.rs` runs Git, `hosting.rs` talks to Azure DevOps and GitHub, `api.rs` receives requests, `task.rs` handles progress and cancelling
 - `tests`: interface tests. Backend tests are mostly in `src-tauri/src/tests.rs`
 
 ## Taste

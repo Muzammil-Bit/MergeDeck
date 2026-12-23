@@ -162,9 +162,11 @@ const faceOf = (email: string) => email && `https://avatars.githubusercontent.co
 // Rows come and go while scrolling, so remember who has a picture. Failed ones are tried again.
 const faces = new Map<string, boolean>();
 
+// `known` says that the repository is on GitHub, so the emails in it are no news there.
 // People get their profile picture, and their initials until it is there. The colour follows the email, so one person keeps it under different names.
-export const Person = memo(function Person({ name, email }: { name: string; email: string }) {
-  const url = faceOf(email);
+export const Person = memo(function Person({ name, email, known }: { name: string; email: string; known: boolean }) {
+  const { faces: wanted } = useSettings();
+  const url = known && wanted ? faceOf(email) : "";
   const [face, setFace] = useState(() => faces.get(url));
   const loaded = (e: SyntheticEvent<HTMLImageElement>) => {
     faces.set(url, e.currentTarget.naturalWidth <= FACE);

@@ -251,7 +251,7 @@ fn mac_app(name: &str) -> Option<PathBuf> {
     .find(|app| app.exists())
 }
 
-fn on_path(name: &str) -> Option<PathBuf> {
+pub fn on_path(name: &str) -> Option<PathBuf> {
     if name.is_empty() {
         return None;
     }

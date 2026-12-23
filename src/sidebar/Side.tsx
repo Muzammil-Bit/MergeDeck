@@ -4,7 +4,7 @@ import Avatar, { Person } from "../ui/Avatar";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
 import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
-import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "../data/repo";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, showKey } from "../app/commands";
 import { editorName, showDate, fullDate, useSettings } from "../data/settings";
@@ -896,7 +896,7 @@ function CommitRow({
           onClick={onSelect}
           onContextMenu={onMenu}
         >
-          <Person name={item.author} email={item.email} />
+          <Person name={item.author} email={item.email} known={onGitHub(repo)} />
           <span className="names">
             <span>{mark(item.title, repo.search.trim())}</span>
             <small>
@@ -1047,7 +1047,7 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
                   ]);
                 }}
               >
-                <Person name={commit.author} email={commit.email} />
+                <Person name={commit.author} email={commit.email} known={parts.some((p) => onGitHub(p.repo))} />
                 <span className="names">
                   <span>{mark(commit.title, search.trim())}</span>
                   <small>

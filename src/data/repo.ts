@@ -63,6 +63,7 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }: Know
     switching: null,
     syncing: null,
     checked: null,
+    unchecked: null,
     failure: null,
     // Takes back the last thing that was discarded, dropped or reset.
     undo: null,
@@ -197,6 +198,16 @@ export interface Place {
   file?: string;
 }
 
+/** The website with pull requests that this repository belongs to. */
+export function hostOf(repo: Repo): "Azure DevOps" | "GitHub" | null {
+  const url = webAddress(repo);
+  const host = url && new URL(url).hostname;
+  return host === "dev.azure.com" ? "Azure DevOps" : host && /^(ssh\.)?github\./.test(host) ? "GitHub" : null;
+}
+
+/** GitHub knows the pictures of people. Other hosts' repositories keep the emails to themselves. */
+export const onGitHub = (repo: Repo) => !!repo.status?.remotes.some((r) => /^(?:\w+:\/\/)?(?:[^@/]*@)?(?:ssh\.)?github\.com[:/]/.test(r.url));
+
 // The page of a repository, commit, branch or file on the website that hosts it.
 export function webAddress(repo: Repo, { commit, branch, file }: Place = {}) {
   const { remote } = tracking(repo);
@@ -207,7 +218,10 @@ export function webAddress(repo: Repo, { commit, branch, file }: Place = {}) {
     );
   if (!found) return null;
   let [, host, path] = found;
-  const azure = /^(?:ssh\.)?dev\.azure\.com$/.test(host);
+  // Azure DevOps has an older address for the same place, where the organisation is part of the host.
+  const old = /^(?:vs-ssh|([\w-]+))\.visualstudio\.com$/.exec(host);
+  if (old?.[1]) path = `${old[1]}/${path.replace(/^DefaultCollection\//i, "")}`;
+  const azure = !!old || /^(?:ssh\.)?dev\.azure\.com$/.test(host);
   if (azure) {
     host = "dev.azure.com";
     path = path.replace(/^v3\/([^/]+)\/([^/]+)\//, "$1/$2/_git/");

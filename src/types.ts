@@ -73,6 +73,8 @@ export interface Repo extends Draft {
   syncing: SyncAction | null;
   /** When somebody last fetched or pulled, in milliseconds. Null once another sync or a problem came after. */
   checked: number | null;
+  /** Why the last look at the remote failed. What is known about it may be out of date. */
+  unchecked: string | null;
   failure: { text: string; hook?: boolean } | null;
   undo: (() => Promise<void>) | null;
   remote: string | null;
@@ -160,6 +162,8 @@ export interface FormField<V = FormValues> {
   /** Select the text when the field gets the focus. */
   select?: boolean;
   suggestions?: string[];
+  /** Finished values that show up while somebody types a part of their name. */
+  picks?: FormOption[];
   when?(values: V): boolean;
   /** Other values that follow from this one. */
   change?(value: FormValue, values: V, picked?: boolean): Partial<V>;
@@ -210,7 +214,9 @@ export interface ViewArgs {
   create: { path?: string; name?: string };
   config: { repo: Repo; tab?: string };
   merge: { repo: Repo; branch: Branch; how: MergeKind };
+  newPull: { repo: Repo };
   palette: {};
+  pulls: {};
   /** Without a project it creates one. `stay` keeps open what is open now. */
   project: { project?: Project; stay?: boolean };
   settings: { tab?: string };

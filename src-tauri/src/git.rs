@@ -117,7 +117,18 @@ pub fn bytes(root: &Path, args: &[&str], options: Options) -> R<Vec<u8>> {
         }
     };
     let task = (options.login != Login::No).then(task::current).flatten();
-    let mut child = command(root, args, options.login)
+    let mut command = command(root, args, options.login);
+    if options.login != Login::No {
+        let urls = match args[0] {
+            "clone" => args.iter().rev().nth(1).map(|url| vec![(*url).into()]),
+            "fetch" | "pull" | "push" => crate::setup::remotes(root)
+                .ok()
+                .map(|remotes| remotes.into_iter().map(|r| r.url).collect()),
+            _ => None,
+        };
+        crate::hosting::lend(&mut command, &urls.unwrap_or_default());
+    }
+    let mut child = command
         .envs(options.env)
         .stdin(input)
         .stdout(Stdio::piped())
