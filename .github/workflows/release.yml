@@ -17,14 +17,14 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Not macos-latest: GitHub often has no machine free for it and cancels the job.
+          # Intel, because GitHub often has no Apple silicon machine free and cancels the job.
           - name: macos
-            runner: macos-15
+            runner: macos-15-intel
             args: --target universal-apple-darwin --bundles app,dmg
             files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           # No msi: it refuses versions such as 0.1.0-alpha.1.
@@ -72,7 +72,15 @@ jobs:
             echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
             echo "::warning::No signing certificate, so macOS warns before it opens the app."
           fi
-      - run: npx tauri build ${{ matrix.args }}
+      - run: npx tauri build ${{ matrix.args }} --no-bundle
+      # macOS sometimes keeps the disk image busy for a moment, so packing gets more than one try.
+      - name: Pack the installers
+        run: |
+          for try in 1 2 3; do
+            npx tauri bundle ${{ matrix.args }} && exit
+            sleep 20
+          done
+          exit 1
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
