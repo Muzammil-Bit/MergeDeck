@@ -441,7 +441,7 @@ export default function Settings({
   }
   const [title, , Section] = sections[tab];
   const openOver = (next: NextDialog) => setOver({ key: performance.now(), ...next });
-  // Only "create", "clone", "config" and "project" open from here. All of them take these props.
+  // Only "add", "create", "clone", "config" and "project" open from here. All of them take these props.
   const Over = (over?.name ? manage.views![over.name] : Form) as ComponentType<
     Pick<ViewProps, "client" | "perform" | "added" | "close" | "manage"> & { config?: FormConfig }
   >;

@@ -520,14 +520,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       else notify(text, true);
     }
   }
-  async function addFolder() {
-    try {
-      const path = await client.pickFolder?.("Add a repository");
-      if (path) await addPath(path);
-    } catch (e) {
-      notify(problem(e).text, true);
-    }
-  }
+  const addFolder = () => openView("add");
   const openInside = (inside: Repo, file: string) => addPath(inside.path + "/" + file);
   function forget(id: number) {
     const rest = live.current.filter((r) => r.id !== id);

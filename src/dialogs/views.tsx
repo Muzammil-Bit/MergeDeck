@@ -1,27 +1,26 @@
 import { type MouseEvent, type SyntheticEvent, useEffect, useState } from "react";
 import { Ellipsis, Plus, X } from "lucide-react";
 import { Choice, Field, Form, Frame, Text } from "./Dialog";
+import Add from "./Add";
 import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
 import Palette from "./Palette";
 import ProjectView from "./Project";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
-import { nameOf, plural, problem, short } from "../data/repo";
+import { guessName, nameOf, parentOf, plural, problem, short } from "../data/repo";
 import { type AvatarChoice, getSettings, setSettings, useSettings } from "../data/settings";
 import { flat, showKey } from "../app/commands";
 import type { Config as RepoConfig, Identity, Remote, Work, Worktree } from "../data/api";
 import type { Branch, FormConfig, Next, ViewArgs, ViewProps } from "../types";
 
 const join = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);
-const parentOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 const list = (values: string[]) => values.map((value) => ({ value, label: value || "None" }));
 
 // "owner/name" is short for a repository on GitHub.
 const addressOf = (text: string) => (/^[\w.-]+\/[\w.-]+$/.test(text.trim()) ? `https://github.com/${text.trim()}.git` : text.trim());
-const guessName = (url: string) => nameOf(url.trim().replace(/[\\/]+$/, "").replace(/\.git$/, "").replace(/^.*:/, "/$&"));
 
-export function Clone({ client, close, added }: Pick<ViewProps, "client" | "close" | "added">) {
+export function Clone({ client, close, added, url = "" }: Pick<ViewProps, "client" | "close" | "added"> & ViewArgs["clone"]) {
   const { cloneFolder } = useSettings();
   const config: FormConfig<{ url: string; path: string; branch: string }> = {
     title: "Clone a repository",
@@ -29,6 +28,7 @@ export function Clone({ client, close, added }: Pick<ViewProps, "client" | "clos
       {
         name: "url",
         label: "Address",
+        value: url,
         placeholder: "https://github.com/owner/name or owner/name",
         change: (url: string, all) => ({ path: join(parentOf(all.path) || cloneFolder, guessName(url)) }),
       },
@@ -37,7 +37,7 @@ export function Clone({ client, close, added }: Pick<ViewProps, "client" | "clos
         label: "Folder",
         type: "folder",
         title: "Choose where to clone to",
-        value: cloneFolder && cloneFolder + "/",
+        value: cloneFolder && cloneFolder + "/" + guessName(url),
         change: (path: string, all, picked) => (picked ? { path: join(path, guessName(all.url)) } : {}),
       },
       { name: "branch", label: "Branch", placeholder: "The default branch" },
@@ -529,4 +529,4 @@ export function Worktrees({
   );
 }
 
-export { Form, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };
+export { Form, Add as add, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };

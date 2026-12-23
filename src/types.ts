@@ -202,7 +202,9 @@ export type TopMenu = { name: "project" } | { name: "branch"; mode?: BranchMode;
 
 /** What every dialog needs to be told by whoever opens it. */
 export interface ViewArgs {
-  clone: {};
+  /** `pick` replaces what the system's own folder dialog does. */
+  add: { pick?: () => void };
+  clone: { url?: string };
   create: { path?: string; name?: string };
   config: { repo: Repo; tab?: string };
   merge: { repo: Repo; branch: Branch; how: MergeKind };

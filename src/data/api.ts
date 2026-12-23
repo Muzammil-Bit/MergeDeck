@@ -204,6 +204,16 @@ export interface Tools {
   terminals: string[];
 }
 
+/** The folders in a folder. */
+export interface Folders {
+  path: string;
+  /** The folder above, written the way it can be typed. */
+  parent: string | null;
+  /** The folder itself is a repository. */
+  repo: boolean;
+  folders: { name: string; repo: boolean }[];
+}
+
 /** Earlier versions stored `autoFetch` instead of `fetchEvery`. */
 export type SavedSettings = Partial<Settings> & { autoFetch?: boolean };
 
@@ -229,6 +239,7 @@ export interface Api {
   saveProjects(args: { projects: Project[] }): null;
   saveSettings(args: { settings: Settings }): null;
   addRepository(args: { path: string }): number;
+  folders(args: { typed: string }): Folders;
   removeRepository(args: Id & { trash: boolean }): null;
   relocate(args: Id & { path: string }): null;
   createRepository(args: {

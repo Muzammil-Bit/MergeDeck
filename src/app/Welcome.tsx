@@ -4,8 +4,8 @@ import { nameOf, problem } from "../data/repo";
 import { Presence } from "../ui/presence";
 import type { Client, ViewArgs, ViewProps } from "../types";
 
-// Only these two can open before there is a repository.
-type Opened = "clone" | "create";
+// Only these can open before there is a repository.
+type Opened = "add" | "clone" | "create";
 interface Dialog {
   key: number;
   name: Opened;
@@ -26,7 +26,6 @@ export default function Welcome({
   onSample: () => void;
   loadError?: string;
 }) {
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(loadError);
   const [views, setViews] = useState<Awaited<ReturnType<typeof load>>>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -45,18 +44,9 @@ export default function Welcome({
       else setError(text);
     }
   }
-  async function open() {
-    if (busy) return;
-    setBusy(true);
+  function open() {
     setError("");
-    try {
-      const path = await client.pickFolder?.("Open a repository");
-      if (path) await add(path);
-    } catch (e) {
-      setError(problem(e).text);
-    } finally {
-      setBusy(false);
-    }
+    show("add");
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -100,22 +90,21 @@ export default function Welcome({
         <>
           <button
             className="primary"
-            disabled={busy}
-            onClick={() => void open()}
+            onClick={open}
             title={mac ? "⌘O" : "Ctrl+O"}
             aria-keyshortcuts={mac ? "Meta+O" : "Control+O"}
           >
-            <span>{busy ? "Choosing a folder…" : "Open repository"}</span>
+            <span>Open repository</span>
           </button>
-          <button className="sample-button" onClick={() => show("clone")} disabled={busy}>
+          <button className="sample-button" onClick={() => show("clone")}>
             Clone repository
           </button>
-          <button className="sample-button" onClick={() => show("create")} disabled={busy}>
+          <button className="sample-button" onClick={() => show("create")}>
             Create repository
           </button>
         </>
       )}
-      <button className="sample" onClick={onSample} disabled={busy}>
+      <button className="sample" onClick={onSample}>
         Try a sample project
       </button>
       {error && <p role="alert">{error}</p>}

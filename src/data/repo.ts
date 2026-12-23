@@ -6,6 +6,9 @@ export const plural = (n: number, word: string) =>
   `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
+export const parentOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
+/** The name a clone gets from its address. */
+export const guessName = (url: string) => nameOf(url.trim().replace(/[\\/]+$/, "").replace(/\.git$/, "").replace(/^.*:/, "/$&"));
 
 // The home folder is the same for every path, so it only takes up space.
 export const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?=\/)/, "~");

@@ -51,6 +51,11 @@ function answer(cmd, args) {
     case "saveProjects":
       projects = plain(args.projects);
       return null;
+    case "folders": {
+      if (args.typed === "/none/") throw "This folder does not exist.";
+      const folders = args.typed === "/src/" ? ["One", "Two", "Three", "plain", ".hidden"] : ["src"];
+      return { path: args.typed.slice(0, -1), parent: "/", repo: false, folders: folders.map((name) => ({ name, repo: /^[A-Z]/.test(name) })) };
+    }
     case "addRepository": {
       if (args.path.includes("plain")) throw "Choose a folder inside an existing Git repository.";
       if (paths.includes(args.path)) return paths.indexOf(args.path);
@@ -140,7 +145,6 @@ function answer(cmd, args) {
 }
 const { window } = boot(null, async (command, params) => {
   if (command === "watch") events[params.id] = params.events;
-  if (command === "pick_folder") return ["/src/One", "/src/Two", "/src/Three"][paths.length];
   if (command === "pick_folders") return chosen;
   const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
   calls.push([cmd, args]);
@@ -169,6 +173,28 @@ assert.deepEqual(calls.map(([cmd]) => cmd).filter((cmd) => !/^plugin:/.test(cmd)
 $(".exit-sample").click();
 await until(() => $(".welcome .primary"));
 press("o", { ctrlKey: true }, window);
+// Repositories are found by typing. Enter opens a folder, and adds a repository.
+await until(() => byText(".adding .option", "src"));
+const folders = () => $$(".adding .option b").map((name) => name.textContent);
+const find = async (text, first) => {
+  type($(".adding input"), text);
+  await until(() => folders()[0] === first);
+  press("Enter", {}, $(".adding input"));
+};
+type($(".adding input"), "/none/");
+await until(() => $(".adding").textContent.includes("does not exist"));
+await find("/sr", "src");
+await until(() => $(".adding input").value === "/src/" && folders().length === 4);
+assert.deepEqual(folders(), ["One", "Two", "Three", "plain"], "Repositories come first, hidden folders only when asked for");
+// An address is something to clone.
+await find("https://example.invalid/team/app.git", "Clone app…");
+await until(() => byText(".dialog-title", "Clone a repository"));
+assert.equal($(".dialog input").value, "https://example.invalid/team/app.git");
+press("Escape", {}, $(".dialog input"));
+await until(() => !$(".dialog"));
+press("o", { ctrlKey: true }, window);
+await until(() => $(".adding"));
+await find("/src/one", "One");
 await until(() => code().includes("file-0"));
 assert.equal(segment(), "trunk");
 assert.equal($(".repos"), null, "One repository needs no list");
@@ -437,7 +463,10 @@ assert.equal(new Set(calls.filter(([cmd]) => cmd === "set_menu").map(([, args]) 
 
 // A project shows its repositories and their branches together.
 press("o", { metaKey: true });
-await until(() => $(".project b").textContent === "Two");
+await until(() => $(".adding input")?.value === "/src/" && folders().length === 4);
+assert.match($(".adding .option").textContent, /OneAdded/);
+await find("/src/two", "Two");
+await until(() => $(".project b").textContent === "Two" && !$(".dialog"));
 await until(() => count("unwatch") === 1);
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
@@ -513,7 +542,9 @@ assert.deepEqual(rows(), ["Pair", "One", "Two"]);
 byText(".prefs button", "Add repository").click();
 await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();
-await until(() => rows().includes("Three"));
+await until(() => $(".adding"));
+await find("/src/three", "Three");
+await until(() => rows().includes("Three") && !$(over));
 assert.deepEqual(projects, savedProjects, "A new repository joins no project by itself");
 assert.equal($$("[data-repo]").length, 2);
 
@@ -539,14 +570,21 @@ assert.equal(settings.names[2], "Third");
 const picks = () => $$(".pick").map((row) => row.querySelector("b").textContent + (row.querySelector("input").checked ? "+" : ""));
 await more("Solo", "Edit");
 assert.deepEqual(picks(), ["Third+", "One", "Two"]);
+// The dialog of the system can pick several at once.
 chosen = ["/src/Four", "/src/plain", "/src/Two"];
-byText(".dialog button", "Add from this computer").click();
+const choose = async () => {
+  byText(".dialog button", "Add from this computer").click();
+  await until(() => byText(".adding footer button", "Finder") ?? byText(".adding footer button", "Browse"));
+  $(".adding footer button").click();
+  await until(() => !$(".adding"));
+};
+await choose();
 await until(() => $(over + ' [role="alert"]'));
 assert.equal($(over + ' [role="alert"]').textContent, "plain: This folder is not a Git repository.");
 assert.deepEqual(picks(), ["Four+", "Two+", "Third+", "One"]);
 // A single folder without Git can become a repository.
 chosen = ["/src/plain"];
-byText(".dialog button", "Add from this computer").click();
+await choose();
 await until(() => byText(".dialog-title", "Create a repository"));
 press("Escape", {}, byText(".dialog-title", "Create a repository").closest(".dialog").querySelector("input"));
 await until(() => !byText(".dialog-title", "Create a repository"));
@@ -593,7 +631,6 @@ window.close();
 async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null } = {}) {
   const heard = [];
   const w = boot({ "relay.session.v2": saved }, async (command, params) => {
-    if (command === "pick_folder") return "/x";
     if (command !== "call") return 1;
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
@@ -601,6 +638,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
       if (list instanceof Error) throw list;
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
     }
+    if (cmd === "folders") return { path: "/src", parent: "/", repo: false, folders: [] };
     if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
     if (cmd === "tools") return { editors: [], terminals: [] };
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
@@ -671,6 +709,8 @@ for (const [status, title, text, asks] of [
 }
 // A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });
+await gaps.until(() => gaps.byText(".adding button:enabled", "Use this folder"));
+gaps.byText(".adding button", "Use this folder").click();
 await gaps.until(() => /Create/.test(gaps.$('[role="dialog"]')?.textContent));
 await damaged.until(() => damaged.$('.welcome [role="alert"]'));
 assert.match(damaged.$(".welcome").textContent, /Cannot read projects/);

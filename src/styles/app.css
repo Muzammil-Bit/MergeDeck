@@ -2232,6 +2232,63 @@ mark {
   padding: 7px 8px;
   color: var(--dim);
 }
+/* Adding a repository. One height for every folder, so nothing jumps on the way. */
+.dialog.add {
+  height: min(460px, 70vh);
+  max-height: none;
+}
+.palette > .adding {
+  flex: 1;
+  gap: 8px;
+  max-height: none;
+}
+.adding header,
+.adding footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.adding header {
+  min-height: 28px;
+  padding-left: 8px;
+}
+.adding h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.adding .link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.adding .link svg {
+  width: 14px;
+  height: 14px;
+}
+.adding .finder {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.adding .options {
+  flex: 1;
+}
+.adding .option {
+  min-height: 32px;
+}
+.adding .option svg {
+  flex: none;
+  width: 16px;
+  margin-left: 0;
+  color: var(--dim);
+}
+.adding .option .lucide-folder-git-2 {
+  color: var(--link);
+}
 /* What was chosen should start at once. */
 .dialog.palette[data-closed] {
   animation: none;
