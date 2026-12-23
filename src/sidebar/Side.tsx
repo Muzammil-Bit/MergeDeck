@@ -216,7 +216,7 @@ function RepoList({
                   <small className="branch">{branch !== shared && branch}</small>
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
                   <Meta changes={repo.status?.files.length} {...(!operation && { ahead, behind })} />
-                  {i < 9 && <kbd>⌘{i + 1}</kbd>}
+                  {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
                 </button>
               </div>
             )}

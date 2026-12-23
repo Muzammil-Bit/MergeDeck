@@ -705,11 +705,11 @@ assert.deepEqual(projects, savedProjects);
 assert.equal($(".project b").textContent, "Pair");
 window.close();
 
-async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, listeners = {} } = {}) {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, listeners = {}, platform, system = [] } = {}) {
   const heard = [];
   const w = boot({ "relay.session.v2": saved }, async (command, params) => {
     if (command === "plugin:event|listen") listeners[params.event] = params.handler;
-    if (command !== "call") return 1;
+    if (command !== "call") return system.push(command);
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
     if (answers[cmd]) return plain((await answers[cmd](args)) ?? null);
@@ -731,7 +731,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
       return statusOf("trunk", [], { upstream: null, remotes: [], ...status });
     }
     return null;
-  }).window;
+  }, platform).window;
   return { w, heard, ...driver(w) };
 }
 const conflicts = {
@@ -852,6 +852,42 @@ for (const [status, title, text, asks] of [
   await server.until(() => heard().key === 4);
   assert.deepEqual(heard(), { key: 4, user: null, value: "key" });
   server.w.close();
+}
+// On Windows the app draws the title bar, with the same menus in it.
+{
+  const system = [];
+  const win = await reopen(null, ["/src/One"], [], {
+    platform: "Win32",
+    system,
+    status: { files: [{ name: "a.txt", code: "M", staged: false, unstaged: true }] },
+  });
+  await win.until(() => win.$$(".menubar button").length === 7);
+  assert.deepEqual(win.$$(".menubar button").map((b) => b.textContent), ["File", "Edit", "View", "Repository", "Branch", "Commit", "Help"]);
+  const mouse = (type, el) => el.dispatchEvent(new win.w.MouseEvent(type, { bubbles: true, cancelable: true }));
+  const choose = async (menu, item) => {
+    mouse("mousedown", win.byText(".menubar button", menu));
+    await win.until(() => win.byText(".menubar-menu .option", item));
+    win.byText(".menubar-menu .option", item).click();
+  };
+  // Edit acts on the field that had the focus.
+  await win.until(() => win.$(".summary input"));
+  const edits = [];
+  win.w.document.execCommand = (name) => edits.push([name, win.w.document.activeElement === win.$(".summary input")]);
+  win.$(".summary input").focus();
+  win.press("Alt");
+  win.w.document.dispatchEvent(new win.w.KeyboardEvent("keyup", { key: "Alt", bubbles: true }));
+  assert.equal(win.w.document.activeElement.textContent, "File", "Alt goes to the menus");
+  await choose("Edit", "Undo");
+  assert.deepEqual(edits, [["undo", true]]);
+  await win.until(() => !win.$(".menubar-menu"));
+  // The window can be moved and closed while a dialog is open, and the dialog stays.
+  await choose("Help", "Keyboard Shortcuts");
+  await win.until(() => win.$(".dialog"));
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) mouse(type, win.$(".window-button.close"));
+  await win.until(() => system.includes("plugin:window|close"));
+  assert.ok(win.$(".dialog:not([data-closed])"));
+  assert.ok(!system.includes("set_menu"), "There is no second menu bar");
+  win.w.close();
 }
 // Pull requests of all repositories in one place, and new ones for all of them at once.
 {

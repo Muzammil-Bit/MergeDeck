@@ -417,6 +417,69 @@ small {
   }
 }
 
+/* The title bar on Windows. It keeps its size when everything else is zoomed, like the one it replaces. */
+.window {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100%;
+}
+.window-body {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.titlebar {
+  position: relative;
+  /* Above the shade of a dialog, so the window can always be moved and closed. */
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  height: 3em;
+  font-size: calc(12px / var(--zoom, 1));
+}
+.titlebar img {
+  width: 1.34em;
+  margin: 0 0.5em 0 1em;
+  pointer-events: none;
+}
+.titlebar > div {
+  margin-right: auto;
+}
+.menubar {
+  display: flex;
+}
+.menubar button {
+  padding: 0.3em 0.75em;
+  border-radius: 0.4em;
+}
+.menubar button:not([data-disabled]):hover,
+.menubar button:focus-visible,
+.menubar [data-popup-open] {
+  background: var(--hover);
+}
+.menubar [data-disabled] {
+  color: var(--dim);
+}
+.window-button {
+  display: grid;
+  place-content: center;
+  width: 3.84em;
+  height: 100%;
+}
+.window-button svg {
+  width: 0.84em;
+  height: 0.84em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.window-button:hover {
+  background: var(--hover);
+}
+/* The red of every other window on Windows. */
+.window-button.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}
 .app {
   position: relative;
   display: grid;
@@ -548,6 +611,19 @@ small {
 .floating .option {
   min-height: 27px;
   padding: 3px 9px;
+}
+.popup.menubar-menu {
+  max-width: none;
+  max-height: var(--available-height);
+}
+.menubar-menu .option {
+  white-space: nowrap;
+}
+.menubar-menu kbd {
+  padding-left: 24px;
+}
+.menubar-menu .option svg + kbd {
+  margin-left: 0;
 }
 .option.danger:not([data-disabled]) {
   color: var(--red);

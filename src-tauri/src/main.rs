@@ -86,6 +86,14 @@ fn main() {
             #[cfg(not(feature = "benchmark"))]
             log::start(app.path().app_log_dir()?);
             app.manage(repositories::Repositories::load(path)?);
+            // Windows only: its own title bar has a Paste entry, which has to read the clipboard.
+            for window in &app.config().app.windows {
+                if !window.create {
+                    tauri::WebviewWindowBuilder::from_config(app.handle(), window)?
+                        .enable_clipboard_access()
+                        .build()?;
+                }
+            }
             let handle = app.handle().clone();
             signin::listen(move |question| {
                 let _ = handle.emit("question", question);

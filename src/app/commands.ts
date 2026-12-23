@@ -4,6 +4,8 @@ import type { Change } from "../data/api";
 import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "../types";
 
 const mac = navigator.platform.startsWith("Mac");
+/** The key that starts most shortcuts, as the browser names it. */
+export const commandKey = mac ? "Meta" : "Control";
 
 export interface Command {
   id: string;

@@ -6,6 +6,7 @@ import Avatar from "../ui/Avatar";
 import BranchMenu from "./BranchMenu";
 import ProjectMenu, { type ProjectMenuProps } from "./ProjectMenu";
 import { usePreload } from "./branches";
+import { showKey } from "../app/commands";
 import { Dnd } from "../app/dnd";
 import { deafWhen } from "../ui/presence";
 import { useFresh } from "../ui/fresh";
@@ -283,7 +284,7 @@ export default function TopBar(props: Props) {
         icon={group.length === 1 && <Avatar repo={repo} size={16} />}
         label={project ? "Project" : "Repository"}
         value={project?.name ?? repo.name}
-        title={`${project ? "Project" : "Repository"}: ${project?.name ?? repo.name} (⌘P)`}
+        title={`${project ? "Project" : "Repository"}: ${project?.name ?? repo.name} (${showKey("CmdOrCtrl+P")})`}
         open={menu?.name === "project"}
         setOpen={toggle("project")}
       >
@@ -299,7 +300,7 @@ export default function TopBar(props: Props) {
               busy={!!switching}
               value={picking ? "Drop to copy to a branch" : label}
               note={shared && !switching && shared.count < group.length ? `${shared.count} of ${group.length}` : undefined}
-              title={`${branchTitle}: ${label} (⌘B)`}
+              title={`${branchTitle}: ${label} (${showKey("CmdOrCtrl+B")})`}
               open={menu?.name === "branch"}
               setOpen={toggle("branch")}
             >

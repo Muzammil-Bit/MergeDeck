@@ -11,12 +11,13 @@ const page = html
   .replace(script[0], "")
   // Lazy parts are inlined too. Their loader only asks where the page is.
   .replace("</body>", () => `<script>${script[1].replaceAll("import.meta", "({ url: location.href })")}</script></body>`);
-export function boot(saved, invoke) {
+export function boot(saved, invoke, platform) {
   return new JSDOM(page, {
     url: "https://relay.local/",
     runScripts: "dangerously",
     pretendToBeVisual: true,
     beforeParse(w) {
+      if (platform) Object.defineProperty(w.navigator, "platform", { value: platform });
       if (invoke) {
         w.isTauri = true;
         const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } };
