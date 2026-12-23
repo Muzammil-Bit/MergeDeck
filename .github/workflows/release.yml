@@ -22,8 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Not macos-latest: GitHub often has no machine free for it and cancels the job.
           - name: macos
-            runner: macos-latest
+            runner: macos-15
             args: --target universal-apple-darwin --bundles app,dmg
             files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           # No msi: it refuses versions such as 0.1.0-alpha.1.
