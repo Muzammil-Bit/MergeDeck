@@ -1,16 +1,61 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type LucideIcon,
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  CloudDownload,
+  Code,
+  Columns2,
+  FileDiff,
+  Folder,
+  FolderGit2,
+  FolderInput,
+  FolderPlus,
+  FolderTree,
+  GitBranch,
+  GitBranchPlus,
+  GitCommitHorizontal,
+  GitCommitVertical,
+  GitCompare,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestCreate,
+  Globe,
+  History,
+  Keyboard,
+  Layers,
+  ListFilter,
+  Pencil,
+  PencilLine,
+  Pilcrow,
+  RefreshCw,
+  Scan,
+  ScrollText,
+  Search,
+  Settings,
+  SlidersHorizontal,
+  SquareTerminal,
+  TextSearch,
+  Trash2,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
 import { Finder, Option } from "../ui/Finder";
 import { flat, showKey } from "../app/commands";
 import { branchOf } from "../data/repo";
 import { Frame, Title } from "./Dialog";
+import { settingEntries } from "./Settings";
 import type { Branch, ViewProps } from "../types";
 
 interface Entry {
   key: string;
   name: string;
-  note: string;
+  /** Only what the name leaves open. */
+  note?: string;
   icon?: ReactNode;
   keys?: string | null;
   /** More words that find it. */
@@ -19,10 +64,76 @@ interface Entry {
   near?: boolean;
   /** What is open already. */
   here?: boolean;
+  /** How much lower it ranks than an equal match. */
+  behind?: number;
   run: () => unknown;
 }
 
+// The same icon stands for the same thing here and in the rest of the app.
+const icons: Record<string, LucideIcon> = {
+  settings: Settings,
+  newProject: FolderGit2,
+  create: FolderPlus,
+  add: FolderInput,
+  clone: CloudDownload,
+  find: TextSearch,
+  list: Search,
+  filter: ListFilter,
+  search: Search,
+  changes: FileDiff,
+  history: History,
+  stashes: Archive,
+  allRepositories: Layers,
+  project: FolderGit2,
+  branches: GitBranch,
+  summary: PencilLine,
+  split: Columns2,
+  quiet: Pilcrow,
+  actual: Scan,
+  larger: ZoomIn,
+  smaller: ZoomOut,
+  push: ArrowUp,
+  pushAll: ArrowUp,
+  force: ArrowUp,
+  pull: ArrowDown,
+  pullAll: ArrowDown,
+  fetch: RefreshCw,
+  discardAll: Trash2,
+  discardFile: Trash2,
+  undoLast: Undo2,
+  undoCommit: Undo2,
+  stashAll: Archive,
+  web: Globe,
+  terminal: SquareTerminal,
+  folder: Folder,
+  editor: Code,
+  openFile: Code,
+  worktrees: FolderTree,
+  rename: Pencil,
+  renameBranch: Pencil,
+  remove: Trash2,
+  deleteBranch: Trash2,
+  config: SlidersHorizontal,
+  newBranch: GitBranchPlus,
+  update: GitMerge,
+  merge: GitMerge,
+  squash: GitMerge,
+  rebase: GitCommitVertical,
+  pulls: GitPullRequest,
+  newPull: GitPullRequestCreate,
+  compare: GitCompare,
+  commit: GitCommitHorizontal,
+  commitAll: GitCommitHorizontal,
+  emptyCommit: GitCommitHorizontal,
+  amend: Pencil,
+  shortcuts: Keyboard,
+  log: ScrollText,
+};
+
 const LIMIT = 40;
+
+// Without an icon the place stays empty, so the names still line up.
+const draw = (Icon?: LucideIcon) => Icon && <Icon />;
 
 // Every typed word has to start a word of the name or appear in it. Zero means no match.
 export function score(name: string, words: string[]) {
@@ -60,18 +171,16 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
 
   const switchTo = (branch: Branch) => act.switchFromMenu([repo.id], branch.name, { base: branch.remote ?? null });
   const local = new Set(branches.filter((b) => !b.remote).map((b) => b.name));
-  const actions: Entry[] = commands.flatMap((menu) =>
-    flat([menu])
-      .filter((item) => !item.off && item.id !== "palette")
-      .map((item) => ({
-        key: "do:" + item.id,
-        name: item.text.replace("…", ""),
-        note: menu.text,
-        keys: item.key && showKey(item.key),
-        also: item.also,
-        run: () => manage.run(item.id),
-      })),
-  );
+  const actions: Entry[] = flat(commands)
+    .filter((item) => !item.off && item.id !== "palette")
+    .map((item) => ({
+      key: "do:" + item.id,
+      name: (item.full ?? item.text).replace("…", ""),
+      icon: draw(icons[item.id]),
+      keys: item.key && showKey(item.key),
+      also: item.also,
+      run: () => manage.run(item.id),
+    }));
   const places: Entry[] = [
     ...repos.map((r) => ({
       key: "repo:" + r.id,
@@ -86,29 +195,43 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
       key: "project:" + p.id,
       name: p.name,
       note: "Project",
+      icon: <FolderGit2 />,
       here: p === manage.project,
       run: () => manage.open(p.id),
     })),
   ];
   const switches: Entry[] = branches
     .filter((b) => (b.remote ? !local.has(b.name) : b.name !== repo.status?.branch))
-    .map((b) => ({ key: `branch:${b.remote ?? ""}/${b.name}`, name: b.name, note: "Switch " + repo.name, run: () => switchTo(b) }));
+    .map((b) => ({ key: `branch:${b.remote ?? ""}/${b.name}`, name: b.name, note: "Switch " + repo.name, icon: <GitBranch />, run: () => switchTo(b) }));
+
+  // Doing something comes before setting it up. A setting that is an action as well is only listed as the action.
+  const settings: Entry[] = settingEntries
+    .filter(({ label }) => !actions.some((action) => action.name.toLowerCase() === label.toLowerCase()))
+    .map(({ name, label, page, icon, also }) => ({
+      key: "setting:" + name,
+      name: label,
+      note: "Settings · " + page,
+      icon: draw(icon),
+      also,
+      behind: 2.5,
+      run: () => act.openView("settings", { setting: name }),
+    }));
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = words.length
-    ? [...actions, ...places, ...switches]
+    ? [...actions, ...places, ...switches, ...settings]
         .map((item) => ({ item, rank: score(item.also ? `${item.name} ${item.also}` : item.name, words) }))
         .filter(({ rank }) => rank > 0)
-        .sort((a, b) => b.rank - a.rank)
+        .sort((a, b) => b.rank - (b.item.behind ?? 0) - (a.rank - (a.item.behind ?? 0)))
         .map(({ item }) => item)
         .slice(0, LIMIT)
     : [...places.filter((p) => p.near && !p.here), ...actions];
   return (
     <Frame close={close} look="palette" finalFocus={() => !chosen.current}>
-      <Title className="hidden-label">Find an action, repository or branch</Title>
-      <Finder label="Find an action, repository or branch" query={query} setQuery={setQuery}>
+      <Title className="hidden-label">Find an action, setting, repository or branch</Title>
+      <Finder label="Find an action, setting, repository or branch" query={query} setQuery={setQuery}>
         {shown.map((item) => (
-          <Option key={item.key} icon={item.icon} name={item.name} note={item.note} onClick={choose(item.run)}>
+          <Option key={item.key} icon={<span className="row-icon">{item.icon}</span>} name={item.name} note={item.note} onClick={choose(item.run)}>
             {item.keys && <kbd>{item.keys}</kbd>}
           </Option>
         ))}

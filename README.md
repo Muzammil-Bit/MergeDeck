@@ -60,7 +60,7 @@ Undo the last commit, a discard or a reset. Resolve merge conflicts one at a tim
 
 - **Quick with big diffs.** Only the lines on screen are drawn, however long the file is.
 - **Always current.** Changes from your editor or terminal show up by themselves.
-- **Made for the keyboard.** <kbd>⌘K</kbd> finds any action, <kbd>⌘P</kbd> any repository, <kbd>⌘B</kbd> any branch and <kbd>⌘L</kbd> any file or commit in the list.
+- **Made for the keyboard.** <kbd>⌘K</kbd> finds any action or setting, <kbd>⌘P</kbd> any repository, <kbd>⌘B</kbd> any branch and <kbd>⌘L</kbd> any file or commit in the list.
 - **Your own Git.** It uses the Git you have installed, with your hooks, credentials and settings.
 - **No account.** Your code goes only to your own remotes. Pull requests and the search for repositories to clone ask Azure DevOps or GitHub directly. To show profile pictures in repositories on GitHub, the history asks GitHub using the email addresses of commit authors. You can turn that off in the settings.
 

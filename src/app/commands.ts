@@ -14,6 +14,8 @@ export interface Command {
   checked?: boolean;
   /** More words that find it in the palette. */
   also?: string;
+  /** What the palette calls it, when `text` needs the menu around it. */
+  full?: string;
 }
 /** Something the system does by itself. */
 interface Role {
@@ -27,7 +29,7 @@ export interface CommandMenu {
 /** What the native menu gets to see. */
 export interface MenuDescription {
   text: string;
-  items: (Omit<Command, "run" | "also"> | Role)[];
+  items: (Omit<Command, "run" | "also" | "full"> | Role)[];
 }
 
 interface App {
@@ -175,8 +177,8 @@ export function createCommands(app: App): CommandMenu[] {
       text: "Branch",
       items: [
         command("newBranch", "New Branch…", "CmdOrCtrl+Shift+N", () => act.newBranch(repo), busy),
-        command("renameBranch", "Rename…", "CmdOrCtrl+Shift+R", () => act.renameBranch(repo, own), busy || !branch),
-        command("deleteBranch", "Delete…", "CmdOrCtrl+Shift+D", () => act.deleteBranch(repo, own), busy || !branch),
+        { ...command("renameBranch", "Rename…", "CmdOrCtrl+Shift+R", () => act.renameBranch(repo, own), busy || !branch), full: "Rename Branch…" },
+        { ...command("deleteBranch", "Delete…", "CmdOrCtrl+Shift+D", () => act.deleteBranch(repo, own), busy || !branch), full: "Delete Branch…" },
         line,
         real(command("update", "Update from Default Branch…", "CmdOrCtrl+Shift+U", () => act.updateFromMain(repo), busy || !branch)),
         real(command("pulls", "Pull Requests…", keys.pulls, () => openView("pulls"), !group.some(hostOf))),
@@ -253,7 +255,7 @@ export const describe = (menus: CommandMenu[]): MenuDescription[] =>
     items: items.map((item) => {
       if (!item) return { role: "line" };
       if (!("run" in item)) return item;
-      const { run: _, also: __, ...rest } = item;
+      const { run: _, also: __, full: ___, ...rest } = item;
       return rest;
     }),
   }));
