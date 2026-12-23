@@ -641,6 +641,34 @@ back.press("2", { metaKey: true });
 await back.until(() => /Everything in Second is committed/.test(back.$(".pane").textContent));
 await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
+// With nothing to commit there is still somewhere to go, but nothing that needs a remote.
+assert.deepEqual(gaps.$$(".tiles button").map((tile) => tile.getAttribute("aria-label")).slice(2), ["Open in Terminal"]);
+assert.equal(gaps.$(".now button"), null);
+gaps.$$(".tiles button")[1].click();
+await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
+// The most useful step comes first: combine, pull, push or publish.
+const github = { remotes: [{ name: "origin", url: "https://github.com/a/b.git" }], upstream: "origin/trunk" };
+for (const [status, title, text, asks] of [
+  [{ ahead: 2, behind: 3 }, "3 to pull, 2 to push", "Pull and combine…"],
+  [{ behind: 3 }, "3 commits to pull", "Pull", "pull"],
+  [{ ahead: 1 }, "1 commit to push", "Push", "push"],
+  [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
+  [{ stashes: 2 }, "Up to date", "Fetch", "fetch"],
+]) {
+  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status } });
+  await calm.until(() => calm.$(".now h2")?.textContent === title);
+  assert.equal(calm.$(".now button").textContent, text);
+  assert.ok(calm.byText(".tiles button span", "GitHub"));
+  const before = calm.heard.length;
+  calm.$(".now button").click();
+  if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
+  else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
+  if (status.stashes) {
+    calm.byText(".tiles button span", "2 stashes").click();
+    await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
+  }
+  calm.w.close();
+}
 // A folder without Git leads to creating a repository there.
 gaps.press("o", { metaKey: true });
 await gaps.until(() => /Create/.test(gaps.$('[role="dialog"]')?.textContent));

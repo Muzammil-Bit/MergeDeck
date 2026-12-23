@@ -1,77 +1,7 @@
-import type { ReactNode } from "react";
-import Empty, { type ArtName } from "../ui/Empty";
-import { isBusy, plural, tracking } from "../data/repo";
-import { useEditorName } from "../data/settings";
+import Empty from "../ui/Empty";
+import Clean from "./Clean";
 import type { Selection } from "../sidebar/Side";
 import type { Act, Repo, Update } from "../types";
-
-// With nothing to commit, the next step is usually to sync.
-function Clean({ repo, act, sample }: { repo: Repo; act: Act; sample?: boolean }) {
-  // A repository is only clean once it was read.
-  const status = repo.status!;
-  const t = tracking(repo);
-  const off = isBusy(repo) || !!repo.syncing;
-  const name = useEditorName();
-  const editor = !sample && (
-    <button className="plain" onClick={() => act.openEditor(repo)}>
-      Open in {name}
-    </button>
-  );
-  const main = (text: string, run: () => void) => (
-    <button className="primary" disabled={off} onClick={run}>
-      <span>{text}</span>
-    </button>
-  );
-  if (status.unborn)
-    return (
-      <Empty art="first" title="Ready for the first commit" actions={editor}>
-        Add some files to {repo.name} and they show up here.
-      </Empty>
-    );
-  if (status.operation)
-    return (
-      <Empty art="clean" title="Nothing left to commit" actions={editor}>
-        Continue or stop in the column on the left.
-      </Empty>
-    );
-  const show = (art: ArtName, text: string, button?: ReactNode) => (
-    <Empty
-      art={art}
-      title="Nothing to commit"
-      actions={
-        (button || editor) && (
-          <>
-            {editor}
-            {button}
-          </>
-        )
-      }
-    >
-      {text}
-    </Empty>
-  );
-  if (t.canSync && t.behind)
-    return show(
-      "pull",
-      t.ahead
-        ? `Both your ${status.branch} and ${t.target} have new commits.`
-        : `${t.target} has ${plural(t.behind, "commit")} you don’t have yet.`,
-      main("Pull " + plural(t.behind, "commit"), () => (t.ahead ? act.integrate(repo) : act.sync([repo], "pull"))),
-    );
-  if (t.canSync && t.ahead)
-    return show(
-      "push",
-      `${plural(t.ahead, "commit")} ${t.ahead === 1 ? "is" : "are"} ready to push to ${t.target}.`,
-      main("Push " + plural(t.ahead, "commit"), () => act.sync([repo], "push")),
-    );
-  if (t.canSync && !t.published)
-    return show(
-      "push",
-      `${status.branch} is not on ${t.remote} yet.`,
-      main("Publish branch", () => act.sync([repo], "publish")),
-    );
-  return show("clean", `Everything in ${repo.name} is committed${t.published ? " and pushed" : ""}.`);
-}
 
 /** Fills the pane of a repository when there is no file, commit or stash to show. */
 export default function Vacant({
@@ -106,7 +36,7 @@ export default function Vacant({
   const { compare } = repo;
   switch (why) {
     case "clean":
-      return <Clean {...{ repo, act, sample }} />;
+      return <Clean {...{ repo, act, update, sample }} />;
     case "filter":
       return (
         <Empty art="find" title={all ? `No files match in ${repo.name}` : "No files match"} actions={button("Clear filter", () => clear("filter"))}>

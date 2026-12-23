@@ -64,6 +64,8 @@ const roles = (...names: (string | null)[]) => names.map((role) => (role ? { rol
 
 /** Goes to the search field above the list that is open. */
 export const listKey = "CmdOrCtrl+L";
+/** Shortcuts that are also written next to buttons. */
+export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", stashes: "CmdOrCtrl+Alt+3" };
 
 // One list of everything the app can do. The menu bar, the shortcuts and the help all read it,
 // so they always agree. `key` is written the way native menus want it.
@@ -126,7 +128,7 @@ export function createCommands(app: App): CommandMenu[] {
       items: [
         command("changes", "Changes", "CmdOrCtrl+Alt+1", () => showTab("changes")),
         command("history", "History", "CmdOrCtrl+Alt+2", () => showTab("history")),
-        command("stashes", "Stashes", "CmdOrCtrl+Alt+3", () => showTab("stash"), !status?.stashes),
+        command("stashes", "Stashes", keys.stashes, () => showTab("stash"), !status?.stashes),
         command("allRepositories", "All Repositories", "CmdOrCtrl+Alt+0", () => app.setAll(!all), !several, all),
         line,
         command("palette", "Find an Action…", "CmdOrCtrl+K", () => openView("palette")),
@@ -158,10 +160,10 @@ export function createCommands(app: App): CommandMenu[] {
         command("undoLast", "Undo Last Discard or Reset", null, () => repo.undo?.(), locked || !repo.undo),
         real(command("stashAll", "Stash All Changes…", "CmdOrCtrl+Shift+H", () => act.stash(repo), busy || !files.length || status?.unborn)),
         line,
-        real(command("web", "View on the Web", "CmdOrCtrl+Shift+G", () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
-        real(command("terminal", "Open in Terminal", "Ctrl+`", () => act.openTerminal(repo))),
-        real(command("folder", mac ? "Show in Finder" : "Show in Folder", "CmdOrCtrl+Shift+F", () => act.reveal(repo))),
-        real({ ...command("editor", `Open in ${editor}`, "CmdOrCtrl+Shift+A", () => act.openEditor(repo)), also: "editor" }),
+        real(command("web", "View on the Web", keys.web, () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
+        real(command("terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))),
+        real(command("folder", mac ? "Show in Finder" : "Show in Folder", keys.folder, () => act.reveal(repo))),
+        real({ ...command("editor", `Open in ${editor}`, keys.editor, () => act.openEditor(repo)), also: "editor" }),
         line,
         real(command("worktrees", "Worktrees…", null, () => openView("worktrees", { repo }), !status)),
         real(command("rename", "Rename in Merge Deck…", null, () => app.renameRepo(repo))),
