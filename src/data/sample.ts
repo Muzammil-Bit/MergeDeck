@@ -319,7 +319,7 @@ export function sampleClient(): Client {
     diff({ id, file }) {
       const f = repos[id].files.find((f) => f.name === file.name)!;
       const raw = patch(f.name, f.hunks, f.added);
-      return { raw, tag: raw, staged: f.staged };
+      return { raw, tag: raw, staged: file.staged && !file.unstaged ? [[0, totalOf(f)]] : f.staged };
     },
     stage({ id, files, staged }) {
       for (const f of repos[id].files) if (files.includes(f.name)) f.staged = staged ? [[0, totalOf(f)]] : [];
@@ -361,9 +361,10 @@ export function sampleClient(): Client {
       repo.files = repo.files.filter((f) => f.hunks.length);
       return undo;
     },
-    commit({ id, message, options }) {
+    commit({ id, message, expected, options }) {
       const repo = repos[id];
       if (options.amend) throw refusal;
+      if (options.stage) for (const f of repo.files) if (expected.includes(f.name)) f.staged = [[0, totalOf(f)]];
       const staged = repo.files.filter((f) => f.staged.length);
       repo.commits.unshift({
         time: Math.floor(Date.now() / 1000),

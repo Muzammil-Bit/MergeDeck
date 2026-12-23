@@ -23,7 +23,7 @@ import Side, { selection } from "../sidebar/Side";
 import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
 import { type MenuDescription, createCommands, describe, flat, matches } from "./commands";
-import { commitPlan, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
+import { assume, commitPlan, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
 import { elsewhere } from "../data/together";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { Presence } from "../ui/presence";
@@ -268,7 +268,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     // Only the newest answer counts. Until it arrives, the last known state stays visible.
     const latest = () => revisions.current.get(id) === rev;
     return client.git("status", { id }).then(
-      (status) => latest() && update(id, { status, error: null, seen: rev }),
+      (status) => latest() && change(id, ({ left }) => ({ ...assume(status, left), error: null, seen: rev })),
       (e) => latest() && update(id, { status: null, error: problem(e).text, seen: rev }),
     );
   }, []);

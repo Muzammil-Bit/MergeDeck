@@ -1,4 +1,4 @@
-import { isConflict, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
+import { isConflict, isNested, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
 import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
 import type { Range } from "../diff/model";
@@ -150,8 +150,10 @@ export function createActions(ctx: Context) {
   }
 
   // Commits the staged files of one repository.
-  function record({ id, status, amend, skipHooks, ...repo }: Repo, message: string, options: CommitChoices = {}) {
+  function record({ id, status, assumed, amend, skipHooks, ...repo }: Repo, message: string, options: CommitChoices = {}) {
     const staged = status!.files.filter((f) => f.staged);
+    // What was left out of this commit stays out of the next one.
+    update(id, { left: status!.files.filter((f) => f.unstaged).map((f) => f.name) });
     return perform(id, (progress) =>
       git(
         "commit",
@@ -165,10 +167,25 @@ export function createActions(ctx: Context) {
             signOff: options.signOff ?? signsOff(repo),
             skipHooks: skipHooks || !!options.skipHooks,
             allowLarge: !!options.allowLarge,
+            stage: assumed && staged.length > 0,
           },
         },
         progress,
       ),
+    );
+  }
+  // Ticks files. While Git has nothing staged, only the names of the unticked ones are kept.
+  function tick(repo: Repo, files: Change[], on: boolean, work: () => Promise<unknown>, next?: Partial<Repo>) {
+    const { id, assumed, status } = repo;
+    const names = new Set(files.map((f) => f.name));
+    return write(
+      id,
+      async () => {
+        if (!assumed || (on && files.some(isNested))) await work();
+        // Without the last staged file everything would count as ticked again.
+        update(id, { left: status!.files.filter((f) => (names.has(f.name) ? !on : !f.staged)).map((f) => f.name) });
+      },
+      next,
     );
   }
   const noDraft = { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] };
@@ -224,9 +241,25 @@ export function createActions(ctx: Context) {
     stage(repo: Repo, files: Change[], staged: boolean, next?: Partial<Repo>) {
       // The old name of a staged rename is gone from the index. Only unstaging brings it back.
       const names = files.flatMap((f) => (f.from && !staged ? [f.name, f.from] : f.name));
-      return write(repo.id, () => git("stage", { id: repo.id, files: names, staged }), next);
+      const ticked = repo.assumed ? repo.status!.files.filter((f) => f.staged).map((f) => f.name) : [];
+      return tick(repo, files, staged, () => git("stage", { id: repo.id, files: [...ticked, ...names], staged }), next);
     },
-    stageAll: (repo: Repo, staged: boolean) => write(repo.id, () => git("stageAll", { id: repo.id, staged })),
+    stageAll: (repo: Repo, staged: boolean) => tick(repo, repo.status!.files, staged, () => git("stageAll", { id: repo.id, staged })),
+    stageLines(repo: Repo, file: Change, lines: Range[], every: boolean, tag: string, view: View) {
+      const next = { file: file.name };
+      const work = () => git("stageLines", { id: repo.id, file: file.name, tag, view, lines });
+      if (every || !lines.length) return tick(repo, [file], every, work, next);
+      return write(
+        repo.id,
+        async () => {
+          await work();
+          // Git has something staged now, so the other ticked files have to be staged as well.
+          const others = repo.assumed ? repo.status!.files.filter((f) => f.staged && f.name !== file.name).map((f) => f.name) : [];
+          if (others.length) await git("stage", { id: repo.id, files: others, staged: true });
+        },
+        next,
+      );
+    },
     discard(repo: Repo, files: Change[]) {
       const names = files.map((f) => f.name);
       const run = (permanent: boolean) => async (): Promise<Next> => {
@@ -391,7 +424,7 @@ export function createActions(ctx: Context) {
               id,
               message: summary.trim(),
               expected: [],
-              options: { amend: false, empty: true, signOff: signsOff(repo), skipHooks, allowLarge: false },
+              options: { amend: false, empty: true, signOff: signsOff(repo), skipHooks, allowLarge: false, stage: false },
             }),
           ),
       });

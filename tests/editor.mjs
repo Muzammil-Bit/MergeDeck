@@ -315,10 +315,18 @@ w.close();
   type($("[data-filter]"), "pub");
   await until(() => $$(".file:not(.heading)").length === 1 && $$(".file.heading").length === 1);
   assert.equal($(".file mark").textContent, "pub");
-  assert.match($(".hidden-files").textContent, /1 ticked file is hidden/);
-  $('input[aria-label="Include pubspec.yaml"]').click();
+  assert.match($(".hidden-files").textContent, /4 ticked files are hidden/);
   press("Escape", {}, $("[data-filter]"));
   await until(() => !$("[data-filter]") && $$(".file:not(.heading)").length === 6);
+  // Everything is ticked until somebody chooses, except in the repository where something is staged already.
+  assert.ok(byText(".commit button", "Commit 5 files in 2 repositories"));
+  const mobile = $$('.file:not(.heading) input').filter((box) => box.checked).map((box) => box.getAttribute("aria-label"));
+  assert.equal(mobile.length, 4);
+  for (const label of mobile.filter((label) => !label.endsWith("pubspec.yaml"))) {
+    await until(() => !$('.tick input[aria-disabled]'));
+    $(`input[aria-label="${label}"]`).click();
+    await until(() => !$(`input[aria-label="${label}"]`).checked);
+  }
   await until(() => byText(".commit button", "Commit 2 files in 2 repositories"));
   type($("[data-summary]"), "Add scan history");
   await until(() => !byText(".commit button", "in 2 repositories").disabled);
@@ -443,6 +451,28 @@ w.close();
   const remove = () => byText('[role="menuitem"]', "Remove repository");
   await until(remove);
   assert.match(remove().previousElementSibling.textContent, /Repository settings/);
+  window.close();
+}
+
+// Leaving out a single line keeps every other file in the commit.
+{
+  const { window } = boot();
+  const { $, $$, until } = driver(window);
+  await until(() => $$("[data-repo]").length === 3);
+  $$("[data-repo] button")[1].click();
+  await until(() => $(".pane").getAttribute("aria-label") === "Mobile app" && $("[data-line]"));
+  const boxes = () => $$(".file .tick input");
+  const idle = () => !$('.all input[aria-disabled]');
+  await until(() => boxes().length === 4 && boxes().every((box) => box.checked) && idle());
+  boxes()[1].click();
+  await until(() => !boxes()[1].checked && idle());
+  assert.equal($$(".file.on").length, 1, "Ticking a file selects only that one");
+  $$(".file")[0].click();
+  await until(() => $$(".file")[0].matches(".on") && $$(".line.staged").length > 1);
+  $("[data-line]").dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+  window.document.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true }));
+  await until(() => boxes()[0].indeterminate && idle());
+  assert.deepEqual(boxes().map((box) => box.checked || box.indeterminate), [true, false, true, true]);
   window.close();
 }
 console.log("Workspace interactions passed");

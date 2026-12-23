@@ -687,7 +687,10 @@ function Changes(props: Props & { selected?: Change }) {
     return picked.length > 1 ? picked : [file];
   }
   function stage(r: Repo, file: Change) {
-    act.stage(r, together(r, file).filter((f) => !isConflict(f)), file.unstaged, { file: file.name });
+    const group = together(r, file);
+    // A file outside of the selection replaces it, so later actions do not reach the old one.
+    const next = { file: file.name, ...(group.length === 1 && { files: [file.name] }) };
+    act.stage(r, group.filter((f) => !isConflict(f)), file.unstaged, next);
   }
   function stageMany(list: Repo[], on: boolean) {
     for (const r of list) if (!blocks(r)) void (text ? act.stage(r, lists.get(r)!, on) : act.stageAll(r, on));

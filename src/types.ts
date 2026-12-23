@@ -45,6 +45,10 @@ export interface Repo extends Draft {
   name: string;
   missing: boolean;
   status: Status | null;
+  /** Nothing is staged in Git, so `status` counts every file as staged except those in `left`. */
+  assumed: boolean;
+  /** Files that were unticked. */
+  left: string[];
   error: string | null;
   rev: number;
   seen: number;

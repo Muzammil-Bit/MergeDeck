@@ -22,7 +22,7 @@ Work in one repository at a time, or choose **All repositories** to see every ch
 
 ### Commit exactly what you mean
 
-Click line numbers to pick single lines, or tick whole files. Keep the fix, leave the experiment for later, and never open a staging prompt again.
+Every change is ticked from the start. Untick files, or click line numbers to leave out single lines. Keep the fix, leave the experiment for later, and never open a staging prompt again.
 
 ### See both sides of a change
 

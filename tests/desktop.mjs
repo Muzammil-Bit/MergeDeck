@@ -107,7 +107,7 @@ function answer(cmd, args) {
       return {
         raw: `@@ -1 +1 @@\n-old\n+${args.file.name}\n@@ -10,10000 +10,10000 @@\n` + " line\n".repeat(10000),
         tag: "tag",
-        staged: args.file.name === "file-1" ? lines : [],
+        staged: args.file.staged && !args.file.unstaged ? [[0, 2]] : args.file.name === "file-1" ? lines : [],
       };
     case "history":
       // Two pages, the second one shorter.
@@ -266,11 +266,17 @@ const hunk = () => $(".hunk-stage");
 const idle = () => !hunk()?.hasAttribute("aria-disabled");
 await until(idle);
 assert.ok($(".commit .primary").disabled);
+// Everything is ticked from the start, and ticking whole files leaves the index alone.
+assert.ok(check("file-1").checked);
+assert.match($(".commit .primary").textContent, /Commit 1,000 files/);
+$('[aria-label="Include all files"]').click();
+await until(() => !check("file-1").checked && hunk()?.textContent === "Include all" && idle());
 hunk().click();
-await until(() => hunk()?.textContent === "Leave out" && idle());
-assert.deepEqual(lines, [[0, 2]]);
+await until(() => check("file-1").checked && hunk()?.textContent === "Leave out" && idle());
+assert.match($(".commit .primary").textContent, /Commit 1 file /);
 hunk().click();
-await until(() => hunk()?.textContent === "Include all" && idle());
+await until(() => !check("file-1").checked && hunk()?.textContent === "Include all" && idle());
+assert.equal(count("stage") + count("stageAll") + count("stageLines"), 0);
 $('[data-line="1"]').dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
 assert.equal($$(".line.staged").length, 0);
 window.document.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true }));
@@ -308,7 +314,8 @@ await until(() => /lint failed/.test($('.commit [role="alert"]')?.textContent));
 assert.equal($(".commit input").value, "Example");
 await until(() => !byText(".commit button", "Commit without hooks").disabled);
 byText(".commit button", "Commit without hooks").click();
-await until(() => count("commit") === 2 && $(".commit input").value === "" && !check("file-1").checked);
+await until(() => count("commit") === 2 && $(".commit input").value === "" && check("file-1").checked);
+assert.ok(!check("file-2").checked, "What was left out of a commit stays out");
 
 // Several files at once.
 $('.file[title="file-2"]').click();

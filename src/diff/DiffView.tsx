@@ -41,7 +41,7 @@ interface Source {
 interface LineActions {
   locked: boolean;
   /** Answers whether it worked. */
-  stage: (lines: Range[], tag: string, view: View) => Promise<boolean>;
+  stage: (lines: Range[], every: boolean, tag: string, view: View) => Promise<boolean>;
   discard: ((what: string, lines: Range[], tag: string, view: View) => void) | null;
 }
 
@@ -379,7 +379,7 @@ export default function DiffView({
   async function stage(next: Uint8Array) {
     if (!lines || !patch || lines.locked) return;
     show(next);
-    if (!(await lines.stage(rangesOf(next), patch.tag, view))) setGuess(null);
+    if (!(await lines.stage(rangesOf(next), next.every(Boolean), patch.tag, view))) setGuess(null);
   }
   const drag = useRef<Uint8Array>(marks);
   function startDrag(e: PointerEvent) {

@@ -108,10 +108,7 @@ function Working({
       lines={
         selectable && {
           locked: isLocked(repo),
-          stage: (lines, tag, view) =>
-            act.write(repo.id, () => client.git("stageLines", { id: repo.id, file: file.name, tag, view, lines }), {
-              file: file.name,
-            }),
+          stage: (lines, every, tag, view) => act.stageLines(repo, file, lines, every, tag, view),
           discard:
             file.code === "M"
               ? (what, lines, tag, view) => act.discardLines(repo, file, what, lines, tag, view)

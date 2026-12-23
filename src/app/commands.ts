@@ -185,7 +185,7 @@ export function createCommands(app: App): CommandMenu[] {
         command("commit", "Commit", null, () => (all ? app.commitAll() : act.commit(repo)), all ? blocked : busy || !repo.summary.trim()),
         command("commitAll", "Commit in All Repositories", "CmdOrCtrl+Alt+Enter", app.commitAll, blocked),
         command("amend", "Amend Last Commit", null, () => act.amend(repo), busy || status?.unborn, !!repo.amend),
-        real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || files.some((f) => f.staged))),
+        real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || (!repo.assumed && files.some((f) => f.staged)))),
         command("undoCommit", "Undo Last Commit", "CmdOrCtrl+Shift+Z", () => act.undoCommit(repo), busy || !status?.last),
         line,
         command("discardFile", "Discard Selected File", null, () => act.discard(repo, [selected!]), locked || !selected),

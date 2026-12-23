@@ -262,7 +262,7 @@ export interface Api {
     args: Id & {
       message: string;
       expected: string[];
-      options: { amend: boolean; empty: boolean; signOff: boolean; skipHooks: boolean; allowLarge: boolean };
+      options: { amend: boolean; empty: boolean; signOff: boolean; skipHooks: boolean; allowLarge: boolean; stage: boolean };
     },
   ): null;
   undoCommit(args: AtHash): null;
