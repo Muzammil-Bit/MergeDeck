@@ -301,7 +301,8 @@ export interface Api {
   launch(args: InFile): null;
   reveal(args: Id & { file: string | null }): null;
   browse(args: { url: string }): null;
-  answer(args: { key: number; value: string | null }): null;
+  /** `user` is only for a sign-in. */
+  answer(args: { key: number; user: string | null; value: string | null }): null;
   cancel(args: { key: number }): null;
   report(args: { text: string }): null;
   showLog(args?: {}): null;

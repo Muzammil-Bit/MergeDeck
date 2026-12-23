@@ -93,6 +93,12 @@ Usually there is nothing to do. Merge Deck tries these in order:
 
 If Git has no sign-in of its own for an `https` remote, it borrows one of the first two to fetch and push. Requests to the websites need `curl`, which macOS and Windows include.
 
+## Signing in to other servers
+
+Fetching, pulling, pushing and cloning work with any Git server, including one you host yourself. When it needs a user name and password, Merge Deck asks for them and carries on. If the server refuses them, it asks again.
+
+Git saves a working sign-in in its password store. Without a store, Merge Deck remembers it until you close the app.
+
 ## If something goes wrong
 
 **Help > Show Log File** opens a list of recent problems. It stays on your computer, and passwords in addresses are left out.

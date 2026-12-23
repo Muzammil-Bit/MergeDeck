@@ -10,7 +10,7 @@ use crate::{
     hosting::{self, NewPull, Step},
     log,
     repositories::{self, Project, Repositories},
-    setup, shell, task,
+    setup, shell, signin, task,
     undo::{self, Undo},
 };
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,7 @@ pub enum Call {
     },
     Answer {
         key: u64,
+        user: Option<String>,
         value: Option<String>,
     },
     Cancel {
@@ -446,8 +447,8 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
             }
             json(shell::launch(&url)?)
         }
-        Call::Answer { key, value } => {
-            shell::answer(key, value);
+        Call::Answer { key, user, value } => {
+            signin::answer(key, user, value);
             json(())
         }
         Call::Cancel { key } => {

@@ -1,6 +1,6 @@
 //! Pull requests and repository lists of the websites that host repositories.
 //! Requests go through the system's curl and passwords through Git's own credential store.
-use crate::{git::R, repositories::Repositories, setup, shell};
+use crate::{git::R, repositories::Repositories, setup, shell, signin};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -258,7 +258,8 @@ fn credential(action: &str, input: &str) -> Option<String> {
         .current_dir(std::env::temp_dir())
         .env("GIT_TERMINAL_PROMPT", "0");
     // Looking for a password never asks for one.
-    shell::prepare(&mut command, false);
+    shell::own_path(&mut command);
+    signin::prepare(&mut command, signin::Ask::Never);
     ask(command, input)
 }
 
