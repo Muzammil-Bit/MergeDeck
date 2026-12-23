@@ -62,6 +62,9 @@ const single = new Set(
 
 const roles = (...names: (string | null)[]) => names.map((role) => (role ? { role } : null));
 
+/** Goes to the search field above the list that is open. */
+export const listKey = "CmdOrCtrl+L";
+
 // One list of everything the app can do. The menu bar, the shortcuts and the help all read it,
 // so they always agree. `key` is written the way native menus want it.
 export function createCommands(app: App): CommandMenu[] {
@@ -113,6 +116,7 @@ export function createCommands(app: App): CommandMenu[] {
       items: [
         ...roles("undo", "redo", null, "cut", "copy", "paste", "selectAll", null),
         command("find", "Find in Diff…", "CmdOrCtrl+F", () => update(repo.id, { finding: "" })),
+        command("list", repo.tab === "history" ? "Search Commits" : "Search Files", listKey, repo.tab === "history" ? app.focusSearch : app.focusFilter),
         command("filter", "Filter Files…", "CmdOrCtrl+Alt+F", app.focusFilter),
         command("search", "Find a Commit…", "CmdOrCtrl+Alt+G", app.focusSearch, status?.unborn),
       ],

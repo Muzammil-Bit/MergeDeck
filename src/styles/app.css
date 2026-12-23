@@ -937,22 +937,25 @@ small {
 }
 .filter input:not([type="checkbox"]) {
   height: 28px;
-  padding: 3px 28px;
+  padding: 3px 32px 3px 28px;
   border-radius: 7px;
+}
+.filter kbd {
+  position: absolute;
+  top: 6px;
+  right: 9px;
+  color: var(--dim);
+  font: inherit;
+  font-size: 12px;
+  pointer-events: none;
+}
+.filter:focus-within kbd {
+  display: none;
 }
 mark {
   border-radius: 2px;
   background: color-mix(in srgb, var(--hit) 70%, transparent);
   color: inherit;
-}
-.history-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
-.history-tools > :first-child {
-  flex: 1;
-  min-width: 0;
 }
 .search-all {
   flex: none;

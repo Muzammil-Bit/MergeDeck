@@ -192,8 +192,6 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const [layouts, setLayouts] = useState<Record<string, Workspace>>(() => saved?.layouts ?? {});
   const [together, setTogether] = useState<Record<string, boolean>>(() => saved?.together ?? {});
   const [drafts, setDrafts] = useState<Record<string, SharedDraft>>({});
-  // The search field that was opened. One with text in it is always there.
-  const [finder, setFinder] = useState<"filter" | "search" | null>(null);
   const [width, setWidth] = useState(() => clamp(Number(saved?.width) || 272, sideLimits));
   const [menu, setMenu] = useState<TopMenu | null>(null);
   const [context, setContext] = useState<OpenedMenu | null>(null);
@@ -742,6 +740,13 @@ export default function App({ client, initial, onExitSample }: { client: Client;
 
 
   const picked: Change | null | undefined = repo.tab === "changes" ? selection(repo).file : null;
+  // The field may only be there once its tab is open.
+  const focusField = (field: string) =>
+    setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>(field);
+      input?.focus();
+      input?.select();
+    });
   const commands = createCommands({
     repo,
     group,
@@ -762,13 +767,11 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     selected: picked,
     focusFilter() {
       showTab("changes");
-      setFinder("filter");
-      setTimeout(() => document.querySelector<HTMLInputElement>("[data-filter]")?.select());
+      focusField("[data-filter]");
     },
     focusSearch() {
       updateShown({ tab: "history", track: null });
-      setFinder("search");
-      setTimeout(() => document.querySelector<HTMLInputElement>("[data-search]")?.select());
+      focusField("[data-search]");
     },
     focusSummary() {
       showTab("changes");
@@ -996,7 +999,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
         />
         <Side
           {...{ repo, visible, beside, update, act, openMenu, repoMenu, pickBranch, hint, client, memory }}
-          {...{ all, setAll, showTab, draft, commitAll, updateShown, finder, setFinder, readMore }}
+          {...{ all, setAll, showTab, draft, commitAll, updateShown, readMore }}
           setDraft={(changes) => setDrafts((now) => ({ ...now, [key]: { ...(now[key] ?? emptyDraft), ...changes } }))}
           repos={group}
           open={showRepo}

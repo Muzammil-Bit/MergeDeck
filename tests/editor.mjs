@@ -310,14 +310,12 @@ w.close();
   press("ArrowDown", {}, $(".list"));
   await until(() => /history_screen\.dart/.test($(".head").textContent));
   // One filter narrows all of them down.
-  $('[aria-label="Filter files"]').click();
-  await until(() => $("[data-filter]"));
   type($("[data-filter]"), "pub");
   await until(() => $$(".file:not(.heading)").length === 1 && $$(".file.heading").length === 1);
   assert.equal($(".file mark").textContent, "pub");
   assert.match($(".hidden-files").textContent, /4 ticked files are hidden/);
   press("Escape", {}, $("[data-filter]"));
-  await until(() => !$("[data-filter]") && $$(".file:not(.heading)").length === 6);
+  await until(() => !$("[data-filter]").value && $$(".file:not(.heading)").length === 6);
   // Everything is ticked until somebody chooses, except in the repository where something is staged already.
   assert.ok(byText(".commit button", "Commit 5 files in 2 repositories"));
   const mobile = $$('.file:not(.heading) input').filter((box) => box.checked).map((box) => box.getAttribute("aria-label"));
@@ -403,8 +401,8 @@ w.close();
   await until(() => entries().length === 3);
   // Every commit shows who made it.
   assert.ok($$(".entry").every((e) => /^\S{1,2}$/.test(e.querySelector(".person").textContent)));
-  $('[aria-label="Find commits"]').click();
-  await until(() => $("[data-search]"));
+  press("l", { metaKey: true });
+  await until(() => window.document.activeElement === $("[data-search]"));
   type($("[data-search]"), "TORCH");
   await until(() => String(entries()) === "Add torch button to scanner");
   type($('input[aria-label="Find commits"]'), "nothing like it");

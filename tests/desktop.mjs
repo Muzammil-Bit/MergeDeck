@@ -289,9 +289,8 @@ await until(() => check("file-1").checked && !check("file-1").indeterminate && i
 
 // The context menu of a hidden commit warning, and the filter that causes it.
 assert.equal($(".hidden-files"), null);
-assert.equal($("[data-filter]"), null, "The filter stays out of the way until it is needed");
-$('[aria-label="Filter files"]').click();
-await until(() => $("[data-filter]"));
+press("l", { metaKey: true });
+await until(() => window.document.activeElement === $("[data-filter]"));
 type($("[data-filter]"), "file-99");
 await until(() => $$(".file").length === 11);
 assert.match($(".hidden-files").textContent, /1 ticked file is hidden/);
@@ -303,8 +302,8 @@ await until(() => /cannot see/.test($('[role="dialog"]')?.textContent));
 byText('[role="dialog"] button', "Cancel").click();
 await until(() => !$('[role="dialog"]'));
 assert.equal(count("commit"), 0);
-$('[aria-label="Close search"]').click();
-await until(() => check("file-1") && !$("[data-filter]"));
+$('[aria-label="Clear search"]').click();
+await until(() => check("file-1") && !$("[data-filter]").value);
 assert.equal($(".hidden-files"), null);
 assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
 

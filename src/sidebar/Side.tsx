@@ -6,6 +6,7 @@ import { Dnd } from "../app/dnd";
 import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
+import { listKey, showKey } from "../app/commands";
 import { editorName, showDate, fullDate, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
@@ -46,9 +47,6 @@ interface Props {
   commitAll: (targets?: Repo[], skipHooks?: boolean) => unknown;
   /** Changes every repository in the list on the left. */
   updateShown: (changes: Partial<Repo>) => void;
-  /** The search field that was opened by hand. */
-  finder: "filter" | "search" | null;
-  setFinder: (finder: "filter" | "search" | null) => void;
   update: Update;
   act: Act;
   openMenu: OpenMenu;
@@ -603,22 +601,19 @@ function LastCommit({ repo, act }: Pick<Props, "repo" | "act">) {
   );
 }
 
-// Opened with the search icon, and there for as long as it has text.
 function Find({
   label,
   placeholder,
   value,
   change,
-  close,
-  focus,
+  clear,
   ...kind
 }: {
   label: string;
   placeholder: string;
   value: string;
   change: (value: string) => void;
-  close: () => void;
-  focus: boolean;
+  clear: () => void;
   "data-filter"?: string;
   "data-search"?: string;
 }) {
@@ -627,7 +622,6 @@ function Find({
       <Search />
       <input
         {...kind}
-        autoFocus={focus}
         aria-label={label}
         placeholder={placeholder}
         spellCheck={false}
@@ -638,7 +632,7 @@ function Find({
           const list = e.currentTarget.closest(".side")!.querySelector<HTMLElement>(".list");
           if (e.key === "Escape") {
             e.stopPropagation();
-            close();
+            clear();
             list?.focus();
           } else if (e.key === "ArrowDown" && list) {
             e.preventDefault();
@@ -646,9 +640,13 @@ function Find({
           }
         }}
       />
-      <button type="button" className="icon" aria-label="Close search" title="Close search" onClick={close}>
-        <X />
-      </button>
+      {value ? (
+        <button type="button" className="icon" aria-label="Clear search" title="Clear search" onClick={clear}>
+          <X />
+        </button>
+      ) : (
+        <kbd aria-hidden="true">{showKey(listKey)}</kbd>
+      )}
     </label>
   );
 }
@@ -672,7 +670,7 @@ interface Row {
 }
 
 function Changes(props: Props & { selected?: Change }) {
-  const { repo, repos, all, selected, act, update, updateShown, open, focus: show, openMenu, client, memory, finder, setFinder } = props;
+  const { repo, repos, all, selected, act, update, updateShown, open, focus: show, openMenu, client, memory } = props;
   const members = all ? repos.filter((r) => r.status?.files.length) : [repo];
   const lists = new Map(members.map((r) => [r, shownIn(r)]));
   const rows: Row[] = members.flatMap((r) => {
@@ -739,29 +737,22 @@ function Changes(props: Props & { selected?: Change }) {
       one && { text: "Show in folder", off: gone, run: () => act.reveal(r, file.name) },
     ]);
   }
-  const clear = () => {
-    updateShown({ filter: "" });
-    setFinder(null);
-  };
-  const finding = finder === "filter" || !!repo.filter;
+  const clear = () => updateShown({ filter: "" });
   return (
     <>
-      {finding && (
-        <Find
-          data-filter=""
-          label="Filter files"
-          placeholder="Filter files"
-          value={repo.filter}
-          change={(filter) => {
-            updateShown({ filter });
-            // The pane follows to a repository that has a match.
-            const match = [repo, ...members].find((r) => shownIn({ ...r, filter }).length);
-            if (match && match !== repo) show(match.id);
-          }}
-          close={clear}
-          focus={finder === "filter"}
-        />
-      )}
+      <Find
+        data-filter=""
+        label="Filter files"
+        placeholder="Filter files"
+        value={repo.filter}
+        change={(filter) => {
+          updateShown({ filter });
+          // The pane follows to a repository that has a match.
+          const match = [repo, ...members].find((r) => shownIn({ ...r, filter }).length);
+          if (match && match !== repo) show(match.id);
+        }}
+        clear={clear}
+      />
       <div className="all">
         <label className={free.length ? undefined : "blocked"}>
           <Check
@@ -772,11 +763,6 @@ function Changes(props: Props & { selected?: Change }) {
           />
           {text ? `${shown.length.toLocaleString()} of ${plural(total, "changed file")}` : plural(total, "changed file")}
         </label>
-        {!finding && (
-          <button className="icon" aria-label="Filter files" title="Filter files" onClick={() => setFinder("filter")}>
-            <Search />
-          </button>
-        )}
       </div>
       {!rows.length && <div className="empty">No changed file matches</div>}
       <Rows
@@ -979,7 +965,7 @@ function Compare({ repo, act, update, pickBranch, client }: Pick<Props, "repo" |
 }
 
 // Looks through messages, authors and hashes once the typing pauses.
-function CommitSearch({ search, find, finder, setFinder }: Pick<Props, "finder" | "setFinder"> & { search: string; find: (search: string) => void }) {
+function CommitSearch({ search, find }: { search: string; find: (search: string) => void }) {
   const [text, setText] = useState(search);
   useEffect(() => {
     if (text === search) return;
@@ -997,26 +983,16 @@ function CommitSearch({ search, find, finder, setFinder }: Pick<Props, "finder" 
       placeholder="Message, author or hash"
       value={text}
       change={setText}
-      close={() => {
+      clear={() => {
         setText("");
         if (search) find("");
-        setFinder(null);
       }}
-      focus={finder === "search"}
     />
   );
 }
 
-function SearchButton({ setFinder }: Pick<Props, "setFinder">) {
-  return (
-    <button className="icon" aria-label="Find commits" title="Find commits" onClick={() => setFinder("search")}>
-      <Search />
-    </button>
-  );
-}
-
 // The histories of the whole project in one list. To change a commit, people open its repository.
-function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, openMenu, readMore, finder, setFinder, memory }: Props & { picked: Selection }) {
+function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, openMenu, readMore, memory }: Props & { picked: Selection }) {
   const { search } = repo;
   const { entries, next, loading } = useMemo(() => timeline(repos), [repos]);
   const at = entries.findIndex((parts) => parts.some((p) => p.repo === repo && p.commit === picked.commit));
@@ -1024,17 +1000,9 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
     for (const { repo: r, commit } of parts) update(r.id, { hash: commit.hash, hashes: [commit.hash] });
     if (!parts.some((p) => p.repo === repo)) focus(parts[0].repo.id);
   }
-  const finding = finder === "search" || !!search;
   return (
     <>
-      {finding ? (
-        <CommitSearch key="all" {...{ search, finder, setFinder }} find={(search) => updateShown({ search, hash: null, hashes: [] })} />
-      ) : (
-        <div className="all">
-          <span className="names">Newest first</span>
-          <SearchButton setFinder={setFinder} />
-        </div>
-      )}
+      <CommitSearch key="all" search={search} find={(search) => updateShown({ search, hash: null, hashes: [] })} />
       {entries.length ? (
         <Rows
           key={"all" + search}
@@ -1116,8 +1084,6 @@ function History({
   memory,
   repos,
   setAll,
-  finder,
-  setFinder,
 }: Props & { picked: Selection }) {
   const { id, log, compare, status, search, track } = repo;
   const commits = log?.commits ?? [];
@@ -1185,13 +1151,8 @@ function History({
         </div>
       ) : (
         <>
-          {(finder === "search" || search) && (
-            <CommitSearch key={id} {...{ search, finder, setFinder }} find={(search) => update(id, { search, hash: null, hashes: [] })} />
-          )}
-          <div className="history-tools">
-            <Compare {...{ repo, act, update, pickBranch, client }} />
-            {finder !== "search" && !search && !compare && <SearchButton setFinder={setFinder} />}
-          </div>
+          {!status?.unborn && <CommitSearch key={id} search={search} find={(search) => update(id, { search, hash: null, hashes: [] })} />}
+          <Compare {...{ repo, act, update, pickBranch, client }} />
         </>
       )}
       {commits.length ? (
