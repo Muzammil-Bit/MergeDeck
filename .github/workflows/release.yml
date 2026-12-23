@@ -107,10 +107,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          INSTALL: |
+            ## Install
+
+            Merge Deck is an early alpha, developed on macOS. Expect rough edges on Windows and Linux. You need [Git](https://git-scm.com).
+
+            The app is not signed by a registered developer, so macOS and Windows warn you the first time.
+
+            - **macOS:** open the `.dmg` and drag Merge Deck to Applications. If macOS blocks it, choose **Open Anyway** in **System Settings > Privacy & Security**.
+            - **Windows:** run the `.exe`. If Windows blocks it, choose **More info**, then **Run anyway**.
+            - **Linux:** install the `.deb`, or make the `.AppImage` executable and run it. You need Ubuntu 24.04 or a system about as new.
+
+            To look around first, choose **Try a sample project**. It never touches your files.
         run: |
           options=(--draft --verify-tag --generate-notes)
           # A version such as 0.1.0-alpha.1 is a pre-release.
           case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
           # The Linux installers arrive in folders of their own.
           find installers -type f -exec gh release create "$GITHUB_REF_NAME" "${options[@]}" \
-            --notes "[How to install Merge Deck](https://github.com/$GITHUB_REPOSITORY#install)" {} +
+            --notes "$INSTALL" {} +
