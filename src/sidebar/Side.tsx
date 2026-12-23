@@ -301,7 +301,7 @@ function Message({
   change,
   options,
   notes,
-  placeholder = "What changed?",
+  placeholder = "Summary",
   client,
   openMenu,
   children,
@@ -362,7 +362,7 @@ function Message({
       <textarea
         rows={3}
         aria-label={name + " description"}
-        placeholder="More detail, if it helps"
+        placeholder="Description (optional)"
         value={body}
         onChange={(e) => change({ body: e.target.value })}
       />

@@ -8,6 +8,7 @@
   --hover: #e0e4e8;
   --selected: #dde8fb;
   --on: #fff;
+  --thumb: #fff;
   --accent: #2464d8;
   --link: #1f5bc9;
   --add: #def3e3;
@@ -41,6 +42,7 @@
     --hover: #2c3035;
     --selected: #2b3d5c;
     --on: #30353b;
+    --thumb: #474f59;
     --accent: #3b78e0;
     --link: #86aff5;
     --add: #1f3d2a;
@@ -74,6 +76,7 @@
   --hover: #2c3035;
   --selected: #2b3d5c;
   --on: #30353b;
+  --thumb: #474f59;
   --accent: #3b78e0;
   --link: #86aff5;
   --add: #1f3d2a;
@@ -878,6 +881,7 @@ small {
   display: none;
 }
 .tabs {
+  position: relative;
   display: flex;
   flex: none;
   margin: 0 1px 6px;
@@ -885,7 +889,20 @@ small {
   border-radius: 8px;
   background: var(--hover);
 }
+/* The highlight is one piece behind both tabs, so it can slide from one to the other. */
+.tabs::before {
+  content: "";
+  position: absolute;
+  inset: 2px 50% 2px 2px;
+  border-radius: 6px;
+  background: var(--thumb);
+  box-shadow: 0 1px 2px #0002;
+}
+.tabs:has(> :last-child[aria-selected="true"])::before {
+  translate: 100%;
+}
 .tabs button {
+  position: relative;
   flex: 1;
   height: 24px;
   padding: 0 11px;
@@ -894,9 +911,7 @@ small {
   text-align: center;
 }
 .tabs [aria-selected="true"] {
-  background: var(--on);
   color: var(--text);
-  box-shadow: 0 1px 2px #0002;
 }
 .all label {
   display: flex;
@@ -995,7 +1010,7 @@ mark {
 }
 .modes [aria-pressed="true"],
 .modes [aria-selected="true"] {
-  background: var(--bg);
+  background: var(--thumb);
   color: var(--text);
 }
 .comparing {
@@ -1194,38 +1209,42 @@ mark {
   float: right;
 }
 .box {
-  padding: 4px;
-  border-radius: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.summary,
+.coauthors,
+.box textarea {
+  border-radius: 8px;
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--line);
 }
-.box:focus-within {
+.summary:has(input:focus),
+.coauthors:focus-within,
+.box textarea:focus {
   box-shadow: 0 0 0 1.5px var(--accent);
 }
 .box input:not([type="checkbox"]),
 .box textarea {
   display: block;
-  padding: 6px 8px;
+  padding: 6px 10px;
   border: 0;
   outline: 0;
+}
+.box input:not([type="checkbox"]) {
   background: none;
 }
-.box textarea {
-  padding-top: 0;
-}
 .box .state {
-  display: block;
-  padding: 0 8px 7px;
+  padding: 0 8px;
   font-size: 12px;
-}
-.commit .quiet {
-  margin-top: 2px;
 }
 .summary,
 .coauthors {
   display: flex;
   align-items: center;
   gap: 4px;
+  padding-right: 4px;
 }
 .summary input {
   font-weight: 600;
@@ -1234,7 +1253,7 @@ mark {
   font-weight: 400;
 }
 .coauthors {
-  padding-left: 8px;
+  padding-left: 10px;
 }
 .coauthors svg {
   color: var(--dim);
@@ -2845,6 +2864,9 @@ input[type="checkbox"].switch:checked {
 }
 .prefs-page {
   animation: appear 0.14s ease-out;
+}
+.tabs::before {
+  transition: translate 0.18s var(--ease);
 }
 .segment .lucide-chevron-down {
   transition: rotate 0.16s var(--ease);
