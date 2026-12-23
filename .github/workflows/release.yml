@@ -1,26 +1,61 @@
 name: Release
-# A tag such as v0.2.0 builds the Mac app and puts it into a draft release.
+# A tag such as v0.2.0 builds the app for every system and puts it into a draft release.
+# Started by hand, it only builds: the installers are attached to the run.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 60
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not macos-latest: GitHub often has no machine free for it and cancels the job.
+          - name: macos
+            runner: macos-15
+            args: --target universal-apple-darwin --bundles app,dmg
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          # No msi: it refuses versions such as 0.1.0-alpha.1.
+          - name: windows
+            runner: windows-latest
+            args: --bundles nsis
+            files: src-tauri/target/release/bundle/nsis/*.exe
+          # Not ubuntu-latest: the app only starts on systems at least as new as this one.
+          - name: linux
+            runner: ubuntu-24.04
+            args: --bundles deb,appimage
+            files: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - run: npm ci
       - name: Check that the tag fits the version
+        if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
-      # Without these secrets the app is still built, but macOS warns about it.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf xdg-utils
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
       - name: Prepare signing
+        if: runner.os == 'macOS'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -32,8 +67,41 @@ jobs:
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -n "${!name}" ]; then echo "$name=$(printf %s "${!name}" | tr -d '\n')" >> "$GITHUB_ENV"; fi
           done
-          if [ -z "$APPLE_CERTIFICATE" ]; then echo "::warning::No signing certificate, so the app is not signed."; fi
-      - run: npx tauri build --target universal-apple-darwin --bundles app,dmg
-      - run: gh release create "$GITHUB_REF_NAME" src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg --draft --generate-notes
+          # Macs with Apple silicon refuse apps without any signature, so use one that names nobody.
+          if [ -z "$APPLE_CERTIFICATE" ]; then
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "::warning::No signing certificate, so macOS warns before it opens the app."
+          fi
+      - run: npx tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 7
+      # Last, so a failing test stops the release but the installer can still be tried.
+      - run: git config --global user.name Test && git config --global user.email test@example.invalid
+      - run: cargo test --locked
+        working-directory: src-tauri
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          options=(--draft --verify-tag --generate-notes)
+          # A version such as 0.1.0-alpha.1 is a pre-release.
+          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" installers/* "${options[@]}" \
+            --notes "[How to install Merge Deck](https://github.com/$GITHUB_REPOSITORY#install)"

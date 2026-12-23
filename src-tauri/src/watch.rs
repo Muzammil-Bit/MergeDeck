@@ -49,8 +49,12 @@ fn collect(event: &Event, root: &Path, git: &[PathBuf], burst: &mut Burst) -> bo
                         | "REVERT_HEAD"
                 )
             );
+            // Windows also reports these folders when Git only reads them, and a refresh reads them.
+            let touched = || cfg!(windows) && path.is_dir();
             burst.sure |= state
-                || (inside.starts_with("refs") && inside.extension().is_none_or(|e| e != "lock"));
+                || (inside.starts_with("refs")
+                    && inside.extension().is_none_or(|e| e != "lock")
+                    && !touched());
             continue;
         }
         let Ok(inside) = path.strip_prefix(root) else {
@@ -145,6 +149,8 @@ fn subscribe(
                 .map_err(|e| e.to_string())?;
         }
     }
+    // Git on Windows cannot run in the real path, which starts with \\?\ there.
+    let root = root.to_owned();
     std::thread::spawn(move || {
         while rx.recv().is_ok() {
             std::thread::sleep(Duration::from_millis(180));
@@ -158,7 +164,7 @@ fn subscribe(
                 if paths.is_empty() {
                     continue;
                 }
-                let (any, folders) = matters(&base, &paths);
+                let (any, folders) = matters(&root, &paths);
                 burst.lock().unwrap().ignored.extend(folders);
                 if !any {
                     continue;
