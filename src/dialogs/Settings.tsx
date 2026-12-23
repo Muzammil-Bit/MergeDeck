@@ -190,6 +190,7 @@ function Appearance() {
         <Select name="dates" label="Dates" options={dates} />
         <Switch name="underline" label="Underline links" />
         <Switch name="motion" label="Animations" />
+        <Switch name="faces" label="Profile pictures" hint="Asks GitHub for them with the emails of commit authors. Only in repositories on GitHub." />
       </Group>
     </>
   );

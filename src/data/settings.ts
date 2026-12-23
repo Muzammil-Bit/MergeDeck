@@ -18,6 +18,7 @@ export interface Settings {
   dates: "relative" | "date" | "full";
   switching: "bring" | "stash" | "ask";
   fetchEvery: number;
+  faces: boolean;
   signOff: boolean;
   summaryLimit: number;
   editor: string;
@@ -51,6 +52,8 @@ export const defaults: Settings = {
   switching: "bring",
   // Minutes between two looks at the remotes. Zero never looks.
   fetchEvery: 10,
+  // Ask GitHub for the profile pictures of commit authors.
+  faces: true,
   signOff: false,
   // The length from which a summary gets a warning. Zero never warns.
   summaryLimit: 72,
