@@ -2,12 +2,9 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import { Art, NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
-import { nameOf, problem } from "../data/repo";
-import type { FormConfig, MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
-
-// From this many repositories on, a search field is worth its space.
-const many = 8;
-const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?=\/)/, "~");
+import { homely, nameOf, problem } from "../data/repo";
+import { many, projectRemoval } from "./Project";
+import type { MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
 
 function Heading({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -96,29 +93,7 @@ export default function Projects({
     leave();
   };
 
-  const edit = (project: Project | null) => {
-    const config: FormConfig<{ name: string; repos: number[] }> = {
-      title: project ? `Edit ${project.name}` : "New project",
-      fields: [
-        { name: "name", label: "Name", value: project?.name, placeholder: "My project" },
-        { name: "repos", type: "repos", label: "Repositories", value: project ? members(project).map((r) => r.id) : [], repos, projects, project },
-      ],
-      confirm: project ? "Save project" : "Create project",
-      validate: (v) => !v.name.trim() || !v.repos.length,
-      run: async (v) => manage.saveProject({ ...project, name: v.name.trim(), repos: v.repos }),
-    };
-    openOver({ config });
-  };
-  const removeProject = (project: Project) =>
-    openOver({
-      config: {
-        title: `Remove ${project.name}?`,
-        text: "Only the project goes away. Its repositories stay in Merge Deck.",
-        confirm: "Remove project",
-        danger: true,
-        run: async () => manage.removeProject(project),
-      },
-    });
+  const edit = (project?: Project) => openOver({ name: "project", props: { project, stay: true } satisfies ViewArgs["project"] });
 
   const addFolder = () =>
     attempt(async () => {
@@ -142,7 +117,7 @@ export default function Projects({
     { text: "Open", off: p === current, run: () => go(() => manage.open(p.id)) },
     { text: "Edit…", run: () => edit(p) },
     null,
-    { text: "Remove project…", danger: true, run: () => removeProject(p) },
+    { text: "Remove project…", danger: true, run: () => openOver({ config: projectRemoval(manage, p) }) },
   ];
   const repoMenu = (r: Repo): MenuItems => {
     return [
@@ -164,7 +139,7 @@ export default function Projects({
       {error && <div role="alert">{error}</div>}
       <section>
         <Heading title="Projects">
-          <button type="button" className="plain" onClick={() => edit(null)}>
+          <button type="button" className="plain" onClick={() => edit()}>
             <Plus /> New project
           </button>
         </Heading>

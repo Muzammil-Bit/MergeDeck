@@ -97,6 +97,7 @@ export interface Client {
   watch(id: number, refresh: () => void, onError: (error: unknown) => void): () => void;
   // The sample has none of these.
   pickFolder?(title: string): Promise<string | null>;
+  pickFolders?(title: string): Promise<string[]>;
   content?(id: number, at: string | null, file: string): Promise<ArrayBuffer>;
   setMenu?(menus: MenuDescription[]): Promise<void>;
   on?<K extends keyof Events>(name: K, handler: (payload: Events[K]) => void): () => void;
@@ -125,7 +126,7 @@ export interface NoticeAction {
 export type Notify = (text: string, error?: boolean, action?: NoticeAction | false | null) => void;
 
 // Questions and forms
-export type FormValue = string | boolean | number[];
+export type FormValue = string | boolean;
 export interface FormOption {
   value: string;
   label: string;
@@ -136,7 +137,7 @@ export interface FormOption {
 // of its values stand wherever any form is accepted.
 export interface FormField<V = FormValues> {
   name: keyof V & string;
-  type?: "text" | "password" | "check" | "choice" | "repos" | "select" | "long" | "folder";
+  type?: "text" | "password" | "check" | "choice" | "select" | "long" | "folder";
   label?: string;
   hint?: string;
   title?: string;
@@ -150,10 +151,6 @@ export interface FormField<V = FormValues> {
   when?(values: V): boolean;
   /** Other values that follow from this one. */
   change?(value: FormValue, values: V, picked?: boolean): Partial<V>;
-  // For a choice of repositories
-  repos?: Repo[];
-  projects?: Project[];
-  project?: Project | null;
 }
 export type FormValues = Record<string, FormValue>;
 
@@ -200,6 +197,8 @@ export interface ViewArgs {
   config: { repo: Repo; tab?: string };
   merge: { repo: Repo; branch: Branch; how: MergeKind };
   palette: {};
+  /** Without a project it creates one. `stay` keeps open what is open now. */
+  project: { project?: Project; stay?: boolean };
   settings: { tab?: string };
   shortcuts: {};
   worktrees: { repo: Repo; branch?: Branch };
@@ -246,13 +245,15 @@ export interface Manage {
   run: (id: string) => void;
   openRepo: (id: number) => void;
   open: (projectId: number | null, id?: number) => void;
-  saveProject: (value: ProjectDraft) => void;
+  saveProject: (value: ProjectDraft, stay?: boolean) => void;
   removeProject: (project: Project) => void;
   removal: (repo: Repo) => FormConfig<{ trash?: boolean }>;
   renaming: (repo: Repo) => FormConfig<{ name: string }>;
   moveTo: (id: number, path: string) => Promise<void>;
   added: (id: number) => Promise<void>;
   refreshAll: () => void;
+  /** Dropped folders go to this handler until the answered function is called. */
+  takeDrops: (handler: (paths: string[]) => void) => () => void;
 }
 export type ProjectDraft = Omit<Project, "id"> & { id?: number };
 

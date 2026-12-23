@@ -561,7 +561,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     openRepo,
     views,
     open,
-    saveProject: (value) => saveProject(value, true),
+    saveProject,
     removeProject,
     removal,
     renaming,
@@ -569,6 +569,12 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     async added(id: number) {
       await register(id);
       await refresh(id);
+    },
+    takeDrops(handler) {
+      dropsTo.current = handler;
+      return () => {
+        dropsTo.current = null;
+      };
     },
     refreshAll: () => repos.forEach((r) => !ids.includes(r.id) && refresh(r.id)),
   };
@@ -620,11 +626,15 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   );
   const [questions, setQuestions] = useState<Question[]>([]);
   const openQuestion = useCallback((config: FormConfig) => dialogs().then(() => setQuestions((all) => [...all, { key: performance.now(), config }])), []);
+  const dropsTo = useRef<((paths: string[]) => void) | null>(null);
   const latest = useRef({ addPath });
   latest.current = { addPath };
   useEffect(() => {
     if (!client.onDropFolders) return;
-    const stop = client.onDropFolders((paths) => paths.reduce<Promise<void>>((done, path) => done.then(() => latest.current.addPath(path)), Promise.resolve()), setDropping);
+    const stop = client.onDropFolders((paths) => {
+      if (dropsTo.current) return dropsTo.current(paths);
+      void paths.reduce<Promise<void>>((done, path) => done.then(() => latest.current.addPath(path)), Promise.resolve());
+    }, setDropping);
     return () => void stop.then((end) => end());
   }, []);
 
@@ -888,8 +898,6 @@ export default function App({ client, initial, onExitSample }: { client: Client;
             menu,
             setMenu,
             open,
-            saveProject,
-            removeProject,
             act,
             openMenu,
             repoMenu,
@@ -898,6 +906,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
           picking={moving?.type === "commit"}
           addFolder={client.sample ? null : addFolder}
           addRepository={openView}
+          editProject={(project) => openView("project", { project })}
           openSettings={(tab) => openView("settings", { tab })}
           openWorktree={(repo, branch) => openView("worktrees", { repo, branch })}
           setRemote={(remote) => update(current, { remote })}

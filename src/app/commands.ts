@@ -85,6 +85,8 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "File",
       items: [
+        command("newProject", "New Project…", null, () => openView("project")),
+        line,
         real(command("create", "New Repository…", "CmdOrCtrl+N", () => openView("create"))),
         real(command("add", "Add Repository…", "CmdOrCtrl+O", app.addFolder)),
         real(command("clone", "Clone Repository…", "CmdOrCtrl+Shift+O", () => openView("clone"))),

@@ -5,6 +5,8 @@ import { boot, driver } from "./boot.mjs";
 const paths = [];
 const calls = [];
 let projects = [];
+// What the folder dialog answers when it allows several.
+let chosen = [];
 let settings = null;
 // Staged lines of file-1, as ranges of positions among its changed lines.
 let lines = [];
@@ -50,10 +52,15 @@ function answer(cmd, args) {
       projects = plain(args.projects);
       return null;
     case "addRepository": {
+      if (args.path.includes("plain")) throw "Choose a folder inside an existing Git repository.";
+      if (paths.includes(args.path)) return paths.indexOf(args.path);
       const id = paths.push(args.path) - 1;
       branches[id] = "trunk";
       return id;
     }
+    case "clone":
+      branches[paths.length] = "trunk";
+      return paths.push(args.path) - 1;
     case "removeRepository":
       paths[args.id] = null;
       return null;
@@ -134,6 +141,7 @@ function answer(cmd, args) {
 const { window } = boot(null, async (command, params) => {
   if (command === "watch") events[params.id] = params.events;
   if (command === "pick_folder") return ["/src/One", "/src/Two", "/src/Three"][paths.length];
+  if (command === "pick_folders") return chosen;
   const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
   calls.push([cmd, args]);
   if (cmd === "switch" && hold) await hold;
@@ -420,12 +428,12 @@ await until(() => count("unwatch") === 1);
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".popup .option", "New project").click();
-await until(() => $('[aria-label="Project name"]'));
-assert.ok($(".popup .primary").disabled);
-type($('[aria-label="Project name"]'), "Pair");
+await until(() => $(".dialog .pick"));
+assert.ok($(".dialog .primary").disabled);
+type($(".dialog input"), "Pair");
 for (const box of $$(".pick input")) box.click();
-await until(() => !$(".popup .primary").disabled);
-$(".popup .primary").click();
+await until(() => !$(".dialog .primary").disabled);
+$(".dialog .primary").click();
 await until(() => branch(1) === "trunk" && branch(0) === "external-change");
 assert.deepEqual(projects, [{ id: 0, name: "Pair", repos: [0, 1] }]);
 
@@ -504,6 +512,46 @@ type($(over + " input"), "Third");
 $(over + " .primary").click();
 await until(() => rows().includes("Third") && !$(over));
 assert.equal(settings.names[2], "Third");
+
+// A project can take repositories that Merge Deck does not know yet. What fails is named.
+const picks = () => $$(".pick").map((row) => row.querySelector("b").textContent + (row.querySelector("input").checked ? "+" : ""));
+await more("Solo", "Edit");
+assert.deepEqual(picks(), ["Third+", "One", "Two"]);
+chosen = ["/src/Four", "/src/plain", "/src/Two"];
+byText(".dialog button", "Add from this computer").click();
+await until(() => $(over + ' [role="alert"]'));
+assert.equal($(over + ' [role="alert"]').textContent, "plain: This folder is not a Git repository.");
+assert.deepEqual(picks(), ["Four+", "Two+", "Third+", "One"]);
+// A single folder without Git can become a repository.
+chosen = ["/src/plain"];
+byText(".dialog button", "Add from this computer").click();
+await until(() => byText(".dialog-title", "Create a repository"));
+press("Escape", {}, byText(".dialog-title", "Create a repository").closest(".dialog").querySelector("input"));
+await until(() => !byText(".dialog-title", "Create a repository"));
+byText(over + " button", "Clone").click();
+await until(() => byText(".dialog-title", "Clone a repository"));
+const cloning = byText(".dialog-title", "Clone a repository").closest(".dialog");
+type(cloning.querySelectorAll("input")[0], "owner/five");
+type(cloning.querySelectorAll("input")[1], "/src/Five");
+await until(() => !cloning.querySelector(".primary").disabled);
+cloning.querySelector(".primary").click();
+await until(() => picks()[0] === "Five+" && !byText(".dialog-title", "Clone a repository"));
+assert.deepEqual(projects[1].repos, [2], "Nothing is saved before the button is pressed");
+$(over + " .primary").click();
+await until(() => !$(over));
+assert.deepEqual(projects[1], { id: 1, name: "Solo", repos: [2, 3, 1, 4] });
+assert.equal($(".project b").textContent, "Pair");
+for (const name of ["Four", "Five"]) {
+  await more(name, "Remove repository");
+  $(over + " .primary").click();
+  await until(() => !rows().includes(name) && !$(over));
+}
+await more("Solo", "Edit");
+$$(".pick input")[1].click();
+await until(() => picks()[1] === "Two");
+$(over + " .primary").click();
+await until(() => !$(over));
+assert.deepEqual(projects[1].repos, [2]);
 
 // Escape only closes the upper dialog.
 await more("Solo", "Remove project");

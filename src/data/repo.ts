@@ -7,6 +7,9 @@ export const plural = (n: number, word: string) =>
 
 export const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
 
+// The home folder is the same for every path, so it only takes up space.
+export const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?=\/)/, "~");
+
 export const short = (hash: string) => hash.slice(0, 7);
 
 // Git errors with a "[code]" in front have an answer other than showing their text.

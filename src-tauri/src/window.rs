@@ -3,11 +3,11 @@ use crate::{api, diff, git::R, repositories::Repositories, task};
 use serde::Deserialize;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{
-    AppHandle, Emitter, Manager,
+    AppHandle, Emitter, Manager, Wry,
     ipc::Response,
     menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu},
 };
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
 async fn background<T: Send + 'static>(work: impl FnOnce() -> R<T> + Send + 'static) -> R<T> {
     tauri::async_runtime::spawn_blocking(work)
@@ -46,17 +46,32 @@ pub async fn content(app: AppHandle, id: usize, at: Option<String>, file: String
 #[tauri::command]
 pub async fn pick_folder(app: AppHandle, title: String) -> R<Option<PathBuf>> {
     background(move || {
-        let picked = app
-            .dialog()
-            .file()
-            .set_title(title)
-            .set_can_create_directories(true)
-            .blocking_pick_folder();
+        let picked = folder_dialog(&app, title).blocking_pick_folder();
         picked
             .map(|folder| folder.into_path().map_err(|e| e.to_string()))
             .transpose()
     })
     .await
+}
+
+#[tauri::command]
+pub async fn pick_folders(app: AppHandle, title: String) -> R<Vec<PathBuf>> {
+    background(move || {
+        let picked = folder_dialog(&app, title).blocking_pick_folders();
+        picked
+            .unwrap_or_default()
+            .into_iter()
+            .map(|folder| folder.into_path().map_err(|e| e.to_string()))
+            .collect()
+    })
+    .await
+}
+
+fn folder_dialog(app: &AppHandle, title: String) -> FileDialogBuilder<Wry> {
+    app.dialog()
+        .file()
+        .set_title(title)
+        .set_can_create_directories(true)
 }
 
 /// One entry of the menu bar. The interface describes the whole menu, so shortcuts,

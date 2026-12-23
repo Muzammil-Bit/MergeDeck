@@ -228,16 +228,24 @@ byText(".option", "Edit Halal Scanner").click();
 await until(() => $(".pick"));
 $$(".pick input")[0].click();
 await until(() => !$$(".pick input")[0].checked);
-$(".popup .primary").click();
-await until(() => $$(".repo").length === 2);
+$(".dialog .primary").click();
+await until(() => $$(".repo").length === 2 && !$(".dialog"));
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".option", "Edit Halal Scanner").click();
-await until(() => $(".quiet"));
-$(".quiet").click();
-// Reopen before the menu has finished closing. It starts over instead of showing the old form.
-for (let i = 0; i < 500 && $(".repos"); i++) await Promise.resolve();
-assert.ok($(".popup") && !$(".repos"), "The menu is still closing");
+await until(() => byText(".dialog button", "Remove project"));
+byText(".dialog button", "Remove project").click();
+await until(() => $(".dialog .danger"));
+$(".dialog .danger").click();
+await until(() => !$(".repos") && !$(".dialog"));
+press("p", { metaKey: true });
+await until(() => $(".popup .option"));
+type($(".popup input"), "dotf");
+await until(() => $$(".popup .options .option").length === 1);
+press("Enter", {}, $(".popup input"));
+// Reopen before the menu has finished closing. It starts over instead of showing the old search.
+for (let i = 0; i < 500 && $(".project b").textContent !== "Dotfiles"; i++) await Promise.resolve();
+assert.ok($(".popup") && $(".project b").textContent === "Dotfiles", "The menu is still closing");
 press("p", { metaKey: true });
 await until(() => $$(".popup .options .option").length === 4);
 // Holding Command shows the numbers.

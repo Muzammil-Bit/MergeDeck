@@ -1,6 +1,5 @@
 import { type ComponentProps, type ReactNode, type SyntheticEvent, useContext, useId, useRef, useState } from "react";
 import { Dialog as Base } from "@base-ui/react/dialog";
-import RepoPicks from "../ui/RepoPicks";
 import { problem } from "../data/repo";
 import { getSettings, setSettings } from "../data/settings";
 import { Presence, deafWhen } from "../ui/presence";
@@ -149,15 +148,6 @@ function Input({
   if (type === "check") return <Toggle label={label} hint={hint} checked={!!held} onChange={set} />;
   const value = held as string;
   if (type === "choice") return <Choice label={label} value={value} options={options} onChange={set} />;
-  if (type === "repos")
-    return (
-      <fieldset className="choice">
-        <legend>{label}</legend>
-        <div className="group picks">
-          <RepoPicks repos={field.repos ?? []} projects={field.projects ?? []} project={field.project} value={held as number[]} onChange={set} />
-        </div>
-      </fieldset>
-    );
   return (
     <Field label={label} hint={hint}>
       {(id) =>

@@ -34,6 +34,7 @@ export const client: DesktopClient = {
     return { ...rest, repos: repos.flatMap((repo, id) => (repo ? { id, ...repo } : [])) };
   },
   pickFolder: (title) => invoke("pick_folder", { title }),
+  pickFolders: (title) => invoke("pick_folders", { title }),
   // Pictures arrive as plain bytes and never become text.
   content: (id, at, file) => invoke("content", { id, at, file }),
   watch(id, refresh, onError) {

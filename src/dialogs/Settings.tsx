@@ -441,9 +441,9 @@ export default function Settings({
   }
   const [title, , Section] = sections[tab];
   const openOver = (next: NextDialog) => setOver({ key: performance.now(), ...next });
-  // Only "create", "clone" and "config" open from here. All of them take these props.
+  // Only "create", "clone", "config" and "project" open from here. All of them take these props.
   const Over = (over?.name ? manage.views![over.name] : Form) as ComponentType<
-    Pick<ViewProps, "client" | "perform" | "added" | "close"> & { config?: FormConfig }
+    Pick<ViewProps, "client" | "perform" | "added" | "close" | "manage"> & { config?: FormConfig }
   >;
   return (
     <Frame close={() => finish()} look="prefs">
@@ -505,6 +505,7 @@ export default function Settings({
             config={over.config}
             perform={act.perform}
             added={manage.added}
+            manage={manage}
             {...over.props}
             close={(next: Next) =>
               next && next.title ? openOver({ config: next }) : setOver((now) => (now?.key === over.key ? { ...now, closing: true } : now))

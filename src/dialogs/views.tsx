@@ -4,6 +4,7 @@ import { Choice, Field, Form, Frame, Text } from "./Dialog";
 import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
 import Palette from "./Palette";
+import ProjectView from "./Project";
 import Settings from "./Settings";
 import { ignores, licenses } from "./templates";
 import { nameOf, plural, problem, short } from "../data/repo";
@@ -528,4 +529,4 @@ export function Worktrees({
   );
 }
 
-export { Form, MergeView as merge, Palette as palette, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };
+export { Form, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts };

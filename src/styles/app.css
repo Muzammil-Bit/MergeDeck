@@ -665,15 +665,18 @@ small {
 .pick:hover {
   background: var(--hover);
 }
-.pick > span:not(.avatar) {
+.pick .names {
   flex: 1;
-  min-width: 0;
+}
+.pick b {
+  font-weight: 500;
+}
+.pick .homes {
+  flex: none;
+  max-width: 40%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.popup form .primary {
-  margin-top: 10px;
 }
 .quiet {
   width: 100%;
@@ -1951,10 +1954,32 @@ small {
   padding: 12px;
   color: var(--dim);
 }
-.group.picks {
-  max-height: 264px;
+/* Short enough that the buttons below it stay on screen in a low window. */
+.picks {
+  max-height: clamp(88px, 80vh - 300px, 264px);
   padding: 4px;
   overflow: auto;
+}
+/* Keeps its height while a search makes the list shorter. */
+.picks.many {
+  height: 264px;
+}
+.pick-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+}
+.pick-more .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.pick-more .link:disabled {
+  background: none;
+  color: var(--dim);
 }
 .manage-head {
   display: flex;

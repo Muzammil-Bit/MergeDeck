@@ -94,6 +94,7 @@ fn main() {
             window::call,
             window::content,
             window::pick_folder,
+            window::pick_folders,
             window::set_menu,
             watch::watch,
             watch::unwatch,

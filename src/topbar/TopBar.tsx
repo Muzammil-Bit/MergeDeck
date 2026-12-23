@@ -8,7 +8,6 @@ import BranchMenu from "./BranchMenu";
 import { usePreload } from "./branches";
 import { Dnd } from "../app/dnd";
 import { Finder, Option } from "../ui/Finder";
-import RepoPicks from "../ui/RepoPicks";
 import { deafWhen } from "../ui/presence";
 import { branchOf, plural, syncPlan, tracking } from "../data/repo";
 import { showDate } from "../data/settings";
@@ -21,7 +20,6 @@ import type {
   MenuItems,
   OpenMenu,
   Project,
-  ProjectDraft,
   Repo,
   TopMenu,
 } from "../types";
@@ -36,8 +34,8 @@ interface Props {
   menu: TopMenu | null;
   setMenu: (menu: TopMenu | null) => void;
   open: Manage["open"];
-  saveProject: (value: ProjectDraft) => void;
-  removeProject: (project: Project) => void;
+  /** Without a project it creates one. */
+  editProject: (project?: Project) => void;
   act: Act;
   openMenu: OpenMenu;
   repoMenu: (repo: Repo) => MenuItems;
@@ -101,52 +99,6 @@ function Segment({
   );
 }
 
-function ProjectForm({
-  project,
-  projects,
-  repos,
-  save,
-  remove,
-}: {
-  project?: Project;
-  projects: Project[];
-  repos: Repo[];
-  save: (value: ProjectDraft) => void;
-  remove: () => void;
-}) {
-  const [name, setName] = useState(project?.name ?? "");
-  const [picked, setPicked] = useState(project?.repos ?? []);
-  const ready = name.trim() && picked.length;
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (ready) save({ ...project, name: name.trim(), repos: picked });
-      }}
-    >
-      <input
-        autoFocus
-        aria-label="Project name"
-        placeholder="Project name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <h3>Repositories</h3>
-      <div className="options">
-        <RepoPicks {...{ repos, projects, project }} value={picked} onChange={setPicked} />
-      </div>
-      <button className="primary" disabled={!ready}>
-        <span>{project ? "Save project" : "Create project"}</span>
-      </button>
-      {project && (
-        <button type="button" className="quiet" onClick={remove}>
-          Remove project, keep its repositories
-        </button>
-      )}
-    </form>
-  );
-}
-
 // Here it only matters whether there are changes. The list of repositories shows how many.
 const Changed = ({ repos }: { repos: Repo[] }) =>
   repos.some((r) => r.status?.files.length) && (
@@ -161,8 +113,7 @@ function ProjectMenu({
   project,
   repo,
   open,
-  saveProject,
-  removeProject,
+  editProject,
   addFolder,
   addRepository,
   openMenu,
@@ -171,24 +122,7 @@ function ProjectMenu({
   close,
 }: Props & { close: () => void }) {
   const [query, setQuery] = useState("");
-  const [form, setForm] = useState<{ project?: Project } | null>(null);
   const byId = new Map(repos.map((r) => [r.id, r]));
-  if (form)
-    return (
-      <ProjectForm
-        project={form.project}
-        projects={projects}
-        repos={repos}
-        save={(value) => {
-          saveProject(value);
-          close();
-        }}
-        remove={() => {
-          removeProject(form.project!);
-          close();
-        }}
-      />
-    );
   const text = query.trim().toLowerCase();
   const has = (value: string) => value.toLowerCase().includes(text);
   const members = (p: Project) => p.repos.flatMap((id) => byId.get(id) ?? []);
@@ -258,10 +192,19 @@ function ProjectMenu({
       {project && (
         <Option
           name={`Edit ${project.name}…`}
-          onClick={() => setForm({ project })}
+          onClick={() => {
+            close();
+            editProject(project);
+          }}
         />
       )}
-      <Option name="New project…" onClick={() => setForm({})} />
+      <Option
+        name="New project…"
+        onClick={() => {
+          close();
+          editProject();
+        }}
+      />
       {addFolder && (
         <>
           <Option
