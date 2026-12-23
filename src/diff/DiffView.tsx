@@ -420,8 +420,8 @@ export default function DiffView({
     const only = (list: number[]) => rangesOf(toggle(list, true).map((_, i) => (list.includes(i) ? 1 : 0)));
     const whole = block.every((i) => marks[i]);
     openMenu(e, [
-      { text: marks[at] ? "Unstage line" : "Stage line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
-      { text: whole ? "Unstage hunk" : "Stage hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
+      { text: marks[at] ? "Leave out line" : "Include line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
+      { text: whole ? "Leave out hunk" : "Include hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
       null,
       { text: "Discard line", off: lines.locked || !lines.discard, run: () => lines.discard?.("line", only([at]), patch.tag, view) },
       { text: "Discard hunk", off: lines.locked || !lines.discard, run: () => lines.discard?.("hunk", only(block), patch.tag, view) },
@@ -494,7 +494,7 @@ export default function DiffView({
     about.from && `Renamed from ${about.from}`,
     about.mode,
     lfs && "Stored with Git LFS. This is the pointer to the real file.",
-    quiet && total > 0 && lines && "Whitespace changes are hidden, so single lines cannot be staged.",
+    quiet && total > 0 && lines && "Whitespace changes are hidden, so single lines cannot be included.",
   ].filter(Boolean);
   if (!parsed.count) {
     const [before, after] = data.sizes ?? [];
@@ -533,6 +533,8 @@ export default function DiffView({
     );
   }
 
+  // Lines that stay behind only need to look it next to others that are included.
+  const partial = selectable && marks.includes(1) && marks.includes(0);
   const gutter = (row: number, side: "old" | "new") => {
     const kind = parsed.kinds[row];
     const line = (kind === ADD || kind === DEL) && selectable ? parsed.order[row] : undefined;
@@ -585,7 +587,7 @@ export default function DiffView({
               stage(next);
             }}
           >
-            {on ? "Unstage hunk" : "Stage hunk"}
+            {on ? "Leave out" : "Include all"}
           </button>
         )}
       </div>
@@ -615,7 +617,7 @@ export default function DiffView({
         key={split + ":" + settings.codeSize}
         boxRef={box}
         count={rows.length}
-        className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (settings.signs ? " signs" : "")}
+        className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (partial ? " partial" : "") + (settings.signs ? " signs" : "")}
         style={{ "--tab": settings.tabSize }}
         height={rowHeight(settings)}
         memory={memory}
@@ -647,7 +649,7 @@ export default function DiffView({
             );
           return (
             <div key={i} className={"line" + looks(row)} data-order={orderOf(row)}>
-              {parsed.kinds[row] !== NOTE && [gutter(row, "old"), gutter(row, "new")]}
+              {parsed.kinds[row] !== NOTE && gutter(row, parsed.kinds[row] === DEL ? "old" : "new")}
               {words(row)}
             </div>
           );

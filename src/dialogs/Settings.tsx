@@ -227,7 +227,7 @@ function Diffs() {
       </Group>
       <Group title="Changes">
         <Switch name="split" label="Side by side" hint="The old version on the left, the new one on the right" />
-        <Switch name="quiet" label="Hide whitespace changes" hint="Single lines cannot be staged while this is on" />
+        <Switch name="quiet" label="Hide whitespace changes" hint="Single lines cannot be included while this is on" />
         <Switch name="signs" label="Show + and −" hint="Tells added and removed lines apart without colour" />
       </Group>
     </>

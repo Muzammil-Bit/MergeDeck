@@ -31,7 +31,7 @@ function Clean({ repo, act, sample }: { repo: Repo; act: Act; sample?: boolean }
   if (status.operation)
     return (
       <Empty art="clean" title="Nothing left to commit" actions={editor}>
-        Continue or abort in the column on the left.
+        Continue or stop in the column on the left.
       </Empty>
     );
   const show = (art: ArtName, text: string, button?: ReactNode) => (
@@ -82,6 +82,8 @@ export default function Vacant({
   update,
   relocate,
   sample,
+  all,
+  clear,
 }: {
   repo: Repo;
   why: Selection["why"];
@@ -90,6 +92,10 @@ export default function Vacant({
   update: Update;
   relocate?: (repo: Repo) => void;
   sample?: boolean;
+  /** All repositories are listed, so the others may still have a match. */
+  all: boolean;
+  /** Clears the filter or the search of what is on screen. */
+  clear: (what: "filter" | "search") => void;
 }) {
   const button = (label: string, run: () => void) => (
     <button className="plain" onClick={run}>
@@ -103,13 +109,13 @@ export default function Vacant({
       return <Clean {...{ repo, act, sample }} />;
     case "filter":
       return (
-        <Empty art="find" title="No files match" actions={button("Clear filter", () => update(repo.id, { filter: "" }))}>
+        <Empty art="find" title={all ? `No files match in ${repo.name}` : "No files match"} actions={button("Clear filter", () => clear("filter"))}>
           No changed file has “{repo.filter.trim()}” in its name.
         </Empty>
       );
     case "search":
       return (
-        <Empty art="find" title="No commits found" actions={button("Clear search", () => update(repo.id, { search: "" }))}>
+        <Empty art="find" title={all ? `No commits found in ${repo.name}` : "No commits found"} actions={button("Clear search", () => clear("search"))}>
           Nothing in the history matches “{repo.search.trim()}”.
         </Empty>
       );

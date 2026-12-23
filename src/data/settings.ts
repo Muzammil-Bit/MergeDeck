@@ -13,6 +13,7 @@ export interface Settings {
   names: Record<number, string>;
   avatars: Record<number, AvatarChoice>;
   silent: Record<string, boolean>;
+  unfolded: Record<number, boolean>;
   theme: "system" | "light" | "dark";
   dates: "relative" | "date" | "full";
   switching: "bring" | "stash" | "ask";
@@ -42,6 +43,8 @@ export const defaults: Settings = {
   avatars: {},
   // Questions people have turned off.
   silent: {},
+  // Projects people opened up or folded in the project menu, by ID. Otherwise only the open one shows its repositories.
+  unfolded: {},
   theme: "system",
   dates: "relative",
   // What happens to local changes on a branch switch: bring, stash or ask.
@@ -106,8 +109,8 @@ export function setSettings(changes: Partial<Settings>) {
   readers.forEach((read) => read());
 }
 
-// Names and avatars of repositories are no preference, so they stay.
-export const resetSettings = () => setSettings({ ...defaults, names: current.names, avatars: current.avatars });
+// Names, avatars and folded projects are no preference, so they stay.
+export const resetSettings = () => setSettings({ ...defaults, names: current.names, avatars: current.avatars, unfolded: current.unfolded });
 
 function subscribe(read: () => void) {
   readers.add(read);

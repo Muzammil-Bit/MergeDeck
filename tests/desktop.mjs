@@ -153,7 +153,7 @@ const { $, $$, until, type, press, byText } = driver(window);
 const count = (name) => calls.filter(([cmd]) => cmd === name).length;
 const last = (name) => calls.findLast(([cmd]) => cmd === name)[1];
 const code = () => $(".code")?.textContent ?? "";
-const branch = (i = 0) => $$(".repo .branch")[i]?.textContent;
+const branch = (i = 0) => $$("[data-repo] button")[i]?.title.split("\n")[1];
 const segment = () => $(".branches b").textContent;
 const check = (name) => $(`input[aria-label="Include ${name}"]`);
 const scroll = (box, top) => {
@@ -210,7 +210,7 @@ press("b", { metaKey: true });
 await until(() => byText(".popup .option", "trunk"));
 byText(".popup .option", "trunk").click();
 await until(() => segment() === "trunk" && !$(".popup"));
-assert.match($(".branch-name small").textContent, /Switching branch…/);
+assert.match($(".branch-name").title, /Switching branch…/);
 assert.ok($(".branch-name .spin"));
 const statuses = count("status");
 events[0].onmessage();
@@ -267,10 +267,10 @@ const idle = () => !hunk()?.hasAttribute("aria-disabled");
 await until(idle);
 assert.ok($(".commit .primary").disabled);
 hunk().click();
-await until(() => hunk()?.textContent === "Unstage hunk" && idle());
+await until(() => hunk()?.textContent === "Leave out" && idle());
 assert.deepEqual(lines, [[0, 2]]);
 hunk().click();
-await until(() => hunk()?.textContent === "Stage hunk" && idle());
+await until(() => hunk()?.textContent === "Include all" && idle());
 $('[data-line="1"]').dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
 assert.equal($$(".line.staged").length, 0);
 window.document.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true }));
@@ -282,7 +282,10 @@ await until(() => check("file-1").checked && !check("file-1").indeterminate && i
 
 // The context menu of a hidden commit warning, and the filter that causes it.
 assert.equal($(".hidden-files"), null);
-type($('input[aria-label="Filter files"]'), "file-99");
+assert.equal($("[data-filter]"), null, "The filter stays out of the way until it is needed");
+$('[aria-label="Filter files"]').click();
+await until(() => $("[data-filter]"));
+type($("[data-filter]"), "file-99");
 await until(() => $$(".file").length === 11);
 assert.match($(".hidden-files").textContent, /1 ticked file is hidden/);
 type($(".commit input"), "Example");
@@ -293,8 +296,8 @@ await until(() => /cannot see/.test($('[role="dialog"]')?.textContent));
 byText('[role="dialog"] button', "Cancel").click();
 await until(() => !$('[role="dialog"]'));
 assert.equal(count("commit"), 0);
-$('[aria-label="Clear filter"]').click();
-await until(() => check("file-1"));
+$('[aria-label="Close search"]').click();
+await until(() => check("file-1") && !$("[data-filter]"));
 assert.equal($(".hidden-files"), null);
 assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
 
@@ -352,15 +355,15 @@ $$(".tabs button")[0].click();
 assert.equal(count("sync"), 0);
 ahead = 2;
 events[0].onmessage();
-await until(() => $(".sync b").textContent === "Push origin");
-assert.match($(".sync small").textContent, /2 commits to push/);
+await until(() => $(".sync b").textContent === "Push 2");
+assert.match($(".sync button").title, /2 commits to push to origin/);
 refuse = "rejected by remote";
 $(".sync button").click();
 await until(() => $('.notice[role="alert"]')?.textContent.includes("One: rejected by remote"));
 refuse = null;
-await until(() => $(".sync b").textContent === "Push origin");
+await until(() => $(".sync b").textContent === "Push 2");
 $(".sync button").click();
-await until(() => $(".sync b").textContent === "Fetch origin");
+await until(() => $(".sync b").textContent === "Fetch");
 assert.equal(last("sync").action, "push");
 await until(() => !$(".notice"));
 
@@ -371,8 +374,12 @@ assert.equal(settings.split, true);
 press("s", { metaKey: true, altKey: true });
 await until(() => $(".code") && !$(".code.split"));
 
-// The settings dialog opens from the top bar. Everything applies at once and is saved.
-$('[aria-label="Settings"]').click();
+// The settings dialog opens from the project menu. Everything applies at once and is saved.
+$(".project").click();
+await until(() => $(".popup .option"));
+type($(".popup input"), "settings");
+await until(() => byText(".popup .options .option", "Settings…"));
+press("Enter", {}, $(".popup input"));
 await until(() => $(".prefs"));
 $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
@@ -427,7 +434,9 @@ await until(() => $(".project b").textContent === "Two");
 await until(() => count("unwatch") === 1);
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
-byText(".popup .option", "New project").click();
+byText(".menu-foot button", "Add").click();
+await until(() => byText('[role="menuitem"]', "New project"));
+byText('[role="menuitem"]', "New project").click();
 await until(() => $(".dialog .pick"));
 assert.ok($(".dialog .primary").disabled);
 type($(".dialog input"), "Pair");
@@ -444,8 +453,14 @@ await until(() => branch(1) === "side");
 
 // Fetching reaches every repository of the project.
 const synced = count("sync");
-byText(".sync b", "Fetch all 2 repositories").closest("button").click();
+$(".every button").click();
+await until(() => $(".every.on") && $(".sync b").textContent === "Fetch");
+$(".sync button").click();
 await until(() => count("sync") === synced + 2);
+// The project remembers how it was looked at.
+await until(() => window.localStorage.getItem("relay.session.v2")?.includes('"together":{"p0":true}'));
+$("[data-repo] button").click();
+await until(() => !$(".every.on"));
 
 // A switch that one repository cannot do names it and changes nothing.
 refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten." }];
@@ -477,7 +492,7 @@ const savedProjects = plain(projects);
 // The settings manage every project and repository, and none of it changes what is open.
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
-byText(".popup .option", "Manage projects").click();
+byText(".menu-foot button", "Manage").click();
 await until(() => $$(".manage-row").length === 3);
 const over = ".dialog:not(.prefs)";
 const rows = () => $$(".manage-row b").map((name) => name.textContent);
@@ -493,7 +508,7 @@ await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();
 await until(() => rows().includes("Three"));
 assert.deepEqual(projects, savedProjects, "A new repository joins no project by itself");
-assert.equal($$(".repo").length, 2);
+assert.equal($$("[data-repo]").length, 2);
 
 byText(".prefs button", "New project").click();
 await until(() => $(".picks"));
@@ -609,10 +624,10 @@ const [back, gaps, damaged, stuck] = await Promise.all([
   reopen(null, ["/src/One"], Error("Cannot read projects")),
   reopen(null, ["/src/One"], [], { status: conflicts }),
 ]);
-await back.until(() => back.$$(".repo").length === 2);
+await back.until(() => back.$$("[data-repo]").length === 2);
 assert.equal(back.$(".project b").textContent, "Pair");
 assert.equal(back.w.document.documentElement.dataset.theme, "dark");
-await back.until(() => /Can't read repository/.test(back.$(".repo").textContent));
+await back.until(() => /Can't read repository/.test(back.$("[data-repo]").textContent));
 assert.match(back.$(".pane").textContent, /Can’t read.*Folder is gone/);
 assert.ok(back.byText(".pane .empty button", "Locate the folder…"));
 back.press("2", { metaKey: true });
@@ -632,13 +647,14 @@ assert.equal(stuck.$(".commit"), null);
 // Every conflict gets its own answer, and only then the file can be resolved.
 await stuck.until(() => stuck.$$(".clash").length === 2);
 assert.match(stuck.$(".fold").textContent, /Show 44 lines/);
-const answers = (i) => [...stuck.$$(".clash")[i].querySelectorAll("header button")];
-assert.deepEqual(answers(0).map((b) => b.textContent), ["Use main", "Use topic", "Use both"]);
-const resolveFile = () => stuck.byText(".conflict button", "Resolve file");
-answers(0)[1].click();
-await stuck.until(() => /1 of 2 conflicts decided/.test(stuck.$(".conflict").textContent));
+const sides = (i) => [...stuck.$$(".clash")[i].querySelectorAll(".clash-side")];
+assert.deepEqual(sides(0).map((s) => s.getAttribute("aria-label")), ["Keep main", "Keep topic"]);
+const resolveFile = () => stuck.byText(".resolve button", "Resolve file");
+stuck.press("Enter", {}, sides(0)[1]);
+await stuck.until(() => /1 of 2 conflicts decided/.test(stuck.$(".resolve").textContent));
+assert.deepEqual(sides(0).map((s) => s.getAttribute("aria-pressed")), ["false", "true"]);
 assert.ok(resolveFile().disabled);
-answers(1)[2].click();
+stuck.$$(".clash header button")[1].click();
 await stuck.until(() => !resolveFile().disabled);
 resolveFile().click();
 await stuck.until(() => /Resolved a.txt/.test(stuck.$(".notice")?.textContent));

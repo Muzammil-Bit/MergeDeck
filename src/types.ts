@@ -18,6 +18,12 @@ export interface Draft {
   coauthors: string | null;
 }
 
+/** One message for several repositories, with its own options. */
+export interface SharedDraft extends Draft {
+  signOff: boolean | null;
+  skipHooks: boolean;
+}
+
 export interface Log {
   key: string;
   commits: Commit[];

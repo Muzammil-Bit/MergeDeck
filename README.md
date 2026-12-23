@@ -18,7 +18,7 @@ Merge Deck puts those repositories into one project. You see every branch, chang
 
 ### One feature, one commit message
 
-Write the message once and commit in every repository that has something ready. Push all and pull all work the same way. Repositories that need a decision from you are named, not guessed at.
+Work in one repository at a time, or choose **All repositories** to see every change in one list. There you write the message once and commit in every repository that has something ready. Push all and pull all work the same way. Repositories that need a decision from you are named, not guessed at.
 
 ### Commit exactly what you mean
 
@@ -38,7 +38,7 @@ If a branch exists in several repositories, one click moves all of them. If one 
 
 ### A history you can work with
 
-Search by message, author or hash, and compare branches. Drag commits to reorder them, squash them, or copy them to another branch.
+Read one history or all of them in one list, where the same change in several repositories is one entry. Search by message, author or hash, and compare branches. Drag commits to reorder them, squash them, or copy them to another branch.
 
 ![The history of a repository with the details of one commit](docs/screenshots/history.webp)
 

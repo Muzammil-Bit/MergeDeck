@@ -347,7 +347,7 @@ export function Shortcuts({ commands, close }: Pick<ViewProps, "commands" | "clo
   const more = [
     ["Open the first to ninth repository", "CmdOrCtrl+1–9"],
     ["Commit from the summary", "CmdOrCtrl+Enter"],
-    ["Stage the selected files", "Space"],
+    ["Include the selected files", "Space"],
     ["Discard the selected files", "CmdOrCtrl+Backspace"],
   ];
   return (

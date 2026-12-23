@@ -17,6 +17,7 @@ import type {
   OpenView,
   Perform,
   Repo,
+  SharedDraft,
   Stash,
   Update,
   Write,
@@ -39,11 +40,14 @@ interface Context {
   openView: OpenView;
   openSettings: (tab?: string) => void;
   clearProblem: () => void;
+  /** Leaves the view of all repositories, for what only makes sense in one. */
+  single: (id: number) => void;
 }
 
 interface CommitChoices {
   hidden?: boolean;
   skipHooks?: boolean;
+  signOff?: boolean;
   allowLarge?: boolean;
 }
 type SwitchChoices = Omit<Switch, "branch">;
@@ -158,7 +162,7 @@ export function createActions(ctx: Context) {
           options: {
             amend: !!amend,
             empty: !staged.length,
-            signOff: signsOff(repo),
+            signOff: options.signOff ?? signsOff(repo),
             skipHooks: skipHooks || !!options.skipHooks,
             allowLarge: !!options.allowLarge,
           },
@@ -333,24 +337,26 @@ export function createActions(ctx: Context) {
     },
     // One message for the staged files of several repositories. Each commit stands on its own,
     // so one that fails keeps the message for another try and does not stop the others.
-    async commitAll(repo: Repo, { targets, hidden }: Pick<CommitPlan, "targets" | "hidden">): Promise<void> {
+    async commitAll(draft: SharedDraft, { targets, hidden }: Pick<CommitPlan, "targets" | "hidden">, done: () => void): Promise<void> {
       if (hidden)
         return ask({
           title: `Commit ${plural(hidden, "file")} you cannot see?`,
           text: "A filter hides some of the selected files. They are part of these commits.",
           confirm: "Commit all of them",
           remember: "hidden",
-          run: async () => void act.commitAll(repoOf(repo.id), { targets, hidden: 0 }),
+          run: async () => void act.commitAll(draft, { targets, hidden: 0 }, done),
         });
-      const { summary, body, coauthors } = repo;
-      const message = joinMessage(repo);
+      const { summary, body, coauthors, skipHooks } = draft;
+      const message = joinMessage(draft);
       const failed: string[] = [];
       await Promise.all(
         targets.map(async ({ id }) => {
           update(id, { failure: null });
           try {
-            await record(repoOf(id), message);
-            update(id, { hash: null, hashes: [] });
+            await record({ ...repoOf(id), skipHooks: false }, message, { skipHooks, signOff: signsOff(draft) });
+            const { summary: own, body: ownBody } = repoOf(id);
+            // An earlier try may have left the message here.
+            update(id, { hash: null, hashes: [], ...(own === summary && ownBody === body && { summary: "", body: "", coauthors: null }) });
           } catch (e) {
             const { code, text } = problem(e);
             const why = code === "heavy" ? "These files are very large: " + text.split("\n").join(", ") : text;
@@ -363,13 +369,13 @@ export function createActions(ctx: Context) {
           }
         }),
       );
-      if (!repoOf(repo.id).failure) update(repo.id, noDraft);
       const count = targets.length - failed.length;
-      const done = count === 1 ? "1 repository" : `${count} repositories`;
-      if (failed.length) return notify(`${count ? `Committed in ${done}, but not in all of them.` : "Nothing was committed."}\n${failed.join("\n")}`, true);
+      const where = count === 1 ? "1 repository" : `${count} repositories`;
+      if (failed.length) return notify(`${count ? `Committed in ${where}, but not in all of them.` : "Nothing was committed."}\n${failed.join("\n")}`, true);
+      done();
       const ids = targets.map((r) => r.id);
       const pushable = syncPlan(ids.map(repoOf)).push.length > 0;
-      notify(`Committed in ${done}`, false, pushable && { label: "Push all", run: () => act.syncAll(ids.map(repoOf), "push") });
+      notify(`Committed in ${where}`, false, pushable && { label: "Push all", run: () => act.syncAll(ids.map(repoOf), "push") });
     },
     emptyCommit(repo: Repo) {
       const { id, skipHooks } = repo;
@@ -396,6 +402,7 @@ export function createActions(ctx: Context) {
       const status = repo.status!;
       const start = async () => {
         const { message } = await git("details", { id, from: null, to: status.head });
+        ctx.single(id);
         update(id, { tab: "changes", amend: { draft: { summary, body, coauthors } }, ...splitMessage(message) });
       };
       if (status.last || !status.remotes.length) return quietly(start());
@@ -415,6 +422,7 @@ export function createActions(ctx: Context) {
         await perform(repo.id, () => git("undoCommit", { id: repo.id, hash: last.hash }));
         const { summary, body, status } = repoOf(repo.id);
         const draft = !summary && !body && splitMessage(message);
+        ctx.single(repo.id);
         update(repo.id, { tab: "changes", amend: null, ...draft });
         // Before the first commit there is nothing to move back from.
         const back = status && !status.unborn;
@@ -701,6 +709,7 @@ export function createActions(ctx: Context) {
       }
     },
     compare(repo: Repo, branch: Branch | null) {
+      ctx.single(repo.id);
       update(repo.id, {
         tab: "history",
         compare: branch && { ref: refOf(branch), name: labelOf(branch), side: "behind" },
@@ -712,6 +721,7 @@ export function createActions(ctx: Context) {
     },
     // Every commit that changed this file, or the whole history again without one.
     trackFile(repo: Repo, file: string | null) {
+      ctx.single(repo.id);
       update(repo.id, { tab: "history", track: file, search: "", compare: null, log: null, hash: null, hashes: [] });
     },
     async finish(repo: Repo, action: Parameters<Api["finish"]>[0]["action"]) {

@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Columns2, X } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import Empty from "../ui/Empty";
 import Vacant from "./Vacant";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
-import { Dot, Path, useSelection } from "../sidebar/Side";
+import { FileName, Kind, Path, useSelection } from "../sidebar/Side";
 import { Benchmark } from "./benchmark";
 import ConflictView from "./ConflictView";
 import DiffView, { DiffOptions } from "./DiffView";
@@ -13,6 +13,7 @@ import { targetOf } from "../app/actions";
 import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "../data/repo";
 import { editorName, fullDate, useEditorName } from "../data/settings";
 import type { Change, Details, Side, Status, Touched } from "../data/api";
+import type { Part } from "../data/together";
 import type { Parsed } from "./model";
 import type { Act, Client, Commit, Memory, OpenMenu, Repo, Update } from "../types";
 
@@ -156,7 +157,7 @@ function Working({
           {nameOf(file.name.slice(0, -1))} has a Git history of its own, so its files are not shown here.
         </Empty>
       ) : conflict ? (
-        <ConflictView {...{ client, repo, file, act, memory }} sides={sidesOf(repo.status!)} fallback={diff} />
+        <ConflictView {...{ client, repo, file, act, memory }} sides={sidesOf(repo.status!)} fallback={diff} openMenu={openMenu} />
       ) : (
         diff
       )}
@@ -283,8 +284,8 @@ function Files({
                       ])
                     }
                   >
-                    <Path name={f.name} />
-                    <Dot code={f.code} />
+                    <FileName name={f.name} />
+                    <Kind code={f.code} />
                   </div>
                 );
               }}
@@ -320,7 +321,7 @@ function Files({
   );
 }
 
-function About({ commit, details, act }: { commit: Commit; details: Details; act: Act }) {
+function About({ commit, details, act, others, jump }: { commit: Commit; details: Details; act: Act; others: Part[]; jump: (part: Part) => void }) {
   const body = details.message.split("\n").slice(1).join("\n").trim();
   return (
     <div className="about">
@@ -340,6 +341,17 @@ function About({ commit, details, act }: { commit: Commit; details: Details; act
             {tag}
           </span>
         ))}
+        {others.length > 0 && (
+          <span className="also">
+            Also in
+            {others.map((part) => (
+              <button key={part.repo.id} onClick={() => jump(part)}>
+                <Avatar repo={part.repo} size={14} />
+                {part.repo.name}
+              </button>
+            ))}
+          </span>
+        )}
       </small>
     </div>
   );
@@ -364,6 +376,11 @@ export default function DiffPane({
   client,
   repo,
   split,
+  all,
+  group,
+  beside,
+  others,
+  jump,
   active,
   focus,
   close,
@@ -376,6 +393,13 @@ export default function DiffPane({
 }: Omit<Shared, "head"> & {
   /** More than one pane is open. */
   split: boolean;
+  /** All repositories are listed together. */
+  all: boolean;
+  group: Repo[];
+  beside: (id: number) => void;
+  /** The same change in other repositories. */
+  others: (commit: Commit) => Part[];
+  jump: (part: Part) => void;
   active: boolean;
   focus: () => void;
   close: () => void;
@@ -390,10 +414,20 @@ export default function DiffPane({
     >
       {({ ref, listeners }) => (
         <header className={"head" + (split ? " movable" : "")} ref={ref} {...listeners}>
-          {split && <Avatar repo={repo} />}
-          {split && <strong>{repo.name}</strong>}
+          {(split || all) && <Avatar repo={repo} size={16} />}
+          {(split || all) && <strong>{repo.name}</strong>}
           {content}
           {options}
+          {!split && group.length > 1 && (
+            <button
+              className="icon"
+              aria-label="Open another repository beside"
+              title="Open another repository beside"
+              onClick={(e) => openMenu(e, group.filter((r) => r !== repo).map((r) => ({ text: r.name, run: () => beside(r.id) })))}
+            >
+              <Columns2 />
+            </button>
+          )}
           {split && (
             <button className="icon" aria-label={"Close " + repo.name} title="Close pane" onClick={close}>
               <X />
@@ -420,7 +454,7 @@ export default function DiffPane({
         title={from ? plural(commits.length, "commit") : commit.title}
         load={() => client.git("details", { id: repo.id, from, to })}
         about={(details) =>
-          from ? <Range commits={commits} all={repo.log!.commits} /> : <About {...{ commit, act }} details={details as Details} />
+          from ? <Range commits={commits} all={repo.log!.commits} /> : <About {...{ commit, act, jump }} others={others(commit)} details={details as Details} />
         }
         {...shared}
       />
@@ -457,7 +491,7 @@ export default function DiffPane({
       <>
         {head(<span className="path" />)}
         {picked.why ? (
-          <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} />
+          <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
         ) : (
           <div className="empty">
             <span className="late">Loading…</span>
