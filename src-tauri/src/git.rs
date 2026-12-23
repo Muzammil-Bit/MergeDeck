@@ -41,6 +41,12 @@ pub struct Snapshot {
 
 pub const LIMIT: u64 = 2 * 1024 * 1024;
 
+#[cfg(test)]
+thread_local! {
+    /// Git processes started by this test, because their number says more than a slow machine's clock.
+    pub static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// How to run one Git command. The defaults suit a quick local read.
 pub struct Options<'a> {
     pub input: Option<&'a [u8]>,
@@ -73,6 +79,8 @@ impl Default for Options<'_> {
 }
 
 pub fn command(root: &Path, args: &[&str], login: Login) -> Command {
+    #[cfg(test)]
+    STARTED.set(STARTED.get() + 1);
     let mut command = Command::new("git");
     #[cfg(windows)]
     {

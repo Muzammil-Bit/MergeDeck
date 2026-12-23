@@ -5,7 +5,7 @@ use crate::{
     changes::{self, CommitOptions, Ignore},
     conflict::{self, Choice, Finish, Piece, Side, operation},
     diff::{self, Patch, Ranges, Target, View},
-    git::{Change, LIMIT, R, Snapshot, dirs, root, run, status},
+    git::{Change, LIMIT, R, STARTED, Snapshot, dirs, root, run, status},
     history::{self, Only},
     setup, undo,
 };
@@ -587,17 +587,16 @@ fn takes_back_what_was_discarded() {
         assert!(repo.join("link").is_symlink());
     }
 
-    // Many files take one Git process and not one each.
+    // Many files share a few Git processes instead of taking one each.
     for i in 0..1500 {
         repo.write(&format!("many/{i}"), &format!("{i}\n"));
     }
     let many: Vec<_> = (0..1500).map(|i| format!("many/{i}")).collect();
-    let start = std::time::Instant::now();
+    let already = STARTED.get();
     let saved = undo::discard(&repo, &many, true).unwrap().unwrap();
     undo::undo(&repo, &saved).unwrap();
-    // Windows writes small files much more slowly.
-    let limit = if cfg!(windows) { 40 } else { 8 };
-    assert!(start.elapsed().as_secs() < limit, "{:?}", start.elapsed());
+    let started = STARTED.get() - already;
+    assert!(started < 50, "{started} Git processes");
     assert_eq!(repo.read("many/1499"), "1499\n");
 
     // Newer work is never overwritten.
