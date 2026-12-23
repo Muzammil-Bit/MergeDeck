@@ -595,7 +595,9 @@ fn takes_back_what_was_discarded() {
     let start = std::time::Instant::now();
     let saved = undo::discard(&repo, &many, true).unwrap().unwrap();
     undo::undo(&repo, &saved).unwrap();
-    assert!(start.elapsed().as_secs() < 8, "{:?}", start.elapsed());
+    // Windows writes small files much more slowly.
+    let limit = if cfg!(windows) { 40 } else { 8 };
+    assert!(start.elapsed().as_secs() < limit, "{:?}", start.elapsed());
     assert_eq!(repo.read("many/1499"), "1499\n");
 
     // Newer work is never overwritten.
@@ -1077,8 +1079,10 @@ fn finds_commits_by_text_author_and_file() {
 fn shows_the_files_of_commits_and_ranges() {
     let repo = empty();
     let text = "1\n2\n3\n4\n5\n";
+    // Windows has no tabs in file names.
+    let new = if cfg!(windows) { "new name" } else { "new\tname" };
     let first = repo.commit("old name", text, "first");
-    repo.git(&["mv", "old name", "new\tname"]);
+    repo.git(&["mv", "old name", new]);
     repo.write("image", "\0\0");
     let second = repo.commit("other", "x\ny\n", "second\n\nwith a body");
     let one = history::details(&repo, None, &second).unwrap();
@@ -1088,7 +1092,7 @@ fn shows_the_files_of_commits_and_ranges() {
         (f.name.as_str(), f.code.as_str(), f.adds, f.dels)
     };
     assert_eq!(row(0), ("image", "A", None, None));
-    assert_eq!(row(1), ("new\tname", "R", Some(0), Some(0)));
+    assert_eq!(row(1), (new, "R", Some(0), Some(0)));
     assert_eq!(row(2), ("other", "A", Some(2), Some(0)));
     assert_eq!(one.files[1].from.as_deref(), Some("old name"));
     // The very first commit compares with nothing.
@@ -1205,6 +1209,8 @@ fn manages_worktrees() {
     let repo = repo();
     let home = tempfile::tempdir().unwrap();
     let real = home.path().canonicalize().unwrap();
+    // Git on Windows does not take paths in this form, and the app never uses it.
+    let real = Path::new(real.to_str().unwrap().trim_start_matches(r"\\?\")).to_owned();
     let path = |name: &str| real.join(name).to_str().unwrap().to_owned();
     branches::add_worktree(&repo, &path("one"), "topic", true).unwrap();
     let list = branches::worktrees(&repo).unwrap();
@@ -1276,7 +1282,9 @@ fn creates_and_clones_repositories() {
     let copy = home.path().join("copy");
     let from = source.to_str().unwrap();
     let place = setup::clone(from, &copy, "").unwrap();
-    assert_eq!(fs::read_to_string(place.join("base")).unwrap(), "base\n");
+    // Git for Windows may convert the line endings.
+    let text = fs::read_to_string(place.join("base")).unwrap();
+    assert_eq!(text.replace("\r\n", "\n"), "base\n");
     assert!(
         setup::clone(from, &copy, "")
             .unwrap_err()

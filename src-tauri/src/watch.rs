@@ -145,6 +145,8 @@ fn subscribe(
                 .map_err(|e| e.to_string())?;
         }
     }
+    // Git on Windows cannot run in the real path, which starts with \\?\ there.
+    let root = root.to_owned();
     std::thread::spawn(move || {
         while rx.recv().is_ok() {
             std::thread::sleep(Duration::from_millis(180));
@@ -158,7 +160,7 @@ fn subscribe(
                 if paths.is_empty() {
                     continue;
                 }
-                let (any, folders) = matters(&base, &paths);
+                let (any, folders) = matters(&root, &paths);
                 burst.lock().unwrap().ignored.extend(folders);
                 if !any {
                     continue;
