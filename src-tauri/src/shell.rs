@@ -1,12 +1,10 @@
-//! The user's own environment, credential questions, editors and terminals.
+//! The user's own environment, editors and terminals.
 use serde::Serialize;
 use std::{
-    collections::HashMap,
-    io::{BufRead, BufReader, Write},
-    net::{TcpListener, TcpStream},
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Mutex, OnceLock, mpsc},
+    sync::{OnceLock, mpsc},
     time::Duration,
 };
 
@@ -46,131 +44,16 @@ pub fn path() -> Option<&'static str> {
         .as_deref()
 }
 
-/// Git and SSH ask through a small copy of this program, which passes the question to the window.
-struct Asker {
-    port: u16,
-    token: String,
-}
-static ASKER: OnceLock<Asker> = OnceLock::new();
-static WAITING: Mutex<Option<HashMap<u64, mpsc::Sender<Option<String>>>>> = Mutex::new(None);
-
-#[derive(Serialize, Clone)]
-pub struct Question {
-    key: u64,
-    text: String,
-}
-
-pub fn listen(show: impl Fn(Question) + Send + Sync + 'static) {
-    let Ok(listener) = TcpListener::bind(("127.0.0.1", 0)) else {
-        return;
-    };
-    let Ok(address) = listener.local_addr() else {
-        return;
-    };
-    // The temporary file name is random, which makes it a secret only our children learn.
-    let Ok(secret) = tempfile::Builder::new().rand_bytes(32).tempfile() else {
-        return;
-    };
-    let token = secret.path().file_name().unwrap().to_string_lossy().into();
-    if ASKER
-        .set(Asker {
-            port: address.port(),
-            token,
-        })
-        .is_err()
-    {
-        return;
-    }
-    let show = std::sync::Arc::new(show);
-    std::thread::spawn(move || {
-        for (key, stream) in listener.incoming().flatten().enumerate() {
-            let show = show.clone();
-            std::thread::spawn(move || serve(key as u64, stream, &*show));
-        }
-    });
-}
-
-fn serve(key: u64, stream: TcpStream, show: &dyn Fn(Question)) -> Option<()> {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let mut lines = BufReader::new(stream.try_clone().ok()?).lines();
-    if lines.next()?.ok()? != ASKER.get()?.token {
-        return None;
-    }
-    let text = serde_json::from_str(&lines.next()?.ok()?).ok()?;
-    let (tx, rx) = mpsc::channel();
-    WAITING
-        .lock()
-        .unwrap()
-        .get_or_insert_default()
-        .insert(key, tx);
-    show(Question { key, text });
-    let answer = rx.recv_timeout(Duration::from_secs(300)).ok().flatten();
-    WAITING.lock().unwrap().as_mut()?.remove(&key);
-    let mut stream = stream;
-    writeln!(stream, "{}", serde_json::to_string(&answer).ok()?).ok()
-}
-
-pub fn answer(key: u64, value: Option<String>) {
-    if let Some(tx) = WAITING.lock().unwrap().as_ref().and_then(|w| w.get(&key)) {
-        let _ = tx.send(value);
-    }
-}
-
-/// Runs instead of the app when Git or SSH started this program to ask something.
-pub fn ask_if_asked() {
-    let (Ok(port), Ok(token)) = (
-        std::env::var("RELAY_ASK_PORT"),
-        std::env::var("RELAY_ASK_TOKEN"),
-    ) else {
-        return;
-    };
-    let ask = || -> Option<String> {
-        let question = std::env::args().nth(1)?;
-        let mut stream = TcpStream::connect(("127.0.0.1", port.parse().ok()?)).ok()?;
-        writeln!(
-            stream,
-            "{token}\n{}",
-            serde_json::to_string(&question).ok()?
-        )
-        .ok()?;
-        let reply = BufReader::new(stream).lines().next()?.ok()?;
-        serde_json::from_str::<Option<String>>(&reply).ok()?
-    };
-    match ask() {
-        Some(text) => {
-            println!("{text}");
-            std::process::exit(0)
-        }
-        None => std::process::exit(1),
-    }
-}
-
 pub fn known_path(command: &mut Command) {
     if let Some(Some(path)) = SHELL_PATH.get() {
         command.env("PATH", path);
     }
 }
 
-pub fn prepare(command: &mut Command, ask: bool) {
+/// The user's own PATH, for commands that start hooks or helpers.
+pub fn own_path(command: &mut Command) {
     if let Some(path) = path() {
         command.env("PATH", path);
-    }
-    let me = std::env::current_exe().ok();
-    match (ask, ASKER.get(), me) {
-        (true, Some(asker), Some(me)) => {
-            command
-                .env("GIT_ASKPASS", &me)
-                .env("SSH_ASKPASS", &me)
-                .env("SSH_ASKPASS_REQUIRE", "force")
-                .env("RELAY_ASK_PORT", asker.port.to_string())
-                .env("RELAY_ASK_TOKEN", &asker.token);
-        }
-        _ => {
-            command
-                .env("GIT_ASKPASS", if cfg!(windows) { "" } else { "false" })
-                .env("SSH_ASKPASS_REQUIRE", "never")
-                .env("GCM_INTERACTIVE", "never");
-        }
     }
 }
 
@@ -420,18 +303,5 @@ mod tests {
         assert_eq!(split("\"/a b/c\" --x"), ["/a b/c", "--x"]);
         assert!(split("  ").is_empty());
         assert!(cfg!(windows) || path().is_some_and(|p| p.contains("/bin")));
-    }
-
-    #[test]
-    fn passes_questions_on_and_returns_the_answer() {
-        listen(|q| answer(q.key, Some(format!("re: {}", q.text))));
-        let asker = ASKER.get().unwrap();
-        let ask = |token: &str| {
-            let mut stream = TcpStream::connect(("127.0.0.1", asker.port)).unwrap();
-            writeln!(stream, "{token}\n\"Password?\"").unwrap();
-            BufReader::new(stream).lines().next()
-        };
-        assert_eq!(ask(&asker.token).unwrap().unwrap(), "\"re: Password?\"");
-        assert!(!matches!(ask("wrong"), Some(Ok(_))));
     }
 }

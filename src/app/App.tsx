@@ -672,10 +672,31 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   // Git or SSH needs a password, a passphrase or a yes.
   useEffect(
     () =>
-      client.on?.("question", ({ key, text }) => {
+      client.on?.("question", ({ key, text, signIn }) => {
+        const answer = (value: string | null, user: string | null = null) => client.git("answer", { key, user, value });
+        if (signIn) {
+          const { place, user, fixed, refused } = signIn;
+          const form: FormConfig<{ user: string; password: string }> = {
+            title: `Sign in to ${place.replace(/^\w+:\/\/([^/]*).*$/, "$1")}`,
+            text: (
+              <p className="question">
+                {refused ? "The server did not accept your sign-in. Check it and try again." : `Git needs your sign-in for ${place}`}
+                {fixed && `\nUser name: ${user}`}
+              </p>
+            ),
+            fields: [
+              ...(fixed ? [] : [{ name: "user" as const, label: "User name", value: user ?? "", select: true }]),
+              { name: "password", label: "Password or access token", type: "password" },
+            ],
+            confirm: "Sign in",
+            validate: (values) => !values.password || (!fixed && !values.user.trim()),
+            run: (values) => answer(values.password, fixed ? user : values.user.trim()),
+            dismissed: () => void answer(null),
+          };
+          return void openQuestion(form);
+        }
         const yes = /\(yes\/no/.test(text);
         const secret = /pass(word|phrase)|token|PIN/i.test(text);
-        const answer = (value: string | null) => client.git("answer", { key, value });
         const question: FormConfig<{ value: string }> = {
           title: yes ? "Do you trust this server?" : secret ? "Sign in" : "Git needs an answer",
           text: <p className="question">{text.replace(/\s*\(yes\/no.*$/s, "").replace(/:\s*$/, "")}</p>,

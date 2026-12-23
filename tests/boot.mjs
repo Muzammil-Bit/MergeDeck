@@ -20,7 +20,10 @@ export function boot(saved, invoke) {
       if (invoke) {
         w.isTauri = true;
         const metadata = { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } };
-        w.__TAURI_INTERNALS__ = { invoke, metadata, transformCallback: () => 1 };
+        // Listeners and channels, so a test can announce something the way Rust does.
+        w.callbacks = [];
+        const transformCallback = (callback) => w.callbacks.push(callback) - 1;
+        w.__TAURI_INTERNALS__ = { invoke, metadata, transformCallback };
         w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       }
       for (const [key, value] of Object.entries(saved ?? {}))
