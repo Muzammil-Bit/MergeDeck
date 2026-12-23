@@ -1,9 +1,11 @@
-import { type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode, type SyntheticEvent, useEffect, useState } from "react";
-import { type LucideIcon, AppWindow, GitBranch, GitCommitHorizontal, FileDiff, FolderGit2, Palette, ShieldCheck } from "lucide-react";
+import { type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type LucideIcon, AppWindow, GitBranch, GitCommitHorizontal, FileDiff, FolderGit2, Palette, Search, ShieldCheck, X } from "lucide-react";
 import { Form, Frame, Title } from "./Dialog";
 import Projects from "./Projects";
+import { Target, useTarget } from "./target";
+import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
-import { problem } from "../data/repo";
+import { homely, problem } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
 import type { Client, FormConfig, Next, NextDialog, OpenDialog, ViewArgs, ViewProps } from "../types";
@@ -20,14 +22,73 @@ interface SectionProps extends Pick<ViewProps, "client" | "act" | "openMenu" | "
   change: (changes: Partial<Identity>) => void;
 }
 
-// Which actions ask first. What can be taken back with "Undo" never asks. The keys are the `remember` names of the questions.
-const questions = {
-  force: "Force pushing",
-  reset: "Resetting pushed commits",
-  rewrite: "Reordering pushed commits",
-  amendPushed: "Amending a pushed commit",
-  checkout: "Checking out a commit",
-  hidden: "Committing files the filter hides",
+type Tab = "appearance" | "projects" | "diffs" | "commits" | "branches" | "tools" | "confirmations";
+interface About {
+  tab: Tab;
+  label: string;
+  hint?: string;
+  /** Other words people search for. */
+  words?: string;
+  /** Only there once Git answered. */
+  git?: boolean;
+}
+
+// Every setting. The rows and the search both take their text from here, so nothing can be missing from the search.
+const catalog = {
+  theme: { tab: "appearance", label: "Theme", words: "dark light system mode colour color" },
+  zoom: { tab: "appearance", label: "Size of everything", words: "zoom scale bigger smaller text percent" },
+  dates: { tab: "appearance", label: "Dates", words: "time relative ago day" },
+  underline: { tab: "appearance", label: "Underline links" },
+  motion: { tab: "appearance", label: "Animations", words: "motion reduce" },
+  faces: {
+    tab: "appearance",
+    label: "Profile pictures",
+    hint: "Asks GitHub for them with the emails of commit authors. Only in repositories on GitHub.",
+    words: "avatars faces privacy",
+  },
+  projects: { tab: "projects", label: "Projects", words: "new create edit remove group" },
+  repositories: { tab: "projects", label: "Repositories", words: "add clone create locate rename remove folder" },
+  codeSize: { tab: "diffs", label: "Size", words: "code text font bigger smaller px" },
+  codeFont: { tab: "diffs", label: "Font", hint: "Any fixed-width font on this computer", words: "code typeface monospace" },
+  tabSize: { tab: "diffs", label: "Tab size", words: "spaces indent width" },
+  colours: { tab: "diffs", label: "Colour the code", words: "color syntax highlighting" },
+  split: { tab: "diffs", label: "Side by side", hint: "The old version on the left, the new one on the right", words: "split columns" },
+  quiet: { tab: "diffs", label: "Hide whitespace changes", hint: "Single lines cannot be included while this is on", words: "spaces ignore" },
+  signs: { tab: "diffs", label: "Show + and −", hint: "Tells added and removed lines apart without colour", words: "plus minus - signs color" },
+  name: { tab: "commits", label: "Name", words: "you author identity user", git: true },
+  email: { tab: "commits", label: "Email", words: "you author identity address", git: true },
+  summaryLimit: { tab: "commits", label: "Warn about long summaries", words: "message length limit characters 50 72" },
+  signOff: { tab: "commits", label: "Sign off every commit", hint: "Adds a “Signed-off-by” line with your name", words: "message" },
+  switching: {
+    tab: "branches",
+    label: "Uncommitted changes",
+    hint: "When you switch to another branch",
+    words: "switching stash bring local",
+  },
+  fetchEvery: {
+    tab: "branches",
+    label: "Look for new commits",
+    hint: "In all repositories of the open project",
+    words: "fetch automatic sync syncing remote minutes",
+  },
+  defaultBranch: { tab: "branches", label: "First branch", words: "new repositories default main master init", git: true },
+  editor: { tab: "tools", label: "Editor", words: "open in app command code ide" },
+  terminal: { tab: "tools", label: "Terminal", words: "open in app command shell console" },
+  cloneFolder: { tab: "tools", label: "Folder", hint: "Clone and create start here", words: "new repositories directory path" },
+  // Which actions ask first. What can be taken back with "Undo" never asks. After "ask-" comes the `remember` name of the question.
+  "ask-force": { tab: "confirmations", label: "Force pushing", words: "ask before confirm" },
+  "ask-reset": { tab: "confirmations", label: "Resetting pushed commits", words: "ask before confirm" },
+  "ask-rewrite": { tab: "confirmations", label: "Reordering pushed commits", words: "ask before confirm squash rebase" },
+  "ask-amendPushed": { tab: "confirmations", label: "Amending a pushed commit", words: "ask before confirm" },
+  "ask-checkout": { tab: "confirmations", label: "Checking out a commit", words: "ask before confirm detached" },
+  "ask-hidden": { tab: "confirmations", label: "Committing files the filter hides", words: "ask before confirm hidden" },
+} satisfies Record<string, About>;
+type Name = keyof typeof catalog;
+const names = Object.keys(catalog) as Name[];
+const idOf = (name: Name) => "setting-" + name;
+const about = (name: Name) => {
+  const { label, hint }: About = catalog[name];
+  return { id: idOf(name), label, hint };
 };
 
 const themes: Options<"theme"> = [
@@ -74,7 +135,7 @@ function Group({ title, note, children }: { title?: string; note?: string; child
 // The name on the left, the control on the right.
 function Row({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="setting">
+    <div className={"setting" + useTarget(id)}>
       <label htmlFor={id}>
         {label}
         {hint && <small>{hint}</small>}
@@ -84,11 +145,11 @@ function Row({ id, label, hint, children }: { id: string; label: string; hint?: 
   );
 }
 
-function Select<K extends Named<string | number>>({ name, label, hint, options }: { name: K; label: string; hint?: string; options: Options<K> }) {
+function Select<K extends Named<string | number> & Name>({ name, options }: { name: K; options: Options<K> }) {
   const value = useSettings()[name];
-  const id = "setting-" + name;
+  const { id } = about(name);
   return (
-    <Row id={id} label={label} hint={hint}>
+    <Row {...about(name)}>
       <select
         id={id}
         value={value}
@@ -120,7 +181,7 @@ function Write({
   onChange: (value: string) => void;
 } & Omit<ComponentProps<"input">, "onChange">) {
   return (
-    <div className={wide ? "setting stacked" : "setting"}>
+    <div className={(wide ? "setting stacked" : "setting") + useTarget(id)}>
       <label htmlFor={id}>
         {label}
         {hint && <small>{hint}</small>}
@@ -148,49 +209,66 @@ function Flip({ id, label, hint, checked, onChange }: FlipProps) {
   );
 }
 
-function Switch({ name, ...rest }: { name: Named<boolean>; label: string; hint?: string }) {
+function Switch({ name }: { name: Named<boolean> & Name }) {
   const value = useSettings()[name];
-  return <Flip id={"setting-" + name} checked={value} onChange={(on) => setSettings({ [name]: on })} {...rest} />;
+  return <Flip {...about(name)} checked={value} onChange={(on) => setSettings({ [name]: on })} />;
+}
+
+function Dates() {
+  const value = useSettings().dates;
+  const row = about("dates");
+  return (
+    <Row {...row}>
+      <div id={row.id} className="modes" role="group" aria-label={row.label}>
+        {dates.map(([dates, label]) => (
+          <button key={dates} type="button" aria-pressed={value === dates} onClick={() => setSettings({ dates })}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </Row>
+  );
 }
 
 // A small picture of the app in each theme.
 function Themes() {
   const { theme } = useSettings();
+  const { id, label } = about("theme");
   return (
-    <fieldset className="themes" aria-label="Theme">
-      {themes.map(([value, label]) => (
-        <label key={value}>
-          <input type="radio" name="theme" checked={theme === value} onChange={() => setSettings({ theme: value })} />
-          <span className={"theme-picture " + value} aria-hidden="true">
-            {(value === "system" ? ["light", "dark"] : [value]).map((look) => (
-              <span key={look} className={look}>
-                <i />
-                <b />
-                <b />
-                <b />
-              </span>
-            ))}
-          </span>
-          {label}
-        </label>
-      ))}
-    </fieldset>
+    <section className={"theme" + useTarget(id)}>
+      <h3>{label}</h3>
+      <fieldset id={id} className="themes" aria-label={label}>
+        {themes.map(([value, label]) => (
+          <label key={value}>
+            <input type="radio" name="theme" checked={theme === value} onChange={() => setSettings({ theme: value })} />
+            <span className={"theme-picture " + value} aria-hidden="true">
+              {(value === "system" ? ["light", "dark"] : [value]).map((look) => (
+                <span key={look} className={look}>
+                  <i />
+                  <b />
+                  <b />
+                  <b />
+                </span>
+              ))}
+            </span>
+            {label}
+          </label>
+        ))}
+      </fieldset>
+    </section>
   );
 }
 
 function Appearance() {
   return (
     <>
-      <section>
-        <h3>Theme</h3>
-        <Themes />
-      </section>
+      <Themes />
       <Group title="Reading">
-        <Select name="zoom" label="Size of everything" options={zooms} />
-        <Select name="dates" label="Dates" options={dates} />
-        <Switch name="underline" label="Underline links" />
-        <Switch name="motion" label="Animations" />
-        <Switch name="faces" label="Profile pictures" hint="Asks GitHub for them with the emails of commit authors. Only in repositories on GitHub." />
+        <Select name="zoom" options={zooms} />
+        <Dates />
+        <Switch name="underline" />
+        <Switch name="motion" />
+        <Switch name="faces" />
       </Group>
     </>
   );
@@ -214,22 +292,20 @@ function Diffs() {
         </div>
       </div>
       <Group title="Text">
-        <Select name="codeSize" label="Size" options={sizes} />
+        <Select name="codeSize" options={sizes} />
         <Write
-          id="setting-codeFont"
-          label="Font"
-          hint="Any fixed-width font on this computer"
+          {...about("codeFont")}
           placeholder="Standard"
           value={codeFont}
           onChange={(codeFont) => setSettings({ codeFont })}
         />
-        <Select name="tabSize" label="Tab size" options={tabs} />
-        <Switch name="colours" label="Colour the code" />
+        <Select name="tabSize" options={tabs} />
+        <Switch name="colours" />
       </Group>
       <Group title="Changes">
-        <Switch name="split" label="Side by side" hint="The old version on the left, the new one on the right" />
-        <Switch name="quiet" label="Hide whitespace changes" hint="Single lines cannot be included while this is on" />
-        <Switch name="signs" label="Show + and −" hint="Tells added and removed lines apart without colour" />
+        <Switch name="split" />
+        <Switch name="quiet" />
+        <Switch name="signs" />
       </Group>
     </>
   );
@@ -240,13 +316,13 @@ function Commits({ identity, change }: SectionProps) {
     <>
       {identity && (
         <Group title="You" note="Written into every commit you make. A repository can use others in its own settings.">
-          <Write id="setting-name" label="Name" value={identity.name} onChange={(name) => change({ name })} />
-          <Write id="setting-email" label="Email" value={identity.email} onChange={(email) => change({ email })} />
+          <Write {...about("name")} value={identity.name} onChange={(name) => change({ name })} />
+          <Write {...about("email")} value={identity.email} onChange={(email) => change({ email })} />
         </Group>
       )}
       <Group title="Messages">
-        <Select name="summaryLimit" label="Warn about long summaries" options={limits} />
-        <Switch name="signOff" label="Sign off every commit" hint="Adds a “Signed-off-by” line with your name" />
+        <Select name="summaryLimit" options={limits} />
+        <Switch name="signOff" />
       </Group>
     </>
   );
@@ -256,16 +332,15 @@ function Branches({ identity, change }: SectionProps) {
   return (
     <>
       <Group title="Switching">
-        <Select name="switching" label="Uncommitted changes" hint="When you switch to another branch" options={switches} />
+        <Select name="switching" options={switches} />
       </Group>
       <Group title="Syncing">
-        <Select name="fetchEvery" label="Look for new commits" hint="In all repositories of the open project" options={fetches} />
+        <Select name="fetchEvery" options={fetches} />
       </Group>
       {identity && (
         <Group title="New repositories">
           <Write
-            id="setting-branch"
-            label="First branch"
+            {...about("defaultBranch")}
             placeholder="main"
             value={identity.defaultBranch}
             onChange={(defaultBranch) => change({ defaultBranch })}
@@ -276,18 +351,18 @@ function Branches({ identity, change }: SectionProps) {
   );
 }
 
-function AppPick({ client, name, label, terminal }: { client: Client; name: "editor" | "terminal"; label: string; terminal?: boolean }) {
+function AppPick({ client, name }: { client: Client; name: "editor" | "terminal" }) {
   const value = useSettings()[name];
   const [found, setFound] = useState<string[] | null>(null);
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    client.git("tools").then((tools) => setFound(tools[terminal ? "terminals" : "editors"]), () => setFound([]));
+    client.git("tools").then((tools) => setFound(tools[`${name}s`]), () => setFound([]));
   }, []);
   const custom = typing || (!!found && value && !found.includes(value));
-  const id = "setting-" + name;
+  const { id } = about(name);
   return (
     <>
-      <Row id={id} label={label}>
+      <Row {...about(name)}>
         <select
           id={id}
           value={custom ? "custom" : value}
@@ -311,7 +386,7 @@ function AppPick({ client, name, label, terminal }: { client: Client; name: "edi
           id={id + "-command"}
           label="Command"
           hint="A program or an .app, with options if you like. % stands for the file or folder."
-          placeholder={terminal ? "/Applications/Rio.app" : "/usr/local/bin/subl --add %"}
+          placeholder={name === "terminal" ? "/Applications/Rio.app" : "/usr/local/bin/subl --add %"}
           value={found?.includes(value) ? "" : value}
           onChange={(text) => setSettings({ [name]: text })}
         />
@@ -325,15 +400,13 @@ function Tools({ client }: SectionProps) {
   return (
     <>
       <Group title="Open repositories in">
-        <AppPick client={client} name="editor" label="Editor" />
-        <AppPick client={client} name="terminal" label="Terminal" terminal />
+        <AppPick client={client} name="editor" />
+        <AppPick client={client} name="terminal" />
       </Group>
       <Group title="New repositories">
         <Write
           wide
-          id="setting-clone"
-          label="Folder"
-          hint="Clone and create start here"
+          {...about("cloneFolder")}
           placeholder="The one you used last"
           value={cloneFolder}
           onChange={(cloneFolder) => setSettings({ cloneFolder })}
@@ -360,20 +433,17 @@ function Confirmations() {
   const { silent } = useSettings();
   return (
     <Group title="Ask before">
-      {Object.entries(questions).map(([key, label]) => (
-        <Flip
-          key={key}
-          id={"ask-" + key}
-          label={label}
-          checked={!silent[key]}
-          onChange={(on) => setSettings({ silent: { ...silent, [key]: !on } })}
-        />
-      ))}
+      {names.map((name) => {
+        if (!name.startsWith("ask-")) return;
+        const key = name.slice(4);
+        return (
+          <Flip key={key} {...about(name)} checked={!silent[key]} onChange={(on) => setSettings({ silent: { ...silent, [key]: !on } })} />
+        );
+      })}
     </Group>
   );
 }
 
-type Tab = "appearance" | "projects" | "diffs" | "commits" | "branches" | "tools" | "confirmations";
 const sections: Record<Tab, [name: string, icon: LucideIcon, page: ComponentType<SectionProps>]> = {
   appearance: ["Appearance", Palette, Appearance],
   projects: ["Projects", FolderGit2, Projects],
@@ -385,6 +455,37 @@ const sections: Record<Tab, [name: string, icon: LucideIcon, page: ComponentType
 };
 const order = Object.keys(sections) as Tab[];
 let last = order[0];
+
+interface Hit {
+  tab: Tab;
+  id: string;
+  label: string;
+  note?: string;
+}
+
+// Matches in the name itself come first, because Enter takes the first one.
+function search(query: string, { projects, repos }: ViewProps["manage"], git: boolean) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hits: (Hit & { rank: number })[] = [];
+  const add = (hit: Hit, more: string) => {
+    const label = hit.label.toLowerCase();
+    const text = (label + " " + more).toLowerCase();
+    if (words.every((word) => text.includes(word)))
+      hits.push({ ...hit, rank: label.startsWith(words[0]) ? 0 : words.every((word) => label.includes(word)) ? 1 : 2 });
+  };
+  for (const name of names) {
+    const setting: About = catalog[name];
+    if (setting.git && !git) continue;
+    add({ tab: setting.tab, id: idOf(name), label: setting.label }, [sections[setting.tab][0], setting.hint, setting.words].join(" "));
+  }
+  for (const p of projects) add({ tab: "projects", id: "project-" + p.id, label: p.name, note: "Project" }, "");
+  for (const r of repos) add({ tab: "projects", id: "repo-" + r.id, label: r.name, note: homely(r.path) }, r.path);
+  hits.sort((a, b) => a.rank - b.rank);
+  const pages = new Map<Tab, Hit[]>();
+  for (const hit of hits) pages.set(hit.tab, [...(pages.get(hit.tab) ?? []), hit]);
+  const named = ([tab]: [Tab, Hit[]]) => Number(sections[tab][0].toLowerCase().startsWith(query.trim().toLowerCase()));
+  return [...pages].sort((a, b) => named(b) - named(a));
+}
 
 // Everything applies at once. Git's own settings are written when the dialog closes.
 export default function Settings({
@@ -402,20 +503,32 @@ export default function Settings({
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [over, setOver] = useState<OpenDialog | null>(null);
+  const [query, setQuery] = useState("");
+  // A new object for every pick, so picking the same setting again scrolls back to it.
+  const [target, setTarget] = useState<{ id: string } | null>(null);
+  const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     client.git("identity").then(setIdentity, () => {});
   }, []);
+  useEffect(() => {
+    const found = target && document.getElementById(target.id);
+    if (!found) return;
+    found.closest(".target")?.scrollIntoView({ block: "center" });
+    const control = found.matches("input, select")
+      ? found
+      : (found.querySelector<HTMLElement>(":checked, [aria-pressed=true]") ?? found.querySelector<HTMLElement>("button:enabled"));
+    control?.focus({ preventScroll: true });
+  }, [target]);
   last = tab;
   const change = (changes: Partial<Identity>) => {
     setTouched(true);
     setError(null);
     setIdentity((now) => now && { ...now, ...changes });
   };
-  async function finish(e?: SyntheticEvent) {
-    e?.preventDefault();
+  async function finish() {
     if (busy) return;
     // What cannot be saved must not lock anybody in.
-    if (!touched || !identity || (error && !e)) return close();
+    if (!touched || !identity || error) return close();
     setBusy(true);
     try {
       await client.git("saveIdentity", {
@@ -432,13 +545,36 @@ export default function Settings({
       setBusy(false);
     }
   }
+  const results = query.trim() ? search(query, manage, !!identity) : null;
+  const find = (text: string) => {
+    setQuery(text);
+    setTarget(null);
+  };
+  const pick = (hit: Hit) => {
+    setTab(hit.tab);
+    setTarget({ id: hit.id });
+  };
+  // The arrows walk from the search through the list below it and back.
   function keys(e: KeyboardEvent<HTMLElement>) {
+    const field = nav.current!.querySelector("input")!;
+    const items = [...nav.current!.querySelectorAll<HTMLElement>("[data-tab], [data-hit]")];
+    const at = items.indexOf(e.target as HTMLElement);
+    if (e.target === field && e.key === "Escape" && query) {
+      // The first Escape only empties the search.
+      e.stopPropagation();
+      return find("");
+    }
+    if (e.target === field && e.key === "Enter") {
+      if (results?.length) pick(results[0][1][0]);
+      return;
+    }
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
+    if (!step || (at < 0 && e.target !== field)) return;
     e.preventDefault();
-    const next = order[(order.indexOf(tab) + step + order.length) % order.length];
-    setTab(next);
-    e.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)!.focus();
+    if (e.target === field && step < 0) return;
+    const next = at < 0 && !results ? items[order.indexOf(tab)] : at + step < 0 ? field : items[at + step];
+    next?.focus();
+    if (next?.dataset.tab) setTab(next.dataset.tab as Tab);
   }
   const [title, , Section] = sections[tab];
   const openOver = (next: NextDialog) => setOver({ key: performance.now(), ...next });
@@ -447,28 +583,72 @@ export default function Settings({
     Pick<ViewProps, "client" | "perform" | "added" | "close" | "manage"> & { config?: FormConfig }
   >;
   return (
-    <Frame close={() => finish()} look="prefs">
-      <nav>
+    <Frame close={finish} look="prefs">
+      <nav ref={nav} onKeyDown={keys}>
         <Title className="dialog-title">Settings</Title>
-        <div role="tablist" aria-label="Settings" aria-orientation="vertical" onKeyDown={keys}>
-          {order.map((key) => {
-            const [name, Icon] = sections[key];
-            return (
-              <button
-                key={key}
-                data-tab={key}
-                role="tab"
-                aria-selected={tab === key}
-                tabIndex={tab === key ? 0 : -1}
-                onClick={() => setTab(key)}
-              >
-                <Icon />
-                {name}
-              </button>
-            );
-          })}
+        <div className="filter">
+          <Search />
+          <input
+            aria-label="Search settings"
+            placeholder="Search"
+            spellCheck={false}
+            autoComplete="off"
+            value={query}
+            onChange={(e) => find(e.target.value)}
+          />
+          {query && (
+            <button
+              className="icon"
+              aria-label="Clear the search"
+              onClick={() => {
+                find("");
+                nav.current!.querySelector("input")!.focus();
+              }}
+            >
+              <X />
+            </button>
+          )}
         </div>
-        <span className="grow" />
+        {results ? (
+          <div className="prefs-list" key="results">
+            {results.map(([key, hits]) => {
+              const [name, Icon] = sections[key];
+              return (
+                <div key={key} role="group" aria-label={name}>
+                  <button
+                    className="hit-page"
+                    onClick={() => {
+                      setTab(key);
+                      setTarget(null);
+                    }}
+                  >
+                    <Icon />
+                    {name}
+                  </button>
+                  {hits.map((hit) => (
+                    <button key={hit.id} data-hit="" className="hit" aria-current={target?.id === hit.id || undefined} onClick={() => pick(hit)}>
+                      {hit.label}
+                      {hit.note && <small>{hit.note}</small>}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+            {!results.length && <NoMatch text={query} />}
+          </div>
+        ) : (
+          <div className="prefs-list" key="pages" role="tablist" aria-label="Settings" aria-orientation="vertical">
+            {order.map((key) => {
+              const [name, Icon] = sections[key];
+              return (
+                <button key={key} data-tab={key} role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}>
+                  <Icon />
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {asking ? (
           <div className="restore">
             <small>Restore every page? Your name and email stay.</small>
@@ -485,19 +665,25 @@ export default function Settings({
           </button>
         )}
       </nav>
-      <form onSubmit={finish}>
-        <div className="prefs-page" role="tabpanel" aria-label={title} key={tab}>
+      <div className="prefs-main">
+        <header>
           <h2>{title}</h2>
-          <Section {...{ client, act, openMenu, manage, openOver, identity, change }} leave={() => finish()} />
-        </div>
-        <div className="buttons">
-          {error && <div role="alert">{error}</div>}
-          <button className="primary" disabled={busy} aria-busy={busy}>
-            <span>{busy ? "Saving…" : "Done"}</span>
+          <button className="icon" aria-label="Close settings" disabled={busy} aria-busy={busy} onClick={finish}>
+            <X />
           </button>
+        </header>
+        <div className="prefs-page" role="tabpanel" aria-label={title} key={tab}>
+          <Target value={target?.id ?? null}>
+            <Section {...{ client, act, openMenu, manage, openOver, identity, change }} leave={finish} />
+          </Target>
         </div>
-      </form>
-      {/* Outside of the form, because React hands its submit on to every form around it. */}
+        {error && (
+          <div role="alert">
+            {error}
+            <small>Close again to leave without saving your name, email and first branch.</small>
+          </div>
+        )}
+      </div>
       {over && (
         <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
           <Over

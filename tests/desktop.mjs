@@ -47,6 +47,7 @@ function answer(cmd, args) {
     case "tools":
       return { editors: ["Zed"], terminals: [] };
     case "saveIdentity":
+      if (!args.identity.email) throw "Git refused the email.";
       return null;
     case "saveProjects":
       projects = plain(args.projects);
@@ -446,11 +447,52 @@ await until(() => !$(".prefs"));
 assert.equal(last("saveIdentity").identity.email, "b@example.invalid");
 press(",", { metaKey: true });
 await until(() => $(".prefs"));
+// What cannot be saved is said once, and the next try closes without it.
+$('[data-tab="commits"]').click();
+await until(() => $("#setting-email"));
+type($("#setting-email"), "");
+await until(() => $("#setting-email").value === "");
+$('[aria-label="Close settings"]').click();
+await until(() => /Git refused the email/.test($('.prefs [role="alert"]')?.textContent));
+$('[aria-label="Close settings"]').click();
+await until(() => !$(".prefs"));
+press(",", { metaKey: true });
+await until(() => $(".prefs"));
+// The search finds every setting, opens its page and marks it.
+const finding = $('[aria-label="Search settings"]');
+for (const name of $$("[data-tab]").map((el) => el.textContent)) {
+  type(finding, name);
+  const hits = () => [...(byText(".hit-page", name)?.parentElement.querySelectorAll(".hit") ?? [])];
+  await until(() => hits().length);
+  for (let i = 0; i < hits().length; i++) {
+    hits()[i].click();
+    await until(() => hits()[i].hasAttribute("aria-current") && $(".prefs-main h2").textContent === name);
+    const marked = $$(".prefs .target");
+    assert.equal(marked.length, 1, hits()[i].textContent);
+    assert.ok(marked[0].textContent.includes(hits()[i].firstChild.textContent), hits()[i].textContent);
+  }
+}
+type(finding, "commit");
+await until(() => $(".hit-page").textContent === "Commits");
+type(finding, "stash");
+await until(() => $$(".hit").length === 1);
+press("Enter", {}, finding);
+await until(() => $(".target #setting-switching") && window.document.activeElement.id === "setting-switching");
+type(finding, "One");
+await until(() => byText(".hit", "One"));
+byText(".hit", "One").click();
+await until(() => $("#repo-0.target"));
+type(finding, "nothing like this");
+await until(() => $(".prefs .no-match") && !$(".target"));
+// The first Escape only empties the search.
+press("Escape", {}, finding);
+await until(() => finding.value === "" && $("[data-tab]"));
+assert.ok($(".prefs"));
 byText(".prefs button", "Restore defaults").click();
 await until(() => $(".restore .link"));
 $(".restore .link").click();
 await until(() => settings.signs === false);
-$(".prefs .primary").click();
+$('[aria-label="Close settings"]').click();
 await until(() => !$(".prefs"));
 
 // Menus only change entry by entry. Another structure would rebuild the menu bar, and that flashes.

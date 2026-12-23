@@ -1,14 +1,15 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import { Art, NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
 import { homely, problem } from "../data/repo";
 import { many, projectRemoval } from "./Project";
+import { Target, useTarget } from "./target";
 import type { MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
 
-function Heading({ title, children }: { title: string; children: ReactNode }) {
+function Heading({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <div className="manage-head">
+    <div id={id} className={"manage-head" + useTarget(id)}>
       <h3>{title}</h3>
       {children}
     </div>
@@ -16,6 +17,7 @@ function Heading({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Entry({
+  id,
   icon,
   name,
   note,
@@ -28,6 +30,7 @@ function Entry({
   openMenu,
   children,
 }: {
+  id: string;
   icon?: ReactNode;
   name: string;
   note: string;
@@ -41,7 +44,7 @@ function Entry({
   children: ReactNode;
 }) {
   return (
-    <div className="manage-row" onContextMenu={(e) => openMenu(e, menu)}>
+    <div id={id} className={"manage-row" + useTarget(id)} onContextMenu={(e) => openMenu(e, menu)}>
       <button type="button" className="manage-main" title={title} aria-label={label} disabled={off} onClick={onClick}>
         {icon}
         <span className="names">
@@ -69,6 +72,7 @@ export default function Projects({
 }: Pick<ViewProps, "client" | "act" | "openMenu" | "manage"> & { openOver: (next: NextDialog) => void; leave: () => void }) {
   const { projects, repos, project: current } = manage;
   const { sample } = client;
+  const target = useContext(Target);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   useEffect(() => manage.refreshAll(), []);
@@ -77,7 +81,8 @@ export default function Projects({
   const members = (p: Project) => p.repos.flatMap((id) => byId.get(id) ?? []);
   const homes = (r: Repo) => projects.filter((p) => p.repos.includes(r.id));
   const text = query.trim().toLowerCase();
-  const shown = repos.filter((r) => (r.name + "\n" + r.path).toLowerCase().includes(text));
+  // What was picked in the search of the settings shows even when this list hides it.
+  const shown = repos.filter((r) => target === "repo-" + r.id || (r.name + "\n" + r.path).toLowerCase().includes(text));
   const lost = (r: Repo) => r.missing || !!r.error;
 
   const attempt = async (work: () => Promise<void>) => {
@@ -127,7 +132,7 @@ export default function Projects({
     <>
       {error && <div role="alert">{error}</div>}
       <section>
-        <Heading title="Projects">
+        <Heading id="setting-projects" title="Projects">
           <button type="button" className="plain" onClick={() => edit()}>
             <Plus /> New project
           </button>
@@ -136,6 +141,7 @@ export default function Projects({
           {projects.map((p) => (
             <Entry
               key={p.id}
+              id={"project-" + p.id}
               name={p.name}
               label={"Edit " + p.name}
               note={members(p).map((r) => r.name).join(", ") || "No repositories"}
@@ -155,7 +161,7 @@ export default function Projects({
         </div>
       </section>
       <section>
-        <Heading title="Repositories">
+        <Heading id="setting-repositories" title="Repositories">
           {!sample && (
             <button
               type="button"
@@ -179,14 +185,13 @@ export default function Projects({
             placeholder="Find a repository"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            // Enter would send the form around this page, and that closes the settings.
-            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           />
         )}
         <div className="group">
           {shown.map((r) => (
             <Entry
               key={r.id}
+              id={"repo-" + r.id}
               icon={<Avatar repo={r} />}
               name={r.name}
               label={"Settings of " + r.name}
