@@ -2248,7 +2248,30 @@ mark {
   overflow: auto;
 }
 .palette .option {
-  min-height: 38px;
+  min-height: 34px;
+}
+.palette .row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  color: var(--dim);
+}
+.palette .row-icon svg {
+  margin: 0;
+}
+/* One line for each row. The note gives way first. */
+.palette .row-icon + .names {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.palette .row-icon + .names b {
+  flex: none;
+  max-width: 100%;
+}
+.palette .row-icon + .names small {
+  min-width: 0;
 }
 /* Enter takes the first match, so it already looks chosen. */
 .palette input:focus ~ .options .option:first-child {
@@ -2393,7 +2416,7 @@ mark {
   background: var(--hover-row);
 }
 .hit[aria-current] {
-  background: var(--selected);
+  background: var(--hover);
 }
 .prefs-list > [role="group"] + [role="group"] {
   margin-top: 8px;
@@ -2460,8 +2483,13 @@ mark {
   padding-inline: 8px;
   border-radius: 7px;
 }
+/* The picked setting lights up for a moment and fades. Without animations it still shows, only the fading is gone. */
 .prefs .target {
+  transition: background-color 0.5s ease-out;
+}
+.prefs .lit .target {
   background: var(--selected);
+  transition: none;
 }
 .group {
   overflow: hidden;
@@ -2526,7 +2554,7 @@ mark {
 .manage-row .icon:hover {
   background: var(--line);
 }
-.prefs .manage-row.target:hover {
+.prefs .lit .manage-row.target:hover {
   background: var(--selected);
 }
 .manage-main {

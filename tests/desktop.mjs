@@ -459,7 +459,7 @@ await until(() => !$(".prefs"));
 press(",", { metaKey: true });
 await until(() => $(".prefs"));
 // The search finds every setting, opens its page and marks it.
-const finding = $('[aria-label="Search settings"]');
+let finding = $('[aria-label="Search settings"]');
 for (const name of $$("[data-tab]").map((el) => el.textContent)) {
   type(finding, name);
   const hits = () => [...(byText(".hit-page", name)?.parentElement.querySelectorAll(".hit") ?? [])];
@@ -472,8 +472,41 @@ for (const name of $$("[data-tab]").map((el) => el.textContent)) {
     assert.ok(marked[0].textContent.includes(hits()[i].firstChild.textContent), hits()[i].textContent);
   }
 }
-type(finding, "commit");
+// The palette lists the settings behind the actions, and opens them the same way.
+press("Escape", {}, finding);
+await until(() => finding.value === "");
+press("Escape", {}, finding);
+await until(() => !$(".prefs"));
+const palette = async (text, expected) => {
+  press("k", { metaKey: true });
+  await until(() => $(".palette input"));
+  type($(".palette input"), text);
+  await until(() => $(".palette .option b")?.textContent === expected);
+};
+await palette("delete branch", "Delete Branch");
+assert.equal(menuText("deleteBranch"), "Delete…", "The menu bar keeps its short name");
+type($(".palette input"), "");
+await until(() => $$(".palette .option").length > 20);
+assert.deepEqual($$(".palette .option").filter((row) => !row.querySelector(".row-icon > *")).map((row) => row.textContent), [], "Every row has an icon");
+type($(".palette input"), "editor");
+await until(() => $(".palette .option b").textContent === "Open in Zed");
+assert.ok(byText(".palette .option", "Settings · Apps and folders"));
+press("Escape", {}, $(".palette input"));
+await until(() => !$(".palette"));
+for (const [text, name, id] of [["tab size", "Tab size", "setting-tabSize"], ["email", "Email", "setting-email"]]) {
+  await palette(text, name);
+  press("Enter", {}, $(".palette input"));
+  await until(() => $(".lit .target #" + id) && window.document.activeElement.id === id);
+  $('[data-tab="branches"]').click();
+  await until(() => $(".prefs-main h2").textContent === "Branches");
+  $('[aria-label="Close settings"]').click();
+  await until(() => !$(".prefs"));
+}
+press(",", { metaKey: true });
+await until(() => $(".prefs"));
+type($('[aria-label="Search settings"]'), "commit");
 await until(() => $(".hit-page").textContent === "Commits");
+finding = $('[aria-label="Search settings"]');
 type(finding, "stash");
 await until(() => $$(".hit").length === 1);
 press("Enter", {}, finding);
@@ -481,7 +514,9 @@ await until(() => $(".target #setting-switching") && window.document.activeEleme
 type(finding, "One");
 await until(() => byText(".hit", "One"));
 byText(".hit", "One").click();
-await until(() => $("#repo-0.target"));
+await until(() => $(".lit #repo-0.target"));
+// It only lights up for a moment.
+await until(() => $(".prefs-page:not(.lit) #repo-0.target"));
 type(finding, "nothing like this");
 await until(() => $(".prefs .no-match") && !$(".target"));
 // The first Escape only empties the search.

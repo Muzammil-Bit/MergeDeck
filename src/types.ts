@@ -219,7 +219,8 @@ export interface ViewArgs {
   pulls: {};
   /** Without a project it creates one. `stay` keeps open what is open now. */
   project: { project?: Project; stay?: boolean };
-  settings: { tab?: string };
+  /** `setting` is a name from the list in Settings.tsx. It opens its page and marks it. */
+  settings: { tab?: string; setting?: string };
   shortcuts: {};
   worktrees: { repo: Repo; branch?: Branch };
 }

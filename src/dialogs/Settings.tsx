@@ -456,6 +456,13 @@ const sections: Record<Tab, [name: string, icon: LucideIcon, page: ComponentType
 const order = Object.keys(sections) as Tab[];
 let last = order[0];
 
+/** What the command palette lists. */
+export const settingEntries = names.map((name) => {
+  const { tab, label, hint, words }: About = catalog[name];
+  const [page, icon] = sections[tab];
+  return { name, label, page, icon, also: [page, hint, words].filter(Boolean).join(" ") };
+});
+
 interface Hit {
   tab: Tab;
   id: string;
@@ -495,8 +502,9 @@ export default function Settings({
   manage,
   close,
   tab: first,
+  setting,
 }: Pick<ViewProps, "client" | "act" | "openMenu" | "manage" | "close"> & ViewArgs["settings"]) {
-  const [tab, setTab] = useState((first as Tab | undefined) ?? last);
+  const [tab, setTab] = useState(setting ? catalog[setting as Name].tab : ((first as Tab | undefined) ?? last));
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -505,7 +513,8 @@ export default function Settings({
   const [over, setOver] = useState<OpenDialog | null>(null);
   const [query, setQuery] = useState("");
   // A new object for every pick, so picking the same setting again scrolls back to it.
-  const [target, setTarget] = useState<{ id: string } | null>(null);
+  const [target, setTarget] = useState(setting ? { id: idOf(setting as Name), focus: true } : null);
+  const [lit, setLit] = useState(false);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
     client.git("identity").then(setIdentity, () => {});
@@ -514,11 +523,15 @@ export default function Settings({
     const found = target && document.getElementById(target.id);
     if (!found) return;
     found.closest(".target")?.scrollIntoView({ block: "center" });
+    setLit(true);
+    const timer = setTimeout(() => setLit(false), 900);
     const control = found.matches("input, select")
       ? found
       : (found.querySelector<HTMLElement>(":checked, [aria-pressed=true]") ?? found.querySelector<HTMLElement>("button:enabled"));
-    control?.focus({ preventScroll: true });
-  }, [target]);
+    if (target.focus) control?.focus({ preventScroll: true });
+    return () => clearTimeout(timer);
+    // Some rows are only there once Git answered.
+  }, [target, !!identity]);
   last = tab;
   const change = (changes: Partial<Identity>) => {
     setTouched(true);
@@ -550,9 +563,14 @@ export default function Settings({
     setQuery(text);
     setTarget(null);
   };
-  const pick = (hit: Hit) => {
+  // With the keyboard the control takes the focus as well. After a click its ring would look like a mark that stays.
+  const pick = (hit: Hit, focus: boolean) => {
     setTab(hit.tab);
-    setTarget({ id: hit.id });
+    setTarget({ id: hit.id, focus });
+  };
+  const turn = (to: Tab) => {
+    setTab(to);
+    setTarget(null);
   };
   // The arrows walk from the search through the list below it and back.
   function keys(e: KeyboardEvent<HTMLElement>) {
@@ -565,7 +583,7 @@ export default function Settings({
       return find("");
     }
     if (e.target === field && e.key === "Enter") {
-      if (results?.length) pick(results[0][1][0]);
+      if (results?.length) pick(results[0][1][0], true);
       return;
     }
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -574,7 +592,7 @@ export default function Settings({
     if (e.target === field && step < 0) return;
     const next = at < 0 && !results ? items[order.indexOf(tab)] : at + step < 0 ? field : items[at + step];
     next?.focus();
-    if (next?.dataset.tab) setTab(next.dataset.tab as Tab);
+    if (next?.dataset.tab) turn(next.dataset.tab as Tab);
   }
   const [title, , Section] = sections[tab];
   const openOver = (next: NextDialog) => setOver({ key: performance.now(), ...next });
@@ -583,7 +601,7 @@ export default function Settings({
     Pick<ViewProps, "client" | "perform" | "added" | "close" | "manage"> & { config?: FormConfig }
   >;
   return (
-    <Frame close={finish} look="prefs">
+    <Frame close={finish} look="prefs" initialFocus={() => !target}>
       <nav ref={nav} onKeyDown={keys}>
         <Title className="dialog-title">Settings</Title>
         <div className="filter">
@@ -617,16 +635,13 @@ export default function Settings({
                 <div key={key} role="group" aria-label={name}>
                   <button
                     className="hit-page"
-                    onClick={() => {
-                      setTab(key);
-                      setTarget(null);
-                    }}
+                    onClick={() => turn(key)}
                   >
                     <Icon />
                     {name}
                   </button>
                   {hits.map((hit) => (
-                    <button key={hit.id} data-hit="" className="hit" aria-current={target?.id === hit.id || undefined} onClick={() => pick(hit)}>
+                    <button key={hit.id} data-hit="" className="hit" aria-current={target?.id === hit.id || undefined} onClick={(e) => pick(hit, !e.detail)}>
                       {hit.label}
                       {hit.note && <small>{hit.note}</small>}
                     </button>
@@ -641,7 +656,7 @@ export default function Settings({
             {order.map((key) => {
               const [name, Icon] = sections[key];
               return (
-                <button key={key} data-tab={key} role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} onClick={() => setTab(key)}>
+                <button key={key} data-tab={key} role="tab" aria-selected={tab === key} tabIndex={tab === key ? 0 : -1} onClick={() => turn(key)}>
                   <Icon />
                   {name}
                 </button>
@@ -672,7 +687,7 @@ export default function Settings({
             <X />
           </button>
         </header>
-        <div className="prefs-page" role="tabpanel" aria-label={title} key={tab}>
+        <div className={"prefs-page" + (lit ? " lit" : "")} role="tabpanel" aria-label={title} key={tab}>
           <Target value={target?.id ?? null}>
             <Section {...{ client, act, openMenu, manage, openOver, identity, change }} leave={finish} />
           </Target>
