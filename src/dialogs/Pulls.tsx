@@ -1,4 +1,4 @@
-import { type MouseEvent, useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { Ellipsis } from "lucide-react";
 import { Form, Frame } from "./Dialog";
 import { splitMessage } from "../app/actions";
@@ -51,7 +51,15 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
       (found) => setAnswers((all) => ({ ...all, [repo.id]: { found } })),
       (e) => setAnswers((all) => ({ ...all, [repo.id]: { error: problem(e) } })),
     );
-  useEffect(() => repos.forEach((repo) => void load(repo)), []);
+  // Right after the start, Git may still be reading some of the repositories.
+  const asked = useRef(new Set<number>());
+  useEffect(() => {
+    for (const repo of repos) {
+      if (asked.current.has(repo.id)) continue;
+      asked.current.add(repo.id);
+      void load(repo);
+    }
+  }, [repos.map((r) => r.id).join()]);
   const again = () => act.openView("pulls");
 
   const signIn = (repo: Repo) => {

@@ -634,7 +634,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
     if (command !== "call") return 1;
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
-    if (answers[cmd]) return plain(answers[cmd](args) ?? null);
+    if (answers[cmd]) return plain((await answers[cmd](args)) ?? null);
     if (cmd === "load") {
       if (list instanceof Error) throw list;
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
@@ -744,9 +744,14 @@ for (const [status, title, text, asks] of [
   };
   let signed = false;
   let refuseFirst = true;
+  let arrive;
+  const late = new Promise((resolve) => (arrive = resolve));
   const team = await reopen(null, ["/src/One", "/src/Two", "/src/Three"], [{ id: 1, name: "Team", repos: [0, 1, 2] }], {
-    status: { ...github, branch: "topic", upstream: "origin/topic", ahead: 1 },
     answers: {
+      async status({ id }) {
+        if (id === 2) await late;
+        return statusOf("topic", [], { ...github, upstream: "origin/topic", ahead: 1 });
+      },
       pulls: ({ id }) => {
         if (id === 2) throw "Azure is down";
         if (id === 1 && !signed) throw "[signin] GitHub needs a sign-in that can see b.";
@@ -764,10 +769,14 @@ for (const [status, title, text, asks] of [
     },
   });
   const sent = (cmd) => plain(team.heard.filter(([name]) => name === cmd).map(([, args]) => args));
-  await team.until(() => team.$$("[data-repo]").length === 3 && team.$(".pane"));
+  await team.until(() => team.$$("[data-repo]").length === 3 && team.$(".sync b")?.textContent === "Push 1");
   const open = () => team.press("r", { metaKey: true, altKey: true, code: "KeyR" });
   open();
   await team.until(() => team.$$(".pulls .option").length === 2 && team.byText(".pulls p", "needs a sign-in"));
+  // One that Git is still reading joins later.
+  assert.equal(team.$('.pulls [role="alert"]'), null);
+  arrive();
+  await team.until(() => team.$('.pulls [role="alert"]'));
   const rows = () => team.$$(".pulls .option").map((o) => [o.querySelector("b").textContent, o.querySelector(".state").textContent]);
   assert.deepEqual(rows(), [["Pull 2", "Approved"], ["Pull 1", "1 check failed"]], "The current branch comes first, optional checks do not count");
   assert.match(team.$('.pulls [role="alert"]').textContent, /Azure is down/);
