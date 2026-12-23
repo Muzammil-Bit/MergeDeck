@@ -48,21 +48,7 @@ const Folder = ({ children }: { children: ReactNode }) => (
   </>
 );
 
-const branch = "M50 78C64 78 62 42 80 42H102C120 42 118 78 132 78";
-const flow = (tone: Tone, glyph: Glyph) => (
-  <g transform="translate(0 14)">
-    <Rail d={branch} tone="purple" />
-    <Rail d="M20 78H164" tone="blue" />
-    <Stop x="50" y="78" />
-    <Stop x="91" y="42" tone="purple" />
-    <Stop x="91" y="78" />
-    <Badge x="158" y="78" tone={tone} glyph={glyph} />
-  </g>
-);
 const pictures = {
-  clean: () => flow("green", "check"),
-  push: () => flow("blue", "up"),
-  pull: () => flow("blue", "down"),
   first: () => (
     <g transform="translate(0 14)">
       <path className="rail ghost" d="M62 78H108C126 78 122 42 140 42H182M108 78H182" />

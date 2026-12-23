@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Ellipsis, Plus } from "lucide-react";
 import { Art, NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
-import { homely, nameOf, problem } from "../data/repo";
+import { homely, problem } from "../data/repo";
 import { many, projectRemoval } from "./Project";
 import type { MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
 
@@ -95,17 +95,6 @@ export default function Projects({
 
   const edit = (project?: Project) => openOver({ name: "project", props: { project, stay: true } satisfies ViewArgs["project"] });
 
-  const addFolder = () =>
-    attempt(async () => {
-      const path = await client.pickFolder?.("Add a repository");
-      if (!path) return;
-      try {
-        await manage.added(await client.git("addRepository", { path }));
-      } catch (e) {
-        if (!problem(e).text.includes("inside an existing Git")) throw e;
-        openOver({ name: "create", props: { path, name: nameOf(path) } satisfies ViewArgs["create"] });
-      }
-    });
   const locate = (r: Repo) =>
     attempt(async () => {
       const path = await client.pickFolder?.(`Where is ${r.name} now?`);
@@ -173,7 +162,7 @@ export default function Projects({
               className="plain"
               onClick={(e) =>
                 openMenu(e, [
-                  { text: "Add from this computer…", run: addFolder },
+                  { text: "Add from this computer…", run: () => openOver({ name: "add" }) },
                   { text: "Clone…", run: () => openOver({ name: "clone" }) },
                   { text: "Create…", run: () => openOver({ name: "create" }) },
                 ])

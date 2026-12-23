@@ -23,7 +23,8 @@ import Side, { selection } from "../sidebar/Side";
 import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
 import { type MenuDescription, createCommands, describe, flat, matches } from "./commands";
-import { nameOf, newRepo, plural, problem, tracking } from "../data/repo";
+import { assume, commitPlan, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
+import { elsewhere } from "../data/together";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { Presence } from "../ui/presence";
 import type { Change, Page, Project, Report, Blocked } from "../data/api";
@@ -46,6 +47,7 @@ import type {
   Perform,
   PickBranch,
   Repo,
+  SharedDraft,
   TopMenu,
   Update,
   ViewProps,
@@ -56,8 +58,7 @@ import "../styles/app.css";
 
 // Dialogs are never the first thing on screen, so they load after it. React's own way of waiting
 // for code can hold a dialog back for 300 ms, so this only opens one once its code is there.
-let views: typeof import("../dialogs/views") | undefined;
-const dialogs = async () => (views ??= await import("../dialogs/views"));
+const load = () => import("../dialogs/views");
 
 const storageKey = "relay.session.v2";
 type Limits = [min: number, max: number];
@@ -71,6 +72,8 @@ interface Opened {
 interface Session {
   view: Opened;
   layouts: Record<string, Workspace>;
+  /** The projects that show all of their repositories together. */
+  together: Record<string, boolean>;
   width: number;
 }
 /** Announcements only know what is dragged and what is below it. */
@@ -82,6 +85,8 @@ interface Question {
   closing?: boolean;
 }
 type Edit = (repo: Repo) => Partial<Repo>;
+
+const emptyDraft: SharedDraft = { summary: "", body: "", coauthors: null, signOff: null, skipHooks: false };
 
 const clamp = (value: number, [min, max]: Limits) => Math.min(max, Math.max(min, value));
 
@@ -185,9 +190,14 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const [projects, setProjects] = useState(initial.projects);
   const [view, setView] = useState(() => restore(saved?.view, initial.repos, initial.projects));
   const [layouts, setLayouts] = useState<Record<string, Workspace>>(() => saved?.layouts ?? {});
+  const [together, setTogether] = useState<Record<string, boolean>>(() => saved?.together ?? {});
+  const [drafts, setDrafts] = useState<Record<string, SharedDraft>>({});
   const [width, setWidth] = useState(() => clamp(Number(saved?.width) || 272, sideLimits));
   const [menu, setMenu] = useState<TopMenu | null>(null);
   const [context, setContext] = useState<OpenedMenu | null>(null);
+  // Kept as state, because a hot update resets variables outside of components while a dialog stays open.
+  const [views, setViews] = useState<Awaited<ReturnType<typeof load>>>();
+  const dialogs = useCallback(() => load().then(setViews), []);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [notice, setNotice] = useState<Message | null>(null);
   const [hint, setHint] = useState<Drop | null>(null);
@@ -210,15 +220,17 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const visible = leaves(layout.root).map((p) => p.id);
   const current = leaves(layout.root).find((p) => p.key === layout.focus)!.id;
   const repo = group.find((r) => r.id === current)!;
+  const all = !!project && group.length > 1 && !!together[key];
+  const draft = drafts[key] ?? emptyDraft;
 
   useEffect(() => {
     if (client.sample) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ view, layouts, width }));
+      localStorage.setItem(storageKey, JSON.stringify({ view, layouts, together, width }));
     } catch {
       // Keep the session in memory when storage is unavailable.
     }
-  }, [view, layouts, width]);
+  }, [view, layouts, together, width]);
 
   const notify = useCallback<Notify>(
     (text, error = false, action) => setNotice(text ? { text, error, action } : null),
@@ -254,7 +266,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     // Only the newest answer counts. Until it arrives, the last known state stays visible.
     const latest = () => revisions.current.get(id) === rev;
     return client.git("status", { id }).then(
-      (status) => latest() && update(id, { status, error: null, seen: rev }),
+      (status) => latest() && change(id, ({ left }) => ({ ...assume(status, left), error: null, seen: rev })),
       (e) => latest() && update(id, { status: null, error: problem(e).text, seen: rev }),
     );
   }, []);
@@ -367,6 +379,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       repoOf,
       openView,
       openSettings: (tab) => openView("settings", { tab }),
+      single: (id) => latest.current.single(id),
       clearProblem: () => setNotice((n) => (n?.error ? null : n)),
     });
     // Following folders needs what is defined further down, so that is added there.
@@ -396,12 +409,70 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   function changeLayout(next: Workspace, at = key) {
     setLayouts((all) => ({ ...all, [at]: next }));
   }
-  const showRepo = (id: number) => changeLayout(show(layout, id));
+  const focusRepo = (id: number) => changeLayout(show(layout, id));
+  // The view belongs to the window, so another repository opens in the same one.
+  const tabOf = (r: Repo) => (r.tab === "stash" ? "changes" : r.tab);
+  function showRepo(id: number) {
+    if (all)
+      // The others would keep reading their history in the background.
+      for (const r of group) if (r.id !== id && !visible.includes(r.id) && r.tab !== "changes") update(r.id, { tab: "changes" });
+    setTogether((now) => ({ ...now, [key]: false }));
+    if (!visible.includes(id)) update(id, { tab: tabOf(repo) });
+    focusRepo(id);
+  }
+  function setAll(on: boolean) {
+    if (!on) showRepo(current);
+    else if (project) openAll(project.id);
+  }
+  /** Shows all repositories of a project together, also when another one is open. */
+  function openAll(projectId: number) {
+    const members = projects.find((p) => p.id === projectId)!.repos.flatMap((id) => repos.find((r) => r.id === id) ?? []);
+    if (members.length < 2) return open(projectId);
+    const at = "p" + projectId;
+    const place = validWorkspace(layouts[at], members.map((r) => r.id)) ? layouts[at] : createWorkspace(members[0].id);
+    const focused = leaves(place.root).find((p) => p.key === place.focus)!.id;
+    const lead = members.find((r) => r.id === focused)!;
+    const tab = tabOf(lead);
+    // Once together, they already agree.
+    if (!together[at])
+      for (const r of members)
+        update(r.id, {
+          tab,
+          filter: lead.filter,
+          search: lead.search,
+          ...((r.compare || r.track) && { compare: null, track: null, log: null, hash: null, hashes: [] }),
+        });
+    setView({ project: projectId, repo: null });
+    setTogether((now) => ({ ...now, [at]: true }));
+    const changed = members.find((r) => r.status?.files.length);
+    if (tab === "changes" && !lead.status?.files.length && changed) changeLayout(show(place, changed.id), at);
+  }
+  function single(id: number) {
+    if (all && ids.includes(id)) showRepo(id);
+  }
+  /** Changes what is on screen: one repository, or all of them. */
+  const updateShown: (changes: Partial<Repo>) => void = (changes) => (all ? ids : [current]).forEach((id) => update(id, changes));
+  function showTab(tab: Repo["tab"]) {
+    if (tab === "stash") single(current);
+    if (tab === "stash") update(current, { tab });
+    else updateShown({ tab });
+  }
+  function commitAll(targets?: Repo[], skipHooks?: boolean) {
+    const plan = commitPlan(targets ?? group);
+    const message = all ? draft : { ...emptyDraft, summary: repo.summary, body: repo.body, coauthors: repo.coauthors, signOff: repo.signOff, skipHooks: repo.skipHooks };
+    return act.commitAll({ ...message, skipHooks: skipHooks ?? message.skipHooks }, plan, () => {
+      // A repository that failed before still needs the message.
+      if (ids.some((id) => repoOf(id).failure)) return;
+      if (all) setDrafts((now) => ({ ...now, [key]: emptyDraft }));
+      else update(current, { summary: "", body: "", coauthors: null, skipHooks: false });
+    });
+  }
   function open(projectId: number | null, id?: number) {
     const target = projects.find((p) => p.id === projectId);
     setView(target ? { project: target.id, repo: null } : { project: null, repo: id! });
     if (target && id !== undefined) {
       const at = "p" + target.id;
+      setTogether((now) => ({ ...now, [at]: false }));
       const members = target.repos.filter((r) => repos.some((x) => x.id === r));
       const known = validWorkspace(layouts[at], members);
       changeLayout(show(known ? layouts[at] : createWorkspace(members[0]), id), at);
@@ -449,14 +520,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       else notify(text, true);
     }
   }
-  async function addFolder() {
-    try {
-      const path = await client.pickFolder?.("Add a repository");
-      if (path) await addPath(path);
-    } catch (e) {
-      notify(problem(e).text, true);
-    }
-  }
+  const addFolder = () => openView("add");
   const openInside = (inside: Repo, file: string) => addPath(inside.path + "/" + file);
   function forget(id: number) {
     const rest = live.current.filter((r) => r.id !== id);
@@ -627,8 +691,8 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   const [questions, setQuestions] = useState<Question[]>([]);
   const openQuestion = useCallback((config: FormConfig) => dialogs().then(() => setQuestions((all) => [...all, { key: performance.now(), config }])), []);
   const dropsTo = useRef<((paths: string[]) => void) | null>(null);
-  const latest = useRef({ addPath });
-  latest.current = { addPath };
+  const latest = useRef({ addPath, single });
+  latest.current = { addPath, single };
   useEffect(() => {
     if (!client.onDropFolders) return;
     const stop = client.onDropFolders((paths) => {
@@ -658,19 +722,32 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     return size.width <= viewport.width && size.height <= viewport.height;
   }
   function beside(id: number) {
-    if (visible.includes(id)) return showRepo(id);
+    if (visible.includes(id)) return focusRepo(id);
     const next = (["right", "bottom"] as const)
       .flatMap((zone) => move(layout, id, layout.focus, zone) ?? [])
       .find(fits);
-    if (next) changeLayout(next);
-    else notify(limit);
+    if (!next) return notify(limit);
+    update(id, { tab: tabOf(repo) });
+    changeLayout(next);
   }
 
 
   const picked: Change | null | undefined = repo.tab === "changes" ? selection(repo).file : null;
+  // The field may only be there once its tab is open.
+  const focusField = (field: string) =>
+    setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>(field);
+      input?.focus();
+      input?.select();
+    });
   const commands = createCommands({
     repo,
     group,
+    all,
+    setAll,
+    showTab,
+    commitAll: () => commitAll(),
+    wordless: !(all ? draft : repo).summary.trim(),
     act,
     sample: client.sample,
     openView,
@@ -682,15 +759,15 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     removeRepo,
     selected: picked,
     focusFilter() {
-      update(current, { tab: "changes" });
-      setTimeout(() => document.querySelector<HTMLInputElement>("[data-filter]")?.select());
+      showTab("changes");
+      focusField("[data-filter]");
     },
     focusSearch() {
-      update(current, { tab: "history", track: null });
-      setTimeout(() => document.querySelector<HTMLInputElement>("[data-search]")?.select());
+      updateShown({ tab: "history", track: null });
+      focusField("[data-search]");
     },
     focusSummary() {
-      update(current, { tab: "changes" });
+      showTab("changes");
       setTimeout(() => document.querySelector<HTMLElement>("[data-summary]")?.focus());
     },
   });
@@ -895,9 +972,11 @@ export default function App({ client, initial, onExitSample }: { client: Client;
             project,
             repo,
             group,
+            all,
             menu,
             setMenu,
             open,
+            openAll,
             act,
             openMenu,
             repoMenu,
@@ -913,9 +992,11 @@ export default function App({ client, initial, onExitSample }: { client: Client;
         />
         <Side
           {...{ repo, visible, beside, update, act, openMenu, repoMenu, pickBranch, hint, client, memory }}
-          readMore={() => readMore(current)}
+          {...{ all, setAll, showTab, draft, commitAll, updateShown, readMore }}
+          setDraft={(changes) => setDrafts((now) => ({ ...now, [key]: { ...(now[key] ?? emptyDraft), ...changes } }))}
           repos={group}
           open={showRepo}
+          focus={focusRepo}
         />
         <div
           className="resize side-edge"
@@ -957,6 +1038,14 @@ export default function App({ client, initial, onExitSample }: { client: Client;
                       openInside={client.sample ? null : openInside}
                       repo={group.find((r) => r.id === id)!}
                       split={visible.length > 1}
+                      all={all}
+                      group={group}
+                      beside={beside}
+                      others={(commit) => elsewhere(group, repos.find((r) => r.id === id)!, commit)}
+                      jump={({ repo: r, commit }) => {
+                        update(r.id, { tab: "history", hash: commit.hash, hashes: [commit.hash] });
+                        focusRepo(r.id);
+                      }}
                       active={slot === layout.focus}
                       focus={() =>
                         slot !== layout.focus &&

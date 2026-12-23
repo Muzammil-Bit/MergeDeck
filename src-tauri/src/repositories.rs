@@ -142,6 +142,72 @@ impl Repositories {
     }
 }
 
+/// The folders in a folder, for finding a repository by typing.
+#[derive(Serialize)]
+pub struct Folders {
+    path: String,
+    /// The folder above, written the way it can be typed.
+    parent: Option<String>,
+    /// The folder itself is a repository.
+    repo: bool,
+    folders: Vec<Folder>,
+}
+
+#[derive(Serialize)]
+struct Folder {
+    name: String,
+    repo: bool,
+}
+
+/// Without a root the path starts at the home folder, and so does `~`.
+pub fn folders(typed: &str) -> R<Folders> {
+    let home = std::env::home_dir().ok_or("Cannot find your home folder.")?;
+    let rest = typed
+        .strip_prefix('~')
+        .filter(|rest| rest.is_empty() || rest.starts_with(['/', '\\']))
+        .map(|rest| rest.trim_start_matches(['/', '\\']));
+    let path: PathBuf = home.join(rest.unwrap_or(typed)).components().collect();
+    let entries = fs::read_dir(&path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => {
+            "This folder does not exist.".into()
+        }
+        std::io::ErrorKind::PermissionDenied => {
+            "Merge Deck is not allowed to read this folder.".into()
+        }
+        _ => format!("Cannot read this folder ({e})"),
+    })?;
+    let mut folders: Vec<Folder> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let kind = entry.file_type().ok()?;
+            let path = entry.path();
+            // A link can lead to a folder.
+            if !kind.is_dir() && !(kind.is_symlink() && path.is_dir()) {
+                return None;
+            }
+            Some(Folder {
+                name: entry.file_name().into_string().ok()?,
+                repo: path.join(".git").exists(),
+            })
+        })
+        .collect();
+    folders.sort_by_cached_key(|folder| folder.name.to_lowercase());
+    let parent = path.parent().map(|parent| {
+        let text = match parent.strip_prefix(&home) {
+            Ok(rest) => Path::new("~").join(rest),
+            Err(_) => parent.into(),
+        };
+        // An empty last part ends the path with a separator.
+        text.join("").to_string_lossy().into_owned()
+    });
+    Ok(Folders {
+        repo: path.join(".git").exists(),
+        path: path.to_string_lossy().into_owned(),
+        parent,
+        folders,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,6 +223,31 @@ mod tests {
         assert!(store.add(temp.path()).unwrap_err().contains("existing Git"));
         let again = Repositories::load(path).unwrap();
         assert_eq!(again.get(0).unwrap(), temp.path());
+    }
+
+    #[test]
+    fn lists_folders_and_marks_repositories() {
+        let temp = tempfile::tempdir().unwrap();
+        for folder in ["b/.git", "A", "b/inner"] {
+            fs::create_dir_all(temp.path().join(folder)).unwrap();
+        }
+        fs::write(temp.path().join("file"), "").unwrap();
+        let names = |found: &Folders| -> Vec<_> {
+            let list = found.folders.iter();
+            list.map(|f| (f.name.clone(), f.repo)).collect()
+        };
+        let typed = format!("{}/", temp.path().display());
+        let found = folders(&typed).unwrap();
+        assert_eq!(names(&found), [("A".into(), false), ("b".into(), true)]);
+        assert!(!found.repo);
+        let inside = folders(&format!("{typed}b/")).unwrap();
+        assert!(inside.repo);
+        assert_eq!(Path::new(&inside.path), temp.path().join("b"));
+        assert_eq!(Path::new(&inside.parent.unwrap()), temp.path());
+        let missing = folders(&format!("{typed}none/")).err().unwrap();
+        assert!(missing.contains("does not exist"));
+        let home = std::env::home_dir().unwrap();
+        assert_eq!(Path::new(&folders("~/").unwrap().path), home);
     }
 
     #[test]

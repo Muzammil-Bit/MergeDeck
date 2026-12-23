@@ -396,6 +396,34 @@ fn commits_only_what_was_reviewed() {
 }
 
 #[test]
+fn stages_the_expected_files_with_the_commit() {
+    let repo = empty();
+    let text = "one\ntwo\nthree\nfour\n";
+    repo.commit("old", text, "first");
+    fs::remove_file(repo.join("old")).unwrap();
+    repo.write("new", text);
+    repo.write("later", "x");
+    let options = || CommitOptions {
+        stage: true,
+        ..CommitOptions::default()
+    };
+    // A commit that fails leaves nothing staged.
+    assert!(changes::commit(&repo, " ", &strings(&["old", "new"]), options()).is_err());
+    assert!(repo.status().files.iter().all(|f| !f.staged));
+    // Both sides of a renamed file arrive as one.
+    changes::commit(&repo, "rename", &strings(&["old", "new"]), options()).unwrap();
+    let left = repo.status().files;
+    assert_eq!(left.len(), 1);
+    assert!(left[0].name == "later" && !left[0].staged);
+    // What was staged elsewhere in the meantime is not swept away.
+    repo.write("new", "changed\n");
+    repo.git(&["add", "new"]);
+    assert!(changes::commit(&repo, "x", &strings(&["later"]), options()).is_err());
+    assert!(repo.file("new").staged);
+    assert_eq!(repo.titles(), ["rename", "first"]);
+}
+
+#[test]
 fn undoes_commits_and_keeps_their_changes() {
     let repo = repo();
     let hash = repo.commit("two", "2\n", "two");
@@ -455,6 +483,23 @@ fn explains_hooks_and_can_skip_them() {
         crate::task::cancel(8);
         assert!(run.join().unwrap().starts_with("[cancelled]"));
     });
+    // Files that were only staged for a cancelled commit are unstaged again.
+    repo.git(&["reset", "-q"]);
+    std::thread::scope(|s| {
+        let options = CommitOptions {
+            stage: true,
+            ..CommitOptions::default()
+        };
+        let run = s.spawn(|| {
+            crate::task::scope(9, Box::new(|_: &str| {}), || {
+                changes::commit(&repo, "x", &files, options).unwrap_err()
+            })
+        });
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        crate::task::cancel(9);
+        assert!(run.join().unwrap().starts_with("[cancelled]"));
+    });
+    assert!(!repo.file("hooks/pre-commit").staged);
 }
 
 #[test]

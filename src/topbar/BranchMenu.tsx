@@ -11,10 +11,23 @@ import type { Act, Branch, BranchMode, Client, OpenMenu, Repo, TopMenu } from ".
 
 const LIMIT = 80;
 
+// Every branch of the project once, as recent as its newest copy.
+function union(group: Repo[], lists: NonNullable<ReturnType<typeof useBranches>>) {
+  const found = new Map<string, Branch>();
+  for (const r of group)
+    for (const b of lists.get(r.id)?.list ?? []) {
+      const known = found.get(b.name);
+      if (!known) found.set(b.name, b);
+      else found.set(b.name, { ...(known.remote ? b : known), time: Math.max(known.time, b.time) });
+    }
+  return [...found.values()];
+}
+
 // Pick a branch to switch to, or for the action the menu was opened for.
 export default function BranchMenu({
   repo,
   group,
+  all,
   client,
   act,
   openMenu,
@@ -24,6 +37,8 @@ export default function BranchMenu({
 }: {
   repo: Repo;
   group: Repo[];
+  /** A branch is chosen for every repository that has it. */
+  all: boolean;
   client: Client;
   act: Act;
   openMenu: OpenMenu;
@@ -43,12 +58,14 @@ export default function BranchMenu({
   }
   const text = query.trim();
   const { main, list: own = [] } = lists?.get(repo.id) ?? {};
-  const locals = own.filter((b) => !b.remote);
-  const here = new Set(locals.map((b) => b.name));
+  const together = all && switching;
+  const everywhere = together && lists ? union(group, lists) : [];
+  const listed = together ? everywhere : own;
+  const here = new Set(own.filter((b) => !b.remote).map((b) => b.name));
   const current = repo.status?.branch;
   const has = (r: Repo, name: string) => !!lists?.get(r.id)?.list.some((b) => b.name === name);
-  const found = own
-    .filter((b) => (switching ? !b.remote || !here.has(b.name) : b.remote || b.name !== current))
+  const found = listed
+    .filter((b) => (together || (switching ? !b.remote || !here.has(b.name) : b.remote || b.name !== current)))
     .filter((b) => labelOf(b).toLowerCase().includes(text.toLowerCase()));
   // An exact match first, then the default branch, then the most recent ones.
   const rank = (b: Branch) => Number(b.name === text) * 4 + Number(b.name === main) * 2 + Number(!b.remote);
@@ -57,7 +74,7 @@ export default function BranchMenu({
   const fresh = text.replace(/\s+/g, "-");
   const local = (r: Repo) => !!lists?.get(r.id)?.list.some((b) => !b.remote && b.name === fresh);
   const taken = lists && repos.some(local);
-  const elsewhere = text && !here.has(fresh) && lists ? group.filter((r) => r !== repo && lists.has(r.id) && local(r)) : [];
+  const elsewhere = !together && text && !here.has(fresh) && lists ? group.filter((r) => r !== repo && lists.has(r.id) && local(r)) : [];
   const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
   const uses: Record<Exclude<BranchMode, "switch">, [title: string, run: (branch: Branch) => unknown]> = {
     merge: ["Bring a branch into " + current, (b) => act.merge(repo, b)],
@@ -106,6 +123,21 @@ export default function BranchMenu({
               />
             );
           const having = group.filter((r) => has(r, branch.name));
+          if (together) {
+            const on = having.filter((r) => r.status?.branch === branch.name).length;
+            return (
+              <Option
+                key={branch.name}
+                name={label}
+                note={having.length < group.length ? "Only in " + names(having) : on > 0 && on < having.length && `${on} of ${having.length} already on it`}
+                current={on === having.length}
+                disabled={busy}
+                onClick={() => (on === having.length ? close() : run(having, branch.name))}
+              >
+                <span className="meta">{on === having.length ? "Current" : on > 0 || having.length < group.length ? "Switch " + having.length : ""}</span>
+              </Option>
+            );
+          }
           const others = having.filter((r) => r !== repo);
           const isCurrent = branch.name === current;
           const notes = [
@@ -144,19 +176,23 @@ export default function BranchMenu({
         {switching && lists && fresh && !taken && (
           <>
             {shown.length > 0 && <hr />}
-            <Option
-              name={"Create " + fresh}
-              note={(group.length > 1 ? `In ${repo.name}, from ` : "From ") + current}
-              disabled={busy}
-              onClick={() => run([repo], fresh, { create: true })}
-            />
-            {main && main !== current && here.has(main) && (
-              <Option
-                name={`Create ${fresh} from ${main}`}
-                note={group.length > 1 && "In " + repo.name}
-                disabled={busy}
-                onClick={() => run([repo], fresh, { create: true, base: "refs/heads/" + main })}
-              />
+            {!together && (
+              <>
+                <Option
+                  name={"Create " + fresh}
+                  note={(group.length > 1 ? `In ${repo.name}, from ` : "From ") + current}
+                  disabled={busy}
+                  onClick={() => run([repo], fresh, { create: true })}
+                />
+                {main && main !== current && here.has(main) && (
+                  <Option
+                    name={`Create ${fresh} from ${main}`}
+                    note={group.length > 1 && "In " + repo.name}
+                    disabled={busy}
+                    onClick={() => run([repo], fresh, { create: true, base: "refs/heads/" + main })}
+                  />
+                )}
+              </>
             )}
             {group.length > 1 && (
               <Option

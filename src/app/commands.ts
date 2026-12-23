@@ -33,6 +33,13 @@ export interface MenuDescription {
 interface App {
   repo: Repo;
   group: Repo[];
+  /** All repositories are shown together. */
+  all: boolean;
+  setAll: (all: boolean) => void;
+  showTab: (tab: Repo["tab"]) => void;
+  commitAll: () => unknown;
+  /** The message for all repositories is still empty. */
+  wordless: boolean;
   act: Act;
   sample: boolean | undefined;
   openView: OpenView;
@@ -48,12 +55,22 @@ interface App {
   focusSummary: () => void;
 }
 
+// These change one repository. With all of them on screen, it would be a guess which one is meant.
+const single = new Set(
+  "force discardAll undoLast stashAll newBranch renameBranch deleteBranch update compare merge squash rebase amend emptyCommit undoCommit discardFile".split(" "),
+);
+
 const roles = (...names: (string | null)[]) => names.map((role) => (role ? { role } : null));
+
+/** Goes to the search field above the list that is open. */
+export const listKey = "CmdOrCtrl+L";
+/** Shortcuts that are also written next to buttons. */
+export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", stashes: "CmdOrCtrl+Alt+3" };
 
 // One list of everything the app can do. The menu bar, the shortcuts and the help all read it,
 // so they always agree. `key` is written the way native menus want it.
 export function createCommands(app: App): CommandMenu[] {
-  const { repo, group, act, sample, openView, pickBranch, setMenu, update, selected } = app;
+  const { repo, group, all, act, sample, openView, pickBranch, setMenu, update, selected, showTab } = app;
   const { status } = repo;
   const t = tracking(repo);
   const locked = isBusy(repo) || !status;
@@ -62,13 +79,14 @@ export function createCommands(app: App): CommandMenu[] {
   const files = status?.files ?? [];
   const settings = getSettings();
   const editor = editorName("Editor");
-  const command = (id: string, text: string, key: string | null, run: () => unknown, off: boolean | undefined = false, checked?: boolean): Command => ({ id, text, key, run, off, checked });
+  const command = (id: string, text: string, key: string | null, run: () => unknown, off: boolean | undefined = false, checked?: boolean): Command => ({ id, text, key, run, off: off || (all && single.has(id)), checked });
   const real = (item: Command): Command => ({ ...item, off: item.off || sample });
   // Only used while there is a branch.
   const own = { name: status?.branch ?? "", upstream: status?.upstream ?? undefined };
   const plan = syncPlan(group);
   const together = commitPlan(group);
   const several = group.length > 1;
+  const blocked = !several || !together.targets.length || (!all && !!repo.amend) || app.wordless || together.targets.some(isBusy);
   const zoom = (factor: number) => setSettings({ zoom: Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10)) });
   const line = null;
   return [
@@ -100,6 +118,7 @@ export function createCommands(app: App): CommandMenu[] {
       items: [
         ...roles("undo", "redo", null, "cut", "copy", "paste", "selectAll", null),
         command("find", "Find in Diff…", "CmdOrCtrl+F", () => update(repo.id, { finding: "" })),
+        command("list", repo.tab === "history" ? "Search Commits" : "Search Files", listKey, repo.tab === "history" ? app.focusSearch : app.focusFilter),
         command("filter", "Filter Files…", "CmdOrCtrl+Alt+F", app.focusFilter),
         command("search", "Find a Commit…", "CmdOrCtrl+Alt+G", app.focusSearch, status?.unborn),
       ],
@@ -107,9 +126,10 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "View",
       items: [
-        command("changes", "Changes", "CmdOrCtrl+Alt+1", () => update(repo.id, { tab: "changes" })),
-        command("history", "History", "CmdOrCtrl+Alt+2", () => update(repo.id, { tab: "history" })),
-        command("stashes", "Stashes", "CmdOrCtrl+Alt+3", () => update(repo.id, { tab: "stash" }), !status?.stashes),
+        command("changes", "Changes", "CmdOrCtrl+Alt+1", () => showTab("changes")),
+        command("history", "History", "CmdOrCtrl+Alt+2", () => showTab("history")),
+        command("stashes", "Stashes", keys.stashes, () => showTab("stash"), !status?.stashes),
+        command("allRepositories", "All Repositories", "CmdOrCtrl+Alt+0", () => app.setAll(!all), !several, all),
         line,
         command("palette", "Find an Action…", "CmdOrCtrl+K", () => openView("palette")),
         command("project", "Projects and Repositories…", "CmdOrCtrl+P", () => setMenu((m) => (m?.name === "project" ? null : { name: "project" }))),
@@ -129,8 +149,8 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "Repository",
       items: [
-        command("push", t.published || !t.canSync ? "Push" : "Publish Branch", "CmdOrCtrl+Shift+P", () => act.sync([repo], t.published ? "push" : "publish"), locked || !t.canSync),
-        command("pull", "Pull", "CmdOrCtrl+Shift+L", () => (t.ahead && t.behind ? act.integrate(repo) : act.sync([repo], "pull")), locked || !t.canSync),
+        command("push", t.published || !t.canSync ? "Push" : "Publish Branch", "CmdOrCtrl+Shift+P", () => (all ? act.syncAll(group, "push") : act.sync([repo], t.published ? "push" : "publish")), all ? !plan.push.length : locked || !t.canSync),
+        command("pull", "Pull", "CmdOrCtrl+Shift+L", () => (all ? act.syncAll(group, "pull") : t.ahead && t.behind ? act.integrate(repo) : act.sync([repo], "pull")), all ? !plan.pull.length : locked || !t.canSync),
         command("fetch", group.length > 1 ? "Fetch All" : "Fetch", "CmdOrCtrl+Shift+T", () => act.sync(group, "fetch"), !group.some((r) => tracking(r).remote)),
         command("pushAll", "Push All", "CmdOrCtrl+Alt+P", () => act.syncAll(group, "push"), !several || !plan.push.length),
         command("pullAll", "Pull All", "CmdOrCtrl+Alt+L", () => act.syncAll(group, "pull"), !several || !plan.pull.length),
@@ -140,10 +160,10 @@ export function createCommands(app: App): CommandMenu[] {
         command("undoLast", "Undo Last Discard or Reset", null, () => repo.undo?.(), locked || !repo.undo),
         real(command("stashAll", "Stash All Changes…", "CmdOrCtrl+Shift+H", () => act.stash(repo), busy || !files.length || status?.unborn)),
         line,
-        real(command("web", "View on the Web", "CmdOrCtrl+Shift+G", () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
-        real(command("terminal", "Open in Terminal", "Ctrl+`", () => act.openTerminal(repo))),
-        real(command("folder", mac ? "Show in Finder" : "Show in Folder", "CmdOrCtrl+Shift+F", () => act.reveal(repo))),
-        real({ ...command("editor", `Open in ${editor}`, "CmdOrCtrl+Shift+A", () => act.openEditor(repo)), also: "editor" }),
+        real(command("web", "View on the Web", keys.web, () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
+        real(command("terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))),
+        real(command("folder", mac ? "Show in Finder" : "Show in Folder", keys.folder, () => act.reveal(repo))),
+        real({ ...command("editor", `Open in ${editor}`, keys.editor, () => act.openEditor(repo)), also: "editor" }),
         line,
         real(command("worktrees", "Worktrees…", null, () => openView("worktrees", { repo }), !status)),
         real(command("rename", "Rename in Merge Deck…", null, () => app.renameRepo(repo))),
@@ -168,10 +188,10 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "Commit",
       items: [
-        command("commit", "Commit", null, () => act.commit(repo), busy || !repo.summary.trim()),
-        command("commitAll", "Commit in All Repositories", "CmdOrCtrl+Alt+Enter", () => act.commitAll(repo, together), !several || !together.targets.length || !!repo.amend || !repo.summary.trim() || together.targets.some(isBusy)),
+        command("commit", "Commit", null, () => (all ? app.commitAll() : act.commit(repo)), all ? blocked : busy || !repo.summary.trim()),
+        command("commitAll", "Commit in All Repositories", "CmdOrCtrl+Alt+Enter", app.commitAll, blocked),
         command("amend", "Amend Last Commit", null, () => act.amend(repo), busy || status?.unborn, !!repo.amend),
-        real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || files.some((f) => f.staged))),
+        real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || (!repo.assumed && files.some((f) => f.staged)))),
         command("undoCommit", "Undo Last Commit", "CmdOrCtrl+Shift+Z", () => act.undoCommit(repo), busy || !status?.last),
         line,
         command("discardFile", "Discard Selected File", null, () => act.discard(repo, [selected!]), locked || !selected),

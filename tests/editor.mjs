@@ -48,11 +48,17 @@ const panes = () => $$(".pane").map((p) => p.getAttribute("aria-label"));
 const active = () => $(".pane.active").getAttribute("aria-label");
 const row = (name) => $$(".repo").find((r) => r.querySelector("b").textContent === name);
 const pick = (name) => row(name).querySelector("button").click();
+const branchIn = (name) => row(name).querySelector("button").title.split("\n")[1];
+const shift = (name) =>
+  row(name).querySelector("button").dispatchEvent(new w.MouseEvent("click", { bubbles: true, shiftKey: true }));
 const button = (label) => $(`[aria-label="${label}"]`);
-await until(() => $$(".repo").length === 3 && $(".line"));
+await until(() => $$("[data-repo]").length === 3 && $(".line"));
 await until(() => row("Mobile app").querySelector(".meta b")?.textContent === "4");
-assert.equal(row("Admin panel").querySelector(".branch").textContent, "feature/scan-history");
+assert.equal($(".branches b").textContent, "feature/scan-history");
+// Only a branch that differs from the others is worth a word in the list.
+assert.equal(row("Admin panel").querySelector(".branch").textContent, "");
 assert.equal(row("Landing page").querySelector(".branch").textContent, "main");
+assert.equal($(".every.on"), null, "One repository at a time is where people start");
 // Every repository has an avatar, and neighbours never share a colour.
 const tones = $$(".repo .avatar").map((el) => el.style.getPropertyValue("--tone"));
 assert.equal(tones.length, 3);
@@ -83,12 +89,12 @@ const table = 'input[aria-label="Include src/pages/products/ProductTable.tsx"]';
 await until(() => $(table)?.indeterminate);
 $('.file[title$="ProductTable.tsx"]').click();
 await until(() => $$(".hunk-stage").length === 2);
-assert.deepEqual($$(".hunk-stage").map((b) => b.textContent), ["Unstage hunk", "Stage hunk"]);
+assert.deepEqual($$(".hunk-stage").map((b) => b.textContent), ["Leave out", "Include all"]);
 assert.equal($$(".hunk.staged").length, 1);
 $$(".hunk-stage")[1].click();
 await until(() => $(table).checked && !$(table).indeterminate);
 // The diff follows a moment after the file list.
-await until(() => $$(".hunk-stage").every((b) => b.textContent === "Unstage hunk"));
+await until(() => $$(".hunk-stage").every((b) => b.textContent === "Leave out"));
 assert.equal($$(".hunk-stage").length, 2);
 const settled = () => until(() => !$('.all input[aria-disabled], .commit .primary:disabled'));
 await settled();
@@ -102,18 +108,17 @@ $$(".tabs button")[1].click();
 await until(() => $(".entry.on")?.textContent.includes("Admin draft"));
 await until(() => $$('[aria-label="Files in this commit"] .file').length === 2 && $(".files-diff .line"));
 $$(".tabs button")[0].click();
+await until(() => !$(".entry"));
 
 // Split panes follow the focus.
-button("Open Mobile app beside").click();
+shift("Mobile app");
 await until(() => panes().length === 2);
 assert.deepEqual([panes(), active()], [["Admin panel", "Mobile app"], "Mobile app"]);
 assert.equal($(".commit input").value, "Mobile draft");
 $$(".pane")[0].dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true }));
 await until(() => active() === "Admin panel");
-assert.match($(".branches small").textContent, /Admin panel/);
-row("Landing page")
-  .querySelector("button")
-  .dispatchEvent(new w.MouseEvent("click", { bubbles: true, shiftKey: true }));
+assert.match($(".branch-name").title, /Admin panel/);
+shift("Landing page");
 await until(() => panes().length === 3);
 button("Close Landing page").click();
 await until(() => panes().length === 2);
@@ -124,7 +129,7 @@ await until(() => $(".slot").style.width === "50%");
 // No room for another pane, so the layout stays and Merge Deck says why.
 w.resizeEditor(620, 390);
 await wait();
-button("Open Landing page beside").click();
+shift("Landing page");
 await until(() => $(".notice"));
 assert.match($(".notice").textContent, /300 × 200/);
 assert.equal(panes().length, 2);
@@ -198,10 +203,10 @@ await until(() => $(".popup .option"));
 type($(".popup input"), "feature/new idea");
 await until(() => byText(".option", "in all 3"));
 byText(".option", "in all 3").click();
-await until(() => $$(".repo .branch").every((b) => b.textContent === "feature/new-idea"));
+await until(() => ["Admin panel", "Mobile app", "Landing page"].every((name) => branchIn(name) === "feature/new-idea"));
 await until(() => $(".sync b").textContent === "Publish branch" && !$(".popup"));
 $(".sync button").click();
-await until(() => /Push Admin panel/.test($(".sync b").textContent));
+await until(() => $(".sync b").textContent === "Fetch");
 
 // Find a repository inside a project, and one outside of any project.
 press("p", { metaKey: true });
@@ -221,17 +226,43 @@ await until(() => active() === "Landing page");
 // The split is still there after the detour.
 assert.equal(panes().length, 3);
 
+// The open project shows its repositories in the menu. It stays folded once somebody folds it.
+press("p", { metaKey: true });
+await until(() => $$(".popup .members .option").length === 3);
+assert.match($(".popup .option.current").textContent, /Landing page/);
+$(".popup .unfold").click();
+await until(() => !$(".popup .members"));
+assert.match($(".popup .option.current").textContent, /Halal Scanner/);
+press("p", { metaKey: true });
+await until(() => !$(".popup"));
+press("p", { metaKey: true });
+await until(() => $(".popup .unfold"));
+assert.equal($(".popup .members"), null);
+press("ArrowRight", {}, $(".popup .line-option .option"));
+await until(() => $$(".popup .members .option").length === 3);
+// The name of a project opens all of its repositories together. One of them opens alone.
+$(".popup .line-option .option").click();
+await until(() => $(".every.on") && !$(".popup"));
+press("p", { metaKey: true });
+await until(() => $(".popup .members"));
+byText(".popup .members .option", "Landing page").click();
+await until(() => !$(".every.on") && active() === "Landing page" && !$(".popup"));
+
 // Editing a project changes the list. Removing it keeps the repositories.
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
+type($(".popup input"), "edit");
+await until(() => byText(".option", "Edit Halal Scanner"));
 byText(".option", "Edit Halal Scanner").click();
 await until(() => $(".pick"));
 $$(".pick input")[0].click();
 await until(() => !$$(".pick input")[0].checked);
 $(".dialog .primary").click();
-await until(() => $$(".repo").length === 2 && !$(".dialog"));
+await until(() => $$("[data-repo]").length === 2 && !$(".dialog"));
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
+type($(".popup input"), "edit");
+await until(() => byText(".option", "Edit Halal Scanner"));
 byText(".option", "Edit Halal Scanner").click();
 await until(() => byText(".dialog button", "Remove project"));
 byText(".dialog button", "Remove project").click();
@@ -262,16 +293,64 @@ w.close();
   const { $, $$, until, type, press, byText } = driver(window);
   const row = (name) => $$(".repo").find((r) => r.querySelector("b").textContent === name);
   const meta = (name) => row(name).querySelector(".meta").textContent;
-  await until(() => $$(".repo").length === 3 && $(".commit input"));
-  row("Mobile app").querySelector("button").click();
-  await until(() => $('.file[title="pubspec.yaml"]'));
-  $('input[aria-label="Include pubspec.yaml"]').click();
+  await until(() => $$("[data-repo]").length === 3 && $(".commit input"));
+  type($("[data-summary]"), "Only for the admin panel");
+  $(".every button").click();
+  // Every changed file is in one list, below the name of its repository.
+  await until(() => $$(".file.heading").length === 2);
+  assert.deepEqual($$(".file.heading b").map((b) => b.textContent), ["Admin panel", "Mobile app"]);
+  assert.equal($$(".file:not(.heading)").length, 6);
+  assert.equal($("[data-summary]").value, "", "The message for all of them is a draft of its own");
+  $('.file[title="lib/router.dart"]').click();
+  await until(() => $(".pane").getAttribute("aria-label") === "Mobile app" && /router\.dart/.test($(".head").textContent));
+  assert.ok($(".every.on"), "Looking at a file stays in the list of all of them");
+  // The arrows go on in the next repository and step over its heading.
+  $('.file[title$="ProductTable.tsx"]').click();
+  await until(() => $(".pane").getAttribute("aria-label") === "Admin panel");
+  press("ArrowDown", {}, $(".list"));
+  await until(() => /history_screen\.dart/.test($(".head").textContent));
+  // One filter narrows all of them down.
+  type($("[data-filter]"), "pub");
+  await until(() => $$(".file:not(.heading)").length === 1 && $$(".file.heading").length === 1);
+  assert.equal($(".file mark").textContent, "pub");
+  assert.match($(".hidden-files").textContent, /4 ticked files are hidden/);
+  press("Escape", {}, $("[data-filter]"));
+  await until(() => !$("[data-filter]").value && $$(".file:not(.heading)").length === 6);
+  // Everything is ticked until somebody chooses, except in the repository where something is staged already.
+  assert.ok(byText(".commit button", "Commit 5 files in 2 repositories"));
+  const mobile = $$('.file:not(.heading) input').filter((box) => box.checked).map((box) => box.getAttribute("aria-label"));
+  assert.equal(mobile.length, 4);
+  for (const label of mobile.filter((label) => !label.endsWith("pubspec.yaml"))) {
+    await until(() => !$('.tick input[aria-disabled]'));
+    $(`input[aria-label="${label}"]`).click();
+    await until(() => !$(`input[aria-label="${label}"]`).checked);
+  }
   await until(() => byText(".commit button", "Commit 2 files in 2 repositories"));
-  type($(".commit input"), "Add scan history");
+  type($("[data-summary]"), "Add scan history");
   await until(() => !byText(".commit button", "in 2 repositories").disabled);
   byText(".commit button", "in 2 repositories").click();
   await until(() => /Committed in 2 repositories/.test($(".notice")?.textContent));
-  assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $(".commit input").value], ["↑22", "↑13", ""]);
+  assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $("[data-summary]").value], ["↑22", "↑13", ""]);
+  // Both commits are one change in the history of the project, and each knows about the other.
+  $$(".tabs button")[1].click();
+  await until(() => $$(".entry")[0]?.querySelectorAll(".places .avatar").length === 2);
+  const titles = $$(".entry").map((e) => e.querySelector(".names > span").textContent);
+  assert.deepEqual([titles[0], titles.filter((t) => t === "Add scan history").length], ["Add scan history", 1]);
+  $$(".entry")[0].click();
+  await until(() => $(".also button"));
+  const [here, there] = [$(".pane").getAttribute("aria-label"), $(".also button").textContent];
+  assert.notEqual(here, there);
+  $(".also button").click();
+  await until(() => $(".pane").getAttribute("aria-label") === there && $(".also button")?.textContent === here);
+  $$(".tabs button")[0].click();
+  await until(() => $(".every.on") && $$(".file.heading").length === 2);
+  // Back in one repository, its own message is still there.
+  row("Admin panel").querySelector("button").click();
+  await until(() => !$(".every.on") && $("[data-summary]").value === "Only for the admin panel");
+  type($("[data-summary]"), "");
+  await until(() => $("[data-summary]").value === "");
+  row("Mobile app").querySelector("button").click();
+  await until(() => $(".last button"));
   $(".last button").click();
   await until(() => /Took back “Add scan history”/.test($(".notice")?.textContent) && $(".commit input").value === "Add scan history");
   assert.equal(meta("Mobile app"), "4");
@@ -310,7 +389,7 @@ w.close();
   await find("admin", "Admin panel");
   await until(() => $(".pane.active").getAttribute("aria-label") === "Admin panel");
   await find("devel", "develop");
-  await until(() => row("Admin panel").querySelector(".branch").textContent === "develop");
+  await until(() => row("Admin panel").querySelector("button").title.endsWith("develop"));
   await find("go sum", "Go to Summary");
   await until(() => window.document.activeElement === $(".commit input"));
   row("Mobile app").querySelector("button").click();
@@ -322,14 +401,16 @@ w.close();
   await until(() => entries().length === 3);
   // Every commit shows who made it.
   assert.ok($$(".entry").every((e) => /^\S{1,2}$/.test(e.querySelector(".person").textContent)));
-  type($('input[aria-label="Find commits"]'), "TORCH");
+  press("l", { metaKey: true });
+  await until(() => window.document.activeElement === $("[data-search]"));
+  type($("[data-search]"), "TORCH");
   await until(() => String(entries()) === "Add torch button to scanner");
   type($('input[aria-label="Find commits"]'), "nothing like it");
   await until(() => /No commits found/.test($(".side .empty")?.textContent));
   // The pane says what to do next.
   assert.match($(".pane.active .empty").textContent, /Nothing in the history matches “nothing like it”/);
   byText(".pane.active .empty button", "Clear search").click();
-  await until(() => entries().length === 3 && $('input[aria-label="Find commits"]').value === "");
+  await until(() => entries().length === 3 && !$("[data-search]")?.value);
   const file = $('[aria-label="Files in this commit"] .file');
   file.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   await until(() => byText('[role="menuitem"]', "Show its history"));
@@ -338,11 +419,16 @@ w.close();
   $('[aria-label="Show all commits"]').click();
   await until(() => entries().length === 3);
   $$(".tabs button")[0].click();
-  // Work that waits in another repository is offered once this one has nothing to sync.
+  // The sync button is about what is on screen: this repository, or all of them.
+  assert.equal($(".sync b").textContent, "Fetch");
+  press("0", { metaKey: true, altKey: true });
+  await until(() => $(".every.on") && !$(".sync button").disabled);
   $(".sync button").click();
   await until(() => $(".sync b").textContent === "Pull Landing page");
   $(".sync button").click();
-  await until(() => $(".sync b").textContent === "Fetch all 3 repositories");
+  await until(() => $(".sync b").textContent === "Up to date");
+  press("0", { metaKey: true, altKey: true });
+  await until(() => !$(".every.on"));
   window.close();
 }
 
@@ -350,7 +436,7 @@ w.close();
 {
   const { window } = boot();
   const { $, $$, until, press, byText } = driver(window);
-  await until(() => $$(".repo").length === 3);
+  await until(() => $$("[data-repo]").length === 3);
   press("p", { metaKey: true });
   await until(() => byText(".options .option", "Dotfiles"));
   byText(".options .option", "Dotfiles").click();
@@ -363,6 +449,28 @@ w.close();
   const remove = () => byText('[role="menuitem"]', "Remove repository");
   await until(remove);
   assert.match(remove().previousElementSibling.textContent, /Repository settings/);
+  window.close();
+}
+
+// Leaving out a single line keeps every other file in the commit.
+{
+  const { window } = boot();
+  const { $, $$, until } = driver(window);
+  await until(() => $$("[data-repo]").length === 3);
+  $$("[data-repo] button")[1].click();
+  await until(() => $(".pane").getAttribute("aria-label") === "Mobile app" && $("[data-line]"));
+  const boxes = () => $$(".file .tick input");
+  const idle = () => !$('.all input[aria-disabled]');
+  await until(() => boxes().length === 4 && boxes().every((box) => box.checked) && idle());
+  boxes()[1].click();
+  await until(() => !boxes()[1].checked && idle());
+  assert.equal($$(".file.on").length, 1, "Ticking a file selects only that one");
+  $$(".file")[0].click();
+  await until(() => $$(".file")[0].matches(".on") && $$(".line.staged").length > 1);
+  $("[data-line]").dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+  window.document.dispatchEvent(new window.MouseEvent("pointerup", { bubbles: true }));
+  await until(() => boxes()[0].indeterminate && idle());
+  assert.deepEqual(boxes().map((box) => box.checked || box.indeterminate), [true, false, true, true]);
   window.close();
 }
 console.log("Workspace interactions passed");

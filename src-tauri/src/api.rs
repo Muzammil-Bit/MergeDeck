@@ -7,7 +7,7 @@ use crate::{
     diff::{self, Ranges, Target, View},
     git::{self, R},
     history,
-    repositories::{Project, Repositories},
+    repositories::{self, Project, Repositories},
     setup, shell, task,
     undo::{self, Undo},
 };
@@ -32,6 +32,9 @@ pub enum Call {
     },
     AddRepository {
         path: PathBuf,
+    },
+    Folders {
+        typed: String,
     },
     RemoveRepository {
         id: usize,
@@ -377,6 +380,7 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         Call::SaveProjects { projects } => json(store.save_projects(&projects)?),
         Call::SaveSettings { settings } => json(store.save_settings(&settings)?),
         Call::AddRepository { path } => json(store.add(&path)?),
+        Call::Folders { typed } => json(repositories::folders(&typed)?),
         Call::RemoveRepository { id, trash } => {
             if trash {
                 changes::trash_folder(&at(id)?)?;

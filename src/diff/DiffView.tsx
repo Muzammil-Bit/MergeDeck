@@ -1,7 +1,8 @@
-import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, type LucideIcon, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
 import Empty from "../ui/Empty";
 import Rows from "../ui/Rows";
+import { Loading } from "../ui/Steady";
 import ImageDiff, { type Pictures, isPicture } from "./ImageDiff";
 import { problem, short } from "../data/repo";
 import { rowHeight, setSettings, useSettings } from "../data/settings";
@@ -41,7 +42,7 @@ interface Source {
 interface LineActions {
   locked: boolean;
   /** Answers whether it worked. */
-  stage: (lines: Range[], tag: string, view: View) => Promise<boolean>;
+  stage: (lines: Range[], every: boolean, tag: string, view: View) => Promise<boolean>;
   discard: ((what: string, lines: Range[], tag: string, view: View) => void) | null;
 }
 
@@ -346,7 +347,8 @@ export default function DiffView({
   if (patch) shown.current = { patch, full: key.split("|").pop()!.includes("f") };
   const ready = patch ? shown.current : error ? null : shown.current;
   const parsed = ready?.patch.parsed;
-  useEffect(() => {
+  // The counts in the header appear together with the lines.
+  useLayoutEffect(() => {
     onRead?.(parsed);
   }, [parsed]);
   const rows = useMemo(
@@ -379,7 +381,7 @@ export default function DiffView({
   async function stage(next: Uint8Array) {
     if (!lines || !patch || lines.locked) return;
     show(next);
-    if (!(await lines.stage(rangesOf(next), patch.tag, view))) setGuess(null);
+    if (!(await lines.stage(rangesOf(next), next.every(Boolean), patch.tag, view))) setGuess(null);
   }
   const drag = useRef<Uint8Array>(marks);
   function startDrag(e: PointerEvent) {
@@ -420,8 +422,8 @@ export default function DiffView({
     const only = (list: number[]) => rangesOf(toggle(list, true).map((_, i) => (list.includes(i) ? 1 : 0)));
     const whole = block.every((i) => marks[i]);
     openMenu(e, [
-      { text: marks[at] ? "Unstage line" : "Stage line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
-      { text: whole ? "Unstage hunk" : "Stage hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
+      { text: marks[at] ? "Leave out line" : "Include line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
+      { text: whole ? "Leave out hunk" : "Include hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
       null,
       { text: "Discard line", off: lines.locked || !lines.discard, run: () => lines.discard?.("line", only([at]), patch.tag, view) },
       { text: "Discard hunk", off: lines.locked || !lines.discard, run: () => lines.discard?.("hunk", only(block), patch.tag, view) },
@@ -479,11 +481,7 @@ export default function DiffView({
     );
   }
   if (!ready || !parsed || !rows || !about)
-    return (
-      <div className="empty">
-        <span className="late">Loading…</span>
-      </div>
-    );
+    return <Loading />;
   const { patch: data } = ready;
   if (pictures && isPicture(name))
     return <ImageDiff client={client} id={id} pictures={pictures} generation={generation} />;
@@ -494,7 +492,7 @@ export default function DiffView({
     about.from && `Renamed from ${about.from}`,
     about.mode,
     lfs && "Stored with Git LFS. This is the pointer to the real file.",
-    quiet && total > 0 && lines && "Whitespace changes are hidden, so single lines cannot be staged.",
+    quiet && total > 0 && lines && "Whitespace changes are hidden, so single lines cannot be included.",
   ].filter(Boolean);
   if (!parsed.count) {
     const [before, after] = data.sizes ?? [];
@@ -533,6 +531,8 @@ export default function DiffView({
     );
   }
 
+  // Lines that stay behind only need to look it next to others that are included.
+  const partial = selectable && marks.includes(1) && marks.includes(0);
   const gutter = (row: number, side: "old" | "new") => {
     const kind = parsed.kinds[row];
     const line = (kind === ADD || kind === DEL) && selectable ? parsed.order[row] : undefined;
@@ -585,7 +585,7 @@ export default function DiffView({
               stage(next);
             }}
           >
-            {on ? "Unstage hunk" : "Stage hunk"}
+            {on ? "Leave out" : "Include all"}
           </button>
         )}
       </div>
@@ -615,7 +615,7 @@ export default function DiffView({
         key={split + ":" + settings.codeSize}
         boxRef={box}
         count={rows.length}
-        className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (settings.signs ? " signs" : "")}
+        className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (partial ? " partial" : "") + (settings.signs ? " signs" : "")}
         style={{ "--tab": settings.tabSize }}
         height={rowHeight(settings)}
         memory={memory}
@@ -647,7 +647,7 @@ export default function DiffView({
             );
           return (
             <div key={i} className={"line" + looks(row)} data-order={orderOf(row)}>
-              {parsed.kinds[row] !== NOTE && [gutter(row, "old"), gutter(row, "new")]}
+              {parsed.kinds[row] !== NOTE && gutter(row, parsed.kinds[row] === DEL ? "old" : "new")}
               {words(row)}
             </div>
           );

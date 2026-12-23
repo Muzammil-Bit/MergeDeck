@@ -178,6 +178,8 @@ pub struct CommitOptions {
     pub sign_off: bool,
     pub skip_hooks: bool,
     pub allow_large: bool,
+    /// Nothing is staged yet, so stage the expected files first.
+    pub stage: bool,
 }
 
 // GitHub refuses files over this size.
@@ -191,7 +193,36 @@ fn has_hooks(root: &Path) -> bool {
         .any(|name| folder.join(name).exists())
 }
 
+const CHANGED: &str = "Staged files changed or conflicted. Review the index and try again.";
+
 pub fn commit(root: &Path, message: &str, expected: &[String], options: CommitOptions) -> R {
+    if !options.stage {
+        return record(root, message, expected, options);
+    }
+    if status(root)?.files.iter().any(|f| f.staged) {
+        return Err(CHANGED.into());
+    }
+    let result = stage(root, expected, true).and_then(|()| {
+        // Staging can turn a deleted and a new file into a renamed one.
+        let known: HashSet<_> = expected.iter().collect();
+        let files = status(root)?.files.into_iter().filter(|f| f.staged);
+        let staged: Vec<_> = files.map(|f| f.name).collect();
+        if !staged.iter().all(|name| known.contains(name)) {
+            return Err(CHANGED.into());
+        }
+        record(root, message, &staged, options)
+    });
+    if result.is_err() {
+        // Otherwise the next try would commit these versions without later fixes.
+        // A cancelled task stops every command on its own thread.
+        std::thread::scope(|s| {
+            let _ = s.spawn(|| run(root, &["reset", "-q"])).join();
+        });
+    }
+    result
+}
+
+fn record(root: &Path, message: &str, expected: &[String], options: CommitOptions) -> R {
     if message.trim().is_empty() {
         return Err("Enter a summary.".into());
     }
@@ -207,7 +238,7 @@ pub fn commit(root: &Path, message: &str, expected: &[String], options: CommitOp
             .map(|f| &f.name)
             .eq(expected)
     {
-        return Err("Staged files changed or conflicted. Review the index and try again.".into());
+        return Err(CHANGED.into());
     }
     if !options.allow_large {
         let heavy: Vec<_> = current

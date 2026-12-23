@@ -1,4 +1,4 @@
-import type { Change } from "./api";
+import type { Change, Status, SyncAction } from "./api";
 import type { KnownRepo, Problem, Repo } from "../types";
 
 // How a repository's Git status is read by the interface.
@@ -6,6 +6,9 @@ export const plural = (n: number, word: string) =>
   `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
+export const parentOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
+/** The name a clone gets from its address. */
+export const guessName = (url: string) => nameOf(url.trim().replace(/[\\/]+$/, "").replace(/\.git$/, "").replace(/^.*:/, "/$&"));
 
 // The home folder is the same for every path, so it only takes up space.
 export const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?=\/)/, "~");
@@ -26,6 +29,8 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }: Know
     name,
     missing,
     status: null,
+    assumed: false,
+    left: [],
     error: null,
     // rev counts requested refreshes, seen is the last one Git answered.
     rev: 0,
@@ -57,6 +62,7 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }: Know
     // The branch a running switch goes to.
     switching: null,
     syncing: null,
+    checked: null,
     failure: null,
     // Takes back the last thing that was discarded, dropped or reset.
     undo: null,
@@ -81,6 +87,16 @@ export function kindOf(code: string) {
   if (code === "R" || code === "C") return "Renamed";
   return code === "D" ? "Deleted" : "Modified";
 }
+
+export const working: Record<SyncAction, string> = {
+  fetch: "Fetching…",
+  pull: "Pulling…",
+  push: "Pushing…",
+  publish: "Publishing…",
+  merge: "Pulling…",
+  rebase: "Pulling…",
+  force: "Force pushing…",
+};
 
 // Where the current branch syncs to, and how far apart the two sides are.
 export interface Tracking {
@@ -136,6 +152,23 @@ export function syncPlan(repos: Repo[]): SyncPlan {
     else if (t.ahead || (!t.published && repo.status.last)) plan.push.push(repo);
   }
   return plan;
+}
+
+// A repository inside this one is rarely meant to be part of a commit, and only Git knows if it can be.
+export const isNested = (file: Pick<Change, "name" | "sub">) => !!file.sub || file.name.endsWith("/");
+
+// Everything is part of the next commit until somebody chooses. Looking at a repository must not
+// change its index, so files only count as staged here and Git stages them with the commit.
+export function assume(status: Status, left: string[]): Pick<Repo, "status" | "assumed" | "left"> {
+  const { files, operation } = status;
+  const kept = left.filter((name) => files.some((f) => f.name === name));
+  if (operation || files.some((f) => f.staged || isConflict(f))) return { status, assumed: false, left: kept };
+  const out = new Set(kept);
+  return {
+    status: { ...status, files: files.map((f) => (out.has(f.name) || isNested(f) ? f : { ...f, staged: true, unstaged: false })) },
+    assumed: true,
+    left: kept,
+  };
 }
 
 const stagedIn = (repo: Repo) => repo.status?.files.filter((f) => f.staged) ?? [];

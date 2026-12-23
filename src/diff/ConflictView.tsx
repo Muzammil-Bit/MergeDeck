@@ -1,9 +1,10 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { UnfoldVertical } from "lucide-react";
+import { Loading } from "../ui/Steady";
+import { Check, Ellipsis, UnfoldVertical } from "lucide-react";
 import { isLocked, plural, problem } from "../data/repo";
 import { useEditorName, useSettings } from "../data/settings";
 import type { Change, Decision, Piece, Pieces } from "../data/api";
-import type { Act, Client, Memory, Repo } from "../types";
+import type { Act, Client, Memory, OpenMenu, Repo } from "../types";
 import { type Rules, languageOf, pieces as split, tokenize } from "./highlight";
 
 type Sides = [ours: string, theirs: string];
@@ -86,13 +87,34 @@ function Clash({
   rules: Rules | null;
   locked: boolean;
 }) {
-  const options: Record<Decision, string> = { ours: "Use " + sides[0], theirs: "Use " + sides[1], both: "Use both" };
   const side = (key: "ours" | "theirs", name: string) => {
     const text = piece[key];
-    const out = choice && choice !== key && choice !== "both";
+    const kept = choice === key || choice === "both";
+    const pick = () => !locked && choose(choice === key ? null : key);
     return (
-      <div className={"clash-side " + key + (out ? " out" : "")}>
-        <small>{name}</small>
+      <div
+        className={"clash-side" + (kept ? " kept" : choice ? " out" : "")}
+        role="button"
+        tabIndex={0}
+        aria-pressed={kept}
+        aria-disabled={locked || undefined}
+        aria-label={"Keep " + name}
+        // Selecting text to copy it is not a choice.
+        onClick={() => getSelection()?.isCollapsed !== false && pick()}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          pick();
+        }}
+      >
+        <small>
+          <span>{name}</span>
+          {kept && (
+            <em>
+              <Check /> Kept
+            </em>
+          )}
+        </small>
         <div className="clash-lines">
           {text ? <Lines lines={linesOf(text)} rules={rules} /> : <p className="rest">Nothing here on this side</p>}
         </div>
@@ -105,13 +127,10 @@ function Clash({
         <strong>
           Conflict {at + 1} of {count}
         </strong>
-        <div className="modes" role="group" aria-label="What to keep">
-          {(Object.entries(options) as [Decision, string][]).map(([key, label]) => (
-            <button key={key} aria-pressed={choice === key} disabled={locked} onClick={() => choose(choice === key ? null : key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        {!choice && <small>Click the side to keep</small>}
+        <button aria-pressed={choice === "both"} disabled={locked} onClick={() => choose(choice === "both" ? null : "both")}>
+          Keep both
+        </button>
       </header>
       {side("ours", sides[0])}
       {side("theirs", sides[1])}
@@ -129,6 +148,7 @@ export default function ConflictView({
   act,
   memory,
   fallback,
+  openMenu,
 }: {
   client: Client;
   repo: Repo;
@@ -137,6 +157,7 @@ export default function ConflictView({
   act: Act;
   memory: Memory;
   fallback: ReactNode;
+  openMenu: OpenMenu;
 }) {
   const [found, setFound] = useState<(Partial<Pieces> & { error?: string }) | null>(null);
   const place = `${repo.id}:choices:${file.name}`;
@@ -156,11 +177,7 @@ export default function ConflictView({
     };
   }, [repo.id, file.name, repo.seen]);
   if (!found)
-    return (
-      <div className="empty">
-        <span className="late">Loading…</span>
-      </div>
-    );
+    return <Loading />;
   const { tag, pieces } = found;
   const count = pieces?.filter((p) => p.text === undefined).length;
   if (!count || !pieces || tag === undefined) return fallback;
@@ -177,36 +194,6 @@ export default function ConflictView({
   let at = -1;
   return (
     <>
-      <div className="conflict">
-        <p>
-          <strong>Both sides changed this file.</strong>{" "}
-          {decided === count ? "Everything is decided." : `${decided} of ${plural(count, "conflict")} decided.`}
-        </p>
-        <div className="buttons">
-          <button
-            className="primary"
-            disabled={locked || decided < count}
-            onClick={async () => {
-              if (await act.resolveWith(repo, file.name, tag, list as Decision[])) memory.delete(place);
-            }}
-          >
-            <span>Resolve file</span>
-          </button>
-          {count > 1 && (
-            <>
-              <button className="plain" disabled={locked} onClick={() => every("ours")}>
-                Use {sides[0]} for all
-              </button>
-              <button className="plain" disabled={locked} onClick={() => every("theirs")}>
-                Use {sides[1]} for all
-              </button>
-            </>
-          )}
-          <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
-            Open in {editor}
-          </button>
-        </div>
-      </div>
       <div className="code clashes" style={{ "--tab": tabSize }} role="region" aria-label={"Conflicts in " + file.name} tabIndex={0}>
         {pieces.map((piece, i) => {
           if (piece.text !== undefined)
@@ -223,6 +210,37 @@ export default function ConflictView({
           );
         })}
       </div>
+      <footer className="resolve">
+        <span role="status">{decided === count ? "Everything is decided" : `${decided} of ${plural(count, "conflict")} decided`}</span>
+        {count > 1 && (
+          <button
+            className="icon"
+            aria-label="Keep one side for all"
+            title="Keep one side for all"
+            disabled={locked}
+            onClick={(e) =>
+              openMenu(e, [
+                { text: `Keep ${sides[0]} for all`, run: () => every("ours") },
+                { text: `Keep ${sides[1]} for all`, run: () => every("theirs") },
+              ])
+            }
+          >
+            <Ellipsis />
+          </button>
+        )}
+        <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
+          Open in {editor}
+        </button>
+        <button
+          className="primary"
+          disabled={locked || decided < count}
+          onClick={async () => {
+            if (await act.resolveWith(repo, file.name, tag, list as Decision[])) memory.delete(place);
+          }}
+        >
+          <span>Resolve file</span>
+        </button>
+      </footer>
     </>
   );
 }

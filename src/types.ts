@@ -18,6 +18,12 @@ export interface Draft {
   coauthors: string | null;
 }
 
+/** One message for several repositories, with its own options. */
+export interface SharedDraft extends Draft {
+  signOff: boolean | null;
+  skipHooks: boolean;
+}
+
 export interface Log {
   key: string;
   commits: Commit[];
@@ -39,6 +45,10 @@ export interface Repo extends Draft {
   name: string;
   missing: boolean;
   status: Status | null;
+  /** Nothing is staged in Git, so `status` counts every file as staged except those in `left`. */
+  assumed: boolean;
+  /** Files that were unticked. */
+  left: string[];
   error: string | null;
   rev: number;
   seen: number;
@@ -61,6 +71,8 @@ export interface Repo extends Draft {
   progress: string | null;
   switching: string | null;
   syncing: SyncAction | null;
+  /** When somebody last fetched or pulled, in milliseconds. Null once another sync or a problem came after. */
+  checked: number | null;
   failure: { text: string; hook?: boolean } | null;
   undo: (() => Promise<void>) | null;
   remote: string | null;
@@ -192,7 +204,9 @@ export type TopMenu = { name: "project" } | { name: "branch"; mode?: BranchMode;
 
 /** What every dialog needs to be told by whoever opens it. */
 export interface ViewArgs {
-  clone: {};
+  /** `pick` replaces what the system's own folder dialog does. */
+  add: { pick?: () => void };
+  clone: { url?: string };
   create: { path?: string; name?: string };
   config: { repo: Repo; tab?: string };
   merge: { repo: Repo; branch: Branch; how: MergeKind };

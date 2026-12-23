@@ -18,7 +18,7 @@ export const projectRemoval = (manage: Manage, project: Project): FormConfig => 
   run: async () => manage.removeProject(project),
 });
 
-type Opened = { key: number; closing?: boolean } & ({ name: "clone" } | { name: "create"; props?: ViewArgs["create"] });
+type Opened = { key: number; closing?: boolean } & ({ name: "clone" } | { name: "add"; props: ViewArgs["add"] } | { name: "create"; props?: ViewArgs["create"] });
 
 // Creates or edits a project. Repositories that Merge Deck does not know yet can be added on the way.
 export default function ProjectView({
@@ -58,7 +58,7 @@ export default function ProjectView({
     await manage.added(id);
     take([id]);
   }
-  const show = (next: { name: "clone" } | { name: "create"; props?: ViewArgs["create"] }) => {
+  const show = (next: { name: "clone" } | { name: "add"; props: ViewArgs["add"] } | { name: "create"; props?: ViewArgs["create"] }) => {
     setErrors([]);
     setOver({ key: performance.now(), ...next });
   };
@@ -85,7 +85,9 @@ export default function ProjectView({
       return show({ name: "create", props: { path: paths[0], name: nameOf(paths[0]) } });
     setErrors(failed.map(({ path, text }) => `${nameOf(path)}: ${plain(text) ? "This folder is not a Git repository." : text}`));
   }
+  // The system's own dialog can pick several folders at once.
   async function choose() {
+    setOver((now) => now && { ...now, closing: true });
     try {
       await addFolders((await client.pickFolders?.("Add repositories")) ?? []);
     } catch (e) {
@@ -96,7 +98,7 @@ export default function ProjectView({
   latest.current = addFolders;
   useEffect(() => manage.takeDrops((paths) => void latest.current(paths)), []);
 
-  const View = over && (manage.views![over.name] as ComponentType<Pick<ViewProps, "client" | "close" | "added">>);
+  const View = over && (manage.views![over.name] as ComponentType<Pick<ViewProps, "client" | "close" | "added" | "manage">>);
   return (
     <Frame title={project ? "Edit " + project.name : "New project"} close={close} wide>
       <form
@@ -142,7 +144,7 @@ export default function ProjectView({
             </div>
             {!client.sample && (
               <div className="pick-more" role="group" aria-label="Add repositories">
-                <button type="button" className="link" disabled={adding} aria-busy={adding} onClick={choose}>
+                <button type="button" className="link" disabled={adding} aria-busy={adding} onClick={() => show({ name: "add", props: { pick: choose } })}>
                   <FolderPlus />
                   {adding ? "Adding…" : "Add from this computer…"}
                 </button>
@@ -193,6 +195,7 @@ export default function ProjectView({
             key={over.key}
             client={client}
             added={added}
+            manage={manage}
             {...("props" in over && over.props)}
             close={() => setOver((now) => (now?.key === over.key ? { ...now, closing: true } : now))}
           />
