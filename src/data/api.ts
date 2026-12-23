@@ -245,8 +245,6 @@ export interface Api {
   answer(args: { key: number; value: string | null }): null;
   cancel(args: { key: number }): null;
   look(args: Id): { pictures: string[]; kind: string | null };
-  /** Nothing in Rust answers this yet, and only people.ts, which is not in use, asks for it. */
-  people(args: AtHash): [hash: string, url: string][] | null;
 
   // Local work
   status(args: Id): Status;
