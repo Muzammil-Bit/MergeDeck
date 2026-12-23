@@ -8,7 +8,7 @@ import {
   move,
   show,
   validWorkspace,
-} from "../src/workspace.js";
+} from "../src/workspace.ts";
 
 // Layout rules.
 {

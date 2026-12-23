@@ -13,8 +13,8 @@ import {
   rangesOf,
   search,
   textOf,
-} from "../src/diff/model.js";
-import { languageOf, pieces, tokenize } from "../src/diff/highlight.js";
+} from "../src/diff/model.ts";
+import { languageOf, pieces, tokenize } from "../src/diff/highlight.ts";
 
 const header = "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ b/x\n";
 const one = "@@ -3,3 +3,3 @@ fn main\n keep\n--- old\n+++ new\n last\n";

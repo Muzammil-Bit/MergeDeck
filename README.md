@@ -60,7 +60,7 @@ It also covers stashes, tags, worktrees, rebasing, image diffs, Git LFS, co-auth
 
 Merge Deck is at version 0.1 and has no ready-made downloads yet, so you build it yourself. It is developed on macOS. The code has support for Windows and Linux, but expect rough edges there.
 
-You need [Git](https://git-scm.com), [Node.js](https://nodejs.org), [Rust](https://rustup.rs) 1.92 or newer, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+You need [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22.18 or newer, [Rust](https://rustup.rs) 1.92 or newer, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
 
 ```sh
 git clone https://github.com/Muzammil-Bit/MergeDeck.git
@@ -75,13 +75,14 @@ For an optimised build, run `npm run desktop:build`. The app ends up in `src-tau
 
 ## Development
 
-Merge Deck is a [Tauri](https://tauri.app) app: React draws the interface, and Rust runs Git.
+Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the interface, and Rust runs Git. The types in `src/api.ts` mirror what Rust sends, so change both together.
 
 | Command | What it does |
 | --- | --- |
 | `npm run desktop` | Starts the app and reloads it as you edit |
 | `npm run dev` | Opens the interface with sample data in a browser |
-| `npm test` | Builds the interface and runs its tests |
+| `npm run typecheck` | Checks the types of the interface |
+| `npm test` | Checks the types, builds the interface and runs its tests |
 | `cargo test` | Tests the Git backend. Run it in `src-tauri` |
 | `npm run bench` | Measures start-up, file switching and memory |
 

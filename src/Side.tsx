@@ -1,0 +1,1096 @@
+import { type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent, useEffect, useId, useMemo, useState } from "react";
+import { Archive, ArrowUp, Columns2, Ellipsis, Search, UserPlus, X } from "lucide-react";
+import Avatar, { Person } from "./Avatar";
+import Rows from "./Rows";
+import { Dnd } from "./dnd";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, plural, short, tracking, webAddress } from "./repo";
+import { signsOff } from "./actions";
+import { showDate, fullDate, useSettings } from "./settings";
+import type { Change, Comparison, OperationKind } from "./api";
+import type {
+  Act,
+  Client,
+  Commit,
+  Compared,
+  DragData,
+  Drop,
+  Memory,
+  MenuItems,
+  OpenMenu,
+  PickBranch,
+  Repo,
+  Stash,
+  Status,
+  Update,
+} from "./types";
+
+interface Props {
+  client: Client;
+  repo: Repo;
+  repos: Repo[];
+  /** The repositories that are on screen. */
+  visible: number[];
+  open: (id: number) => void;
+  beside: (id: number) => void;
+  update: Update;
+  act: Act;
+  openMenu: OpenMenu;
+  repoMenu: (repo: Repo) => MenuItems;
+  pickBranch: PickBranch;
+  readMore: () => void;
+  /** Where the dragged commits would land. */
+  hint: Drop | null;
+  memory: Memory;
+}
+
+/** What the side column highlights. Without anything, `empty` and `why` tell the reason. */
+export interface Selection {
+  files?: Change[];
+  file?: Change;
+  commit?: Commit;
+  commits?: Commit[];
+  stash?: Stash;
+  empty?: string | null;
+  why?: "unborn" | "log" | "search" | "track" | "even" | "stash" | "error" | "filter" | "clean";
+}
+
+// Parts of the side column that are only there once the repository was read.
+const statusOf = (repo: Repo): Status => repo.status!;
+
+export function Check({
+  label,
+  checked,
+  mixed,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  mixed?: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      tabIndex={-1}
+      ref={(el) => {
+        if (el) el.indeterminate = !!mixed;
+      }}
+      checked={!!checked}
+      // Fading the box on every refresh would flicker, so only its behaviour changes.
+      aria-disabled={disabled || undefined}
+      onChange={() => !disabled && onChange()}
+    />
+  );
+}
+
+export function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number; ahead?: number; behind?: number }) {
+  return (
+    <span className="meta">
+      {behind > 0 && <span title={plural(behind, "commit") + " to pull"}>↓{behind}</span>}
+      {ahead > 0 && <span title={plural(ahead, "commit") + " to push"}>↑{ahead}</span>}
+      {changes > 0 && <b title={plural(changes, "changed file")}>{changes}</b>}
+    </span>
+  );
+}
+
+export function Path({ name }: { name: string }) {
+  const cut = name.lastIndexOf("/", name.length - 2) + 1;
+  return (
+    <span className="path">
+      <i>{name.slice(0, cut)}</i>
+      <span>{name.slice(cut)}</span>
+    </span>
+  );
+}
+
+export function Dot({ code }: { code: string }) {
+  const kind = kindOf(code);
+  return (
+    <span className={"dot " + kind.toLowerCase()} title={kind}>
+      <span className="hidden-label">{kind}</span>
+    </span>
+  );
+}
+
+function RepoList({
+  repos,
+  current,
+  visible,
+  open,
+  beside,
+  openMenu,
+  repoMenu,
+}: Pick<Props, "repos" | "visible" | "open" | "beside" | "openMenu" | "repoMenu"> & { current: number }) {
+  return (
+    <div className="repos" role="group" aria-label="Repositories">
+      {repos.map((repo, i) => {
+        const { ahead, behind } = tracking(repo);
+        const branch = repo.switching ?? branchOf(repo);
+        return (
+          <Dnd key={repo.id} drag={{ id: "repo:" + repo.id, data: { type: "repo", id: repo.id } }}>
+            {({ ref, listeners, describedBy }) => (
+              <div
+                className={
+                  "repo" +
+                  (repo.id === current ? " on" : "") +
+                  (visible.length > 1 && visible.includes(repo.id) ? " shown" : "")
+                }
+                data-repo={repo.id}
+                onContextMenu={(e) => openMenu(e, repoMenu(repo))}
+              >
+                <button
+                  ref={ref}
+                  {...listeners}
+                  aria-describedby={describedBy}
+                  aria-current={repo.id === current ? "true" : undefined}
+                  title={repo.path + "\n" + branch}
+                  onClick={(e) => (e.shiftKey ? beside : open)(repo.id)}
+                >
+                  <Avatar repo={repo} />
+                  <span className="names">
+                    <b>{repo.name}</b>
+                    <small className="branch">{branch}</small>
+                  </span>
+                  <Meta changes={repo.status?.files.length} ahead={ahead} behind={behind} />
+                  {i < 9 && <kbd>⌘{i + 1}</kbd>}
+                </button>
+                {!visible.includes(repo.id) && (
+                  <button
+                    className="beside"
+                    aria-label={`Open ${repo.name} beside`}
+                    title="Open beside"
+                    onClick={() => beside(repo.id)}
+                  >
+                    <Columns2 />
+                  </button>
+                )}
+              </div>
+            )}
+          </Dnd>
+        );
+      })}
+    </div>
+  );
+}
+
+type Keys = Partial<Pick<MouseEvent, "metaKey" | "ctrlKey" | "shiftKey">>;
+type Choose = (target: string, event: Keys, everything?: string[]) => void;
+
+// The next selection after a click or an arrow key, for files and commits alike.
+export function select(items: string[], chosen: string[], focus: string | undefined, target: string, event: Keys) {
+  if (event.metaKey || event.ctrlKey) {
+    const next = chosen.includes(target) ? chosen.filter((x) => x !== target) : [...chosen, target];
+    return next.length ? next : [target];
+  }
+  if (event.shiftKey) {
+    // Extend from the end of the selection that stays put.
+    const anchor = items.indexOf(chosen[0] ?? focus!);
+    const at = items.indexOf(target);
+    const range = items.slice(Math.min(anchor, at), Math.max(anchor, at) + 1);
+    return at < anchor ? range.reverse() : range;
+  }
+  return [target];
+}
+
+const arrows: Partial<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
+
+function listKeys(e: KeyboardEvent, items: string[], focus: string, choose: Choose) {
+  const step = arrows[e.key];
+  if (step) {
+    e.preventDefault();
+    const next = items[items.indexOf(focus) + step];
+    if (next) choose(next, { shiftKey: e.shiftKey });
+  } else if (e.key === "a" && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault();
+    choose(focus, {}, items);
+  }
+}
+
+function FileRow({
+  file,
+  on,
+  disabled,
+  onSelect,
+  onMenu,
+  stage,
+}: {
+  file: Change;
+  on: boolean;
+  disabled: boolean;
+  onSelect: (e: MouseEvent<HTMLElement>) => void;
+  onMenu: (e: MouseEvent<HTMLElement>) => void;
+  stage: () => void;
+}) {
+  return (
+    <div
+      id={"file-" + file.name}
+      role="option"
+      aria-selected={on}
+      className={"file" + (on ? " on" : "")}
+      title={file.from ? `${file.from} → ${file.name}` : file.name}
+      onClick={onSelect}
+      onContextMenu={onMenu}
+    >
+      <span onClick={(e) => e.stopPropagation()} className={"tick" + (isConflict(file) ? " blocked" : "")}>
+        <Check
+          label={"Include " + file.name}
+          checked={file.staged && !file.unstaged}
+          mixed={file.staged && file.unstaged}
+          disabled={disabled || isConflict(file)}
+          onChange={stage}
+        />
+      </span>
+      <Path name={file.name} />
+      {isConflict(file) ? <em>Conflict</em> : <Dot code={file.code} />}
+    </div>
+  );
+}
+
+function CommitForm({
+  repo,
+  repos,
+  files,
+  hidden,
+  conflict,
+  update,
+  act,
+  openMenu,
+  client,
+}: Pick<Props, "repo" | "repos" | "update" | "act" | "openMenu" | "client"> & { files: Change[]; hidden: number; conflict?: boolean }) {
+  const { id } = repo;
+  const status = statusOf(repo);
+  const staged = files.filter((f) => f.staged);
+  const locked = isLocked(repo);
+  const ready = !locked && !conflict && !!repo.summary.trim();
+  const { summaryLimit } = useSettings();
+  const long = summaryLimit > 0 && repo.summary.length > summaryLimit;
+  const [people, setPeople] = useState<string[]>([]);
+  const list = useId();
+  const adding = repo.coauthors !== null;
+  useEffect(() => {
+    if (!adding) return;
+    let active = true;
+    client.git("authors", { id }).then((found) => active && setPeople(found), () => {});
+    return () => {
+      active = false;
+    };
+  }, [id, adding]);
+  const [running, setRunning] = useState(false);
+  async function commit(e: SyntheticEvent, options?: Parameters<Act["commit"]>[2]) {
+    e.preventDefault();
+    if (!ready) return;
+    setRunning(true);
+    await act.commit(repo, hidden, options);
+    setRunning(false);
+  }
+  const plan = commitPlan(repos);
+  const others = plan.targets.some((r) => r.id !== id);
+  async function commitAll() {
+    setRunning(true);
+    await act.commitAll(repo, plan);
+    setRunning(false);
+  }
+  const already = (repo.coauthors ?? "").split(",").slice(0, -1);
+  const start = already.length ? already.join(",") + ", " : "";
+  return (
+    <form
+      className="commit"
+      onSubmit={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey) commit(e);
+      }}
+    >
+      {repo.failure && (
+        <div role="alert">
+          <button type="button" className="icon" aria-label="Dismiss" onClick={() => update(id, { failure: null })}>
+            <X />
+          </button>
+          {repo.failure.hook && <strong>A commit hook stopped this commit</strong>}
+          <p>{repo.failure.text}</p>
+          {repo.failure.hook && (
+            <button type="button" className="plain" disabled={!ready} onClick={(e) => commit(e, { skipHooks: true })}>
+              Commit without hooks
+            </button>
+          )}
+        </div>
+      )}
+      <div className="summary">
+        <input
+          data-summary=""
+          aria-label={repo.name + " summary"}
+          placeholder={repo.amend ? "Summary of the amended commit" : "Summary"}
+          value={repo.summary}
+          onChange={(e) => update(id, { summary: e.target.value })}
+        />
+        {long && (
+          <small className="warn" title={`Longer than ${summaryLimit} characters. Many tools cut it off, so put details in the description.`}>
+            {repo.summary.length}
+          </small>
+        )}
+        <button
+          type="button"
+          className="icon"
+          aria-label="Commit options"
+          title="Commit options"
+          onClick={(e) =>
+            openMenu(e, [
+              { text: "Amend last commit", checked: !!repo.amend, off: status.unborn, run: () => act.amend(repo) },
+              { text: "Add co-authors", checked: adding, run: () => update(id, { coauthors: adding ? null : "" }) },
+              { text: "Sign off", checked: signsOff(repo), run: () => update(id, { signOff: !signsOff(repo) }) },
+              { text: "Skip commit hooks", checked: repo.skipHooks, run: () => update(id, { skipHooks: !repo.skipHooks }) },
+            ])
+          }
+        >
+          <Ellipsis />
+        </button>
+      </div>
+      <textarea
+        rows={3}
+        aria-label={repo.name + " description"}
+        placeholder="Description"
+        value={repo.body}
+        onChange={(e) => update(id, { body: e.target.value })}
+      />
+      {adding && (
+        <label className="coauthors">
+          <UserPlus />
+          <input
+            aria-label="Co-authors"
+            placeholder="Name <email>, separated by commas"
+            list={list}
+            value={repo.coauthors ?? ""}
+            onChange={(e) => update(id, { coauthors: e.target.value })}
+          />
+          <datalist id={list}>
+            {people.slice(0, 200).map((name) => (
+              <option key={name} value={start + name} />
+            ))}
+          </datalist>
+        </label>
+      )}
+      <button className="primary" disabled={!ready || running} aria-busy={running}>
+        <span>
+          {running
+            ? repo.progress || "Committing…"
+            : conflict
+              ? "Resolve conflicts to commit"
+              : repo.amend
+                ? staged.length
+                  ? `Amend last commit with ${plural(staged.length, "file")}`
+                  : "Amend last commit"
+                : staged.length
+                  ? `Commit ${plural(staged.length, "file")} to ${status.branch}`
+                  : repo.summary.trim()
+                    ? "Commit without changes"
+                    : "Select files to commit"}
+        </span>
+      </button>
+      {others && !repo.amend && (
+        <button
+          type="button"
+          className="plain"
+          title={plan.targets.map((r) => `${r.name}: ${plural(statusOf(r).files.filter((f) => f.staged).length, "file")} to ${branchOf(r)}`).join("\n")}
+          disabled={running || !repo.summary.trim() || plan.targets.some(isLocked)}
+          onClick={commitAll}
+        >
+          Commit {plural(plan.files, "file")} in {plan.targets.length === 1 ? "1 repository" : `${plan.targets.length} repositories`}
+        </button>
+      )}
+      {repo.amend && (
+        <button type="button" className="quiet" onClick={() => act.amend(repo)}>
+          Cancel amend
+        </button>
+      )}
+    </form>
+  );
+}
+
+const doing: Record<OperationKind, string> = {
+  merge: "Merging",
+  squash: "Squashing",
+  rebase: "Rebasing",
+  "cherry-pick": "Copying commits",
+  revert: "Reverting",
+};
+
+function Operation({ repo, act }: Pick<Props, "repo" | "act">) {
+  const { operation, files } = statusOf(repo);
+  const { kind, name, branch, step, total } = operation!;
+  const left = files.filter(isConflict).length;
+  const locked = isLocked(repo);
+  return (
+    <div className="operation" role="status">
+      {repo.failure && <div role="alert">{repo.failure.text}</div>}
+      <strong>
+        {kind === "rebase" ? `Rebasing ${branch ?? "commits"} onto ${name}` : name || doing[kind]}
+        {total > 1 && ` (${step} of ${total})`}
+      </strong>
+      <p>{left ? plural(left, "conflict") + " left to resolve" : "All conflicts are resolved."}</p>
+      <div className="buttons">
+        <button className="plain" disabled={locked} onClick={() => act.finish(repo, "abort")}>
+          Stop
+        </button>
+        {["rebase", "cherry-pick", "revert"].includes(kind) && left > 0 && (
+          <button className="plain" disabled={locked} onClick={() => act.finish(repo, "skip")}>
+            Skip commit
+          </button>
+        )}
+        <button className="primary" disabled={locked || left > 0} onClick={() => act.finish(repo, "continue")}>
+          <span>{repo.busy ? "Working…" : kind === "merge" || kind === "squash" ? "Commit merge" : "Continue"}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LastCommit({ repo, act }: Pick<Props, "repo" | "act">) {
+  const last = statusOf(repo).last!;
+  return (
+    <div className="last">
+      <span className="names" title={last.title}>
+        <small>Committed {showDate(last.time)}</small>
+        <span>{last.title}</span>
+      </span>
+      <button className="plain" disabled={isBusy(repo)} onClick={() => act.undoCommit(repo)}>
+        Undo
+      </button>
+    </div>
+  );
+}
+
+function Changes({
+  repo,
+  repos,
+  files,
+  selected,
+  act,
+  update,
+  openMenu,
+  client,
+  memory,
+}: Props & { files: Change[]; selected?: Change }) {
+  const { id, filter } = repo;
+  const status = statusOf(repo);
+  const locked = isLocked(repo);
+  const text = filter.trim().toLowerCase();
+  const shown = useMemo(
+    () => (text ? files.filter((f) => f.name.toLowerCase().includes(text)) : files),
+    [files, text],
+  );
+  const names = shown.map((f) => f.name);
+  const chosen = new Set(repo.files);
+  if (selected) chosen.add(selected.name);
+  const picked = shown.filter((f) => chosen.has(f.name));
+  const conflict = files.some(isConflict);
+  const staged = shown.filter((f) => f.staged);
+  const all = staged.length === shown.length && !shown.some((f) => f.unstaged);
+  const hidden = files.filter((f) => f.staged).length - staged.length;
+  const focus = selected?.name;
+  function choose(name: string, event: Keys, everything?: string[]) {
+    update(id, { file: name, files: everything ?? select(names, repo.files, focus, name, event) });
+  }
+  // Acting on one of several selected files means all of them.
+  const together = (file: Change) => (chosen.has(file.name) && picked.length > 1 ? picked : [file]);
+  function stage(file: Change) {
+    const group = together(file).filter((f) => !isConflict(f));
+    act.stage(repo, group, file.unstaged, { file: file.name });
+  }
+  function menu(e: MouseEvent<HTMLElement>, file: Change) {
+    const locked = isBusy(repo);
+    const group = together(file);
+    if (!chosen.has(file.name)) choose(file.name, {});
+    const one = group.length === 1;
+    const name = nameOf(file.name);
+    const folder = file.name.includes("/") && file.name.slice(0, file.name.lastIndexOf("/"));
+    const extension = name.lastIndexOf(".") > 0 && name.slice(name.lastIndexOf("."));
+    const gone = file.code === "D";
+    openMenu(e, [
+      { text: one ? "Discard changes" : `Discard changes to ${group.length} files`, off: locked, danger: true, run: () => act.discard(repo, group) },
+      { text: one ? "Stash this file…" : `Stash ${group.length} files…`, off: locked || conflict || status.unborn || group.some((f) => f.from), run: () => act.stash(repo, group.map((f) => f.name)) },
+      null,
+      one && {
+        text: "Ignore",
+        items: [
+          { text: name, run: () => act.ignore(repo, file.name, "file") },
+          !!folder && { text: "Everything in " + folder, run: () => act.ignore(repo, file.name, "folder") },
+          !!extension && { text: `All ${extension} files`, run: () => act.ignore(repo, file.name, "extension") },
+        ].filter(Boolean),
+      },
+      one && { text: "Show its history", off: ["?", "A"].includes(file.code), run: () => act.trackFile(repo, file.from ?? file.name) },
+      { text: "Copy path", run: () => act.copy(group.map((f) => repo.path + "/" + f.name).join("\n"), one ? "the path" : "the paths") },
+      { text: "Copy path in repository", run: () => act.copy(group.map((f) => f.name).join("\n"), one ? "the path" : "the paths") },
+      null,
+      one && { text: "Open in editor", off: gone, run: () => act.openEditor(repo, file.name) },
+      one && { text: "Open with its usual app", off: gone, run: () => act.launch(repo, file.name) },
+      one && { text: "Show in folder", off: gone, run: () => act.reveal(repo, file.name) },
+    ]);
+  }
+  return (
+    <>
+      <label className="filter">
+        <Search />
+        <input
+          data-filter=""
+          aria-label="Filter files"
+          placeholder="Filter files"
+          spellCheck={false}
+          autoComplete="off"
+          value={filter}
+          onChange={(e) => update(id, { filter: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && filter) {
+              e.stopPropagation();
+              update(id, { filter: "" });
+            } else if (e.key === "ArrowDown" && shown.length) {
+              e.preventDefault();
+              e.currentTarget.closest(".side")!.querySelector<HTMLElement>(".list")!.focus();
+              if (!selected || !shown.includes(selected)) choose(names[0], {});
+            }
+          }}
+        />
+        {filter && (
+          <button type="button" className="icon" aria-label="Clear filter" title="Clear filter" onClick={() => update(id, { filter: "" })}>
+            <X />
+          </button>
+        )}
+      </label>
+      <div className="all">
+        <label className={conflict || !shown.length ? "blocked" : undefined}>
+          <Check
+            label="Include all files"
+            checked={all && shown.length > 0}
+            mixed={staged.length > 0 && !all}
+            disabled={locked || conflict || !shown.length}
+            onChange={() =>
+              text
+                ? act.stage(repo, shown, !all)
+                : act.stageAll(repo, !all)
+            }
+          />
+          {text ? `${shown.length.toLocaleString()} of ${plural(files.length, "changed file")}` : plural(files.length, "changed file")}
+        </label>
+      </div>
+      {!shown.length && <div className="empty">No changed file matches</div>}
+      <Rows
+        key={id}
+        count={shown.length}
+        height={28}
+        className="list"
+        memory={memory}
+        place={id + ":files"}
+        reveal={selected ? shown.indexOf(selected) : -1}
+        role="listbox"
+        aria-label="Changed files"
+        aria-multiselectable="true"
+        aria-activedescendant={"file-" + focus}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (!selected) return;
+          if (e.key === " " && !locked && !isConflict(selected)) {
+            e.preventDefault();
+            stage(selected);
+          } else if (e.key === "Enter") act.openEditor(repo, selected.name);
+          else if (e.key === "Backspace" && (e.metaKey || e.ctrlKey) && !locked) {
+            e.preventDefault();
+            act.discard(repo, together(selected));
+          } else listKeys(e, names, selected.name, choose);
+        }}
+      >
+        {(i) => {
+          const file = shown[i];
+          return (
+            <FileRow
+              key={file.name}
+              file={file}
+              on={chosen.has(file.name)}
+              disabled={locked}
+              onSelect={(e) => choose(file.name, e)}
+              onMenu={(e) => menu(e, file)}
+              stage={() => stage(file)}
+            />
+          );
+        }}
+      </Rows>
+      {hidden > 0 && (
+        <div className="hidden-files" role="status">
+          <span>
+            {hidden === 1 ? "1 ticked file is" : `${hidden.toLocaleString()} ticked files are`} hidden by the filter and will be committed too.
+          </span>
+          <button className="link" onClick={() => update(id, { filter: "" })}>
+            Show all
+          </button>
+        </div>
+      )}
+      {!status.operation && (
+        <CommitForm {...{ repo, repos, files, hidden, conflict, update, act, openMenu, client }} />
+      )}
+    </>
+  );
+}
+
+const zoneOf = (hint: Drop | null, hash: string) => (hint?.commit === hash ? " drop-" + hint.zone : "");
+
+function CommitRow({
+  repo,
+  item,
+  on,
+  hint,
+  onSelect,
+  onMenu,
+  chosen,
+  movable,
+}: Pick<Props, "repo" | "hint"> & {
+  item: Commit;
+  on: boolean;
+  onSelect: (e: MouseEvent<HTMLElement>) => void;
+  onMenu: (e: MouseEvent<HTMLElement>) => void;
+  chosen: string[];
+  movable: boolean;
+}) {
+  const unpushed = !!repo.status?.remotes.length && !!repo.log?.local.has(item.hash);
+  useSettings();
+  const data: DragData = { type: "commit", id: repo.id, hash: item.hash, hashes: chosen };
+  return (
+    <Dnd
+      drag={movable ? { id: "commit:" + item.hash, data } : undefined}
+      drop={{ id: "onto:" + item.hash, data, disabled: !movable }}
+    >
+      {({ ref, listeners }) => (
+        <div
+          ref={ref}
+          {...listeners}
+          role="option"
+          aria-selected={on}
+          className={"entry" + (on ? " on" : "") + zoneOf(hint, item.hash)}
+          title={`${item.title}\n${item.author}, ${fullDate(item.time)}`}
+          onClick={onSelect}
+          onContextMenu={onMenu}
+        >
+          <Person name={item.author} email={item.email} />
+          <span className="names">
+            <span>{item.title}</span>
+            <small>
+              {item.author} · {showDate(item.time)}
+            </small>
+          </span>
+          {item.tags.map((tag) => (
+            <span key={tag} className="chip">
+              {tag}
+            </span>
+          ))}
+          {unpushed && (
+            <span className="unpushed" title="Not pushed yet">
+              <ArrowUp />
+            </span>
+          )}
+        </div>
+      )}
+    </Dnd>
+  );
+}
+
+function Compare({ repo, act, update, pickBranch, client }: Pick<Props, "repo" | "act" | "update" | "pickBranch" | "client">) {
+  const { compare } = repo;
+  const [counts, setCounts] = useState<Comparison | null>(null);
+  const ref = compare?.ref;
+  useEffect(() => {
+    setCounts(null);
+    if (!ref) return;
+    let active = true;
+    client.git("compare", { id: repo.id, other: ref }).then(
+      (found) => active && setCounts(found),
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [repo.id, ref, repo.seen]);
+  if (!compare)
+    return (
+      <button className="all compare" disabled={!repo.status || repo.status.unborn} onClick={() => pickBranch("compare")}>
+        Compare with a branch…
+      </button>
+    );
+  const side = (key: Compared["side"], label: string) => (
+    <button
+      role="tab"
+      aria-selected={compare.side === key}
+      onClick={() => update(repo.id, { compare: { ...compare, side: key }, log: null, hash: null, hashes: [] })}
+    >
+      {counts?.[key]} {label}
+    </button>
+  );
+  return (
+    <div className="comparing">
+      <div className="all">
+        <span className="names">
+          <b title={compare.name}>{compare.name}</b>
+        </span>
+        <button className="icon" aria-label="Stop comparing" title="Stop comparing" onClick={() => act.compare(repo, null)}>
+          <X />
+        </button>
+      </div>
+      <div className="modes" role="tablist" aria-label={"Compared with " + compare.name}>
+        {side("behind", "behind")}
+        {side("ahead", "ahead")}
+      </div>
+    </div>
+  );
+}
+
+// Looks through messages, authors and hashes once the typing pauses.
+function CommitSearch({ repo, update }: Pick<Props, "repo" | "update">) {
+  const { id, search } = repo;
+  const [text, setText] = useState(search);
+  const find = (search: string) => update(id, { search, hash: null, hashes: [] });
+  useEffect(() => {
+    if (text === search) return;
+    const timer = setTimeout(() => find(text), 180);
+    return () => clearTimeout(timer);
+  }, [text]);
+  // The pane can clear the search, too.
+  useEffect(() => {
+    if (!search) setText("");
+  }, [search]);
+  const clear = () => {
+    setText("");
+    if (search) find("");
+  };
+  return (
+    <label className="filter">
+      <Search />
+      <input
+        data-search=""
+        aria-label="Find commits"
+        placeholder="Find by message, author or hash"
+        spellCheck={false}
+        autoComplete="off"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && text) {
+            e.stopPropagation();
+            clear();
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            e.currentTarget.closest(".side")!.querySelector<HTMLElement>(".list")?.focus();
+          }
+        }}
+      />
+      {text && (
+        <button type="button" className="icon" aria-label="Clear search" title="Clear search" onClick={clear}>
+          <X />
+        </button>
+      )}
+    </label>
+  );
+}
+
+function History({
+  repo,
+  picked,
+  act,
+  update,
+  openMenu,
+  pickBranch,
+  readMore,
+  hint,
+  client,
+  memory,
+}: Props & { picked: Selection }) {
+  const { id, log, compare, status, search, track } = repo;
+  const commits = log?.commits ?? [];
+  const hashes = useMemo(() => commits.map((c) => c.hash), [commits]);
+  const chosen = new Set(picked.commits?.map((c) => c.hash));
+  const focus = picked.commit?.hash;
+  const locked = isBusy(repo) || !!status?.operation;
+  // Only a plain list of the current branch can be rearranged. In any other one,
+  // neighbours in the list are no neighbours in the history.
+  const plain = !compare && !search && !track;
+  const gaps = !!(search || track);
+  const movable = plain && !locked && !client.sample;
+  const choose = (hash: string, event: Keys, everything?: string[]) =>
+    update(id, { hash, hashes: gaps ? [hash] : (everything ?? select(hashes, repo.hashes, focus, hash, event)) });
+  function menu(e: MouseEvent<HTMLElement>, item: Commit) {
+    const inside = chosen.has(item.hash);
+    if (!inside) choose(item.hash, {});
+    const group = inside ? picked.commits! : [item];
+    const at = commits.indexOf(item);
+    const { remote } = tracking(repo);
+    if (group.length > 1)
+      return openMenu(e, [
+        { text: `Copy ${group.length} commits to a branch…`, off: locked, run: () => pickBranch("cherryPick", group) },
+        { text: `Squash ${group.length} commits…`, off: !movable || group.some((c) => c.parents > 1), run: () => act.squash(repo, group, group.at(-1)!) },
+        null,
+        { text: "Copy hashes", run: () => act.copy(group.map((c) => c.hash).join("\n"), "the hashes") },
+      ]);
+    openMenu(e, [
+      plain && at === 0 && { text: "Undo commit", off: locked || status?.last?.hash !== item.hash, run: () => act.undoCommit(repo) },
+      plain && at === 0 && { text: "Amend commit…", off: locked, run: () => act.amend(repo) },
+      { text: "Revert changes in a new commit", off: locked || compare?.side === "behind", run: () => act.revert(repo, item) },
+      plain && { text: "Reset to this commit…", off: locked || at === 0, run: () => act.reset(repo, item) },
+      { text: "Check out this commit…", off: locked, run: () => act.checkout(repo, item) },
+      null,
+      { text: "Create branch from here…", off: locked, run: () => act.newBranch(repo, item) },
+      { text: "Copy commit to a branch…", off: locked, run: () => pickBranch("cherryPick", [item]) },
+      plain && { text: "Squash into the commit below…", off: !movable || !commits[at + 1] || item.parents > 1, run: () => act.squash(repo, [item], commits[at + 1]) },
+      plain && { text: "Move up", off: !movable || at === 0, run: () => act.reorder(repo, [item], commits[at - 1]) },
+      plain && { text: "Move down", off: !movable || !commits[at + 1] || (!commits[at + 2] && log?.more), run: () => act.reorder(repo, [item], commits[at + 2]) },
+      null,
+      { text: "Create tag…", off: locked, run: () => act.tag(repo, item) },
+      item.tags.length > 0 && {
+        text: "Tags",
+        items: item.tags.flatMap((tag) => [
+          { text: "Copy " + tag, run: () => act.copy(tag, tag) },
+          { text: "Push " + tag, off: !remote || locked, run: () => act.pushTag(repo, tag) },
+          { text: `Delete ${tag}…`, danger: true, off: locked, run: () => act.deleteTag(repo, tag) },
+        ]),
+      },
+      null,
+      { text: "Copy hash", run: () => act.copy(item.hash, short(item.hash)) },
+      { text: "View on the web", off: !webAddress(repo), run: () => act.browse(repo, { commit: item.hash }) },
+    ]);
+  }
+  return (
+    <>
+      {track ? (
+        <div className="all">
+          <span className="names">
+            <b title={track}>History of {nameOf(track)}</b>
+          </span>
+          <button className="icon" aria-label="Show all commits" title="Show all commits" onClick={() => act.trackFile(repo, null)}>
+            <X />
+          </button>
+        </div>
+      ) : (
+        <>
+          <CommitSearch key={id} repo={repo} update={update} />
+          <Compare {...{ repo, act, update, pickBranch, client }} />
+        </>
+      )}
+      {commits.length ? (
+        <Rows
+          key={id + (compare?.ref ?? "") + (compare?.side ?? "") + search + track}
+          count={commits.length}
+          height={46}
+          className="list"
+          memory={memory}
+          place={id + ":history:" + (compare ? compare.ref + compare.side : "") + search + (track ?? "")}
+          role="listbox"
+          aria-label="Commits"
+          aria-multiselectable="true"
+          tabIndex={0}
+          reveal={picked.commit ? commits.indexOf(picked.commit) : -1}
+          onEnd={log?.more ? readMore : undefined}
+          onKeyDown={(e) => {
+            if (e.code !== "KeyM" && focus) listKeys(e, hashes, focus, choose);
+          }}
+        >
+          {(i) => {
+            const item = commits[i];
+            return (
+              <CommitRow
+                key={item.hash}
+                {...{ repo, item, hint, movable }}
+                on={chosen.has(item.hash)}
+                chosen={chosen.has(item.hash) ? [...chosen] : [item.hash]}
+                onSelect={(e) => choose(item.hash, e)}
+                onMenu={(e) => menu(e, item)}
+              />
+            );
+          }}
+        </Rows>
+      ) : (
+        <div className="empty">{brief(picked)}</div>
+      )}
+      {compare?.side === "behind" && commits.length > 0 && (
+        <div className="commit">
+          <button className="primary" disabled={locked} onClick={() => act.mergeNamed(repo, compare)}>
+            <span>
+              Bring into {status?.branch}…
+            </span>
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Stashes({
+  repo,
+  picked,
+  act,
+  update,
+  openMenu,
+  memory,
+}: Pick<Props, "repo" | "act" | "update" | "openMenu" | "memory"> & { picked: Selection }) {
+  const { id, stashes } = repo;
+  if (!stashes?.length) return <div className="empty">{brief(picked)}</div>;
+  const at = picked.stash ? stashes.indexOf(picked.stash) : -1;
+  return (
+    <>
+      <div className="all">
+        {plural(stashes.length, "stash").replace("stashs", "stashes")}
+        <span className="grow" />
+        <button className="icon" aria-label="Back to changes" title="Back to changes" onClick={() => update(id, { tab: "changes" })}>
+          <X />
+        </button>
+      </div>
+      <Rows
+        count={stashes.length}
+        height={46}
+        className="list"
+        memory={memory}
+        place={id + ":stashes"}
+        role="listbox"
+        aria-label="Stashes"
+        tabIndex={0}
+        reveal={at}
+        onKeyDown={(e) => {
+          const next = stashes[at + (arrows[e.key] ?? NaN)];
+          if (next) {
+            e.preventDefault();
+            update(id, { stash: next.hash });
+          }
+        }}
+      >
+        {(i) => {
+          const item = stashes[i];
+          const [, branch, title] = /^(?:WIP on|On) ([^:]+): (.*)$/.exec(item.title) ?? [null, "", item.title];
+          return (
+            <div
+              key={item.hash}
+              role="option"
+              aria-selected={i === at}
+              className={"entry" + (i === at ? " on" : "")}
+              title={item.title}
+              onClick={() => update(id, { stash: item.hash })}
+              onContextMenu={(e) =>
+                openMenu(e, [
+                  { text: "Restore stash", off: isBusy(repo), run: () => act.restoreStash(repo, item) },
+                  { text: "Discard stash", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
+                ])
+              }
+            >
+              <span className="names">
+                <span>{title}</span>
+                <small>
+                  {branch && branch + " · "}
+                  {showDate(item.time)}
+                </small>
+              </span>
+            </div>
+          );
+        }}
+      </Rows>
+    </>
+  );
+}
+
+// The pane says the rest, so a long error is not shown twice.
+const brief = ({ empty, why }: Selection): ReactNode =>
+  why === "error" ? "Can’t read this repository" : why === "log" ? "Can’t read the history" : (empty ?? <span className="late">Loading…</span>);
+
+// What the side column highlights and the repository's pane displays.
+export function selection(repo: Repo): Selection {
+  const { status, error, log, compare, search, track } = repo;
+  if (repo.tab === "history") {
+    if (status?.unborn) return { empty: "No commits yet", why: "unborn" };
+    if (log?.error) return { empty: log.error, why: "log" };
+    if (!log) return { empty: null };
+    const commit = log.commits.find((c) => c.hash === repo.hash) ?? log.commits[0];
+    if (!commit)
+      return {
+        why: search ? "search" : track ? "track" : compare ? "even" : "unborn",
+        empty:
+          search || track
+            ? "No commits found"
+            : compare
+              ? compare.side === "behind"
+                ? `Nothing new on ${compare.name}`
+                : `Everything is on ${compare.name}`
+              : "No commits yet",
+      };
+    const chosen = new Set(repo.hashes);
+    const commits = log.commits.filter((c) => chosen.has(c.hash));
+    return { commit, commits: commits.length > 1 && commits.includes(commit) ? commits : [commit] };
+  }
+  if (repo.tab === "stash") {
+    if (!repo.stashes) return { empty: null };
+    const stash = repo.stashes.find((s) => s.hash === repo.stash) ?? repo.stashes[0];
+    return stash ? { stash } : { empty: "No stashes", why: "stash" };
+  }
+  if (error) return { empty: error, why: "error" };
+  if (!status) return { empty: null };
+  const { files } = status;
+  const text = repo.filter?.trim().toLowerCase();
+  const shown = text ? files.filter((f) => f.name.toLowerCase().includes(text)) : files;
+  const file = shown.find((f) => f.name === repo.file) ?? shown[0];
+  if (file) return { files, file, empty: null };
+  return files.length ? { files, empty: "No files match", why: "filter" } : { files, empty: "No local changes", why: "clean" };
+}
+
+export const useSelection = (repo: Repo) => {
+  const { tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash } = repo;
+  return useMemo(
+    () => selection(repo),
+    [tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash],
+  );
+};
+
+export default function Side(props: Props) {
+  const { repos, repo, visible, open, beside, update, act, openMenu, repoMenu } = props;
+  const { tab, status } = repo;
+  const picked = useSelection(repo);
+  const tabs: Partial<Record<Repo["tab"], string>> = { changes: "Changes", history: "History" };
+  return (
+    <aside className="side">
+      {repos.length > 1 && (
+        <RepoList {...{ repos, visible, open, beside, openMenu, repoMenu }} current={repo.id} />
+      )}
+      <div className="tabs" role="tablist" aria-label={repo.name}>
+        {(Object.entries(tabs) as [Repo["tab"], string][]).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key || (tab === "stash" && key === "changes")}
+            onClick={() => update(repo.id, { tab: key })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "history" ? (
+        <History {...props} picked={picked} />
+      ) : tab === "stash" ? (
+        <Stashes {...props} picked={picked} />
+      ) : (
+        <>
+          {picked.files?.length ? (
+            <Changes {...props} files={picked.files} selected={picked.file} />
+          ) : (
+            <>
+              <div className="empty">
+                {repo.failure && !repo.amend && <p role="alert">{repo.failure.text}</p>}
+                {brief(picked)}
+              </div>
+              {/* Without changes, amending edits the message. */}
+              {repo.amend && status && <CommitForm {...props} files={[]} hidden={0} />}
+            </>
+          )}
+          {status?.operation && <Operation repo={repo} act={act} />}
+          {!!status?.stashes && (
+            <button className="stash-row" onClick={() => update(repo.id, { tab: "stash", stash: null })}>
+              <Archive />
+              {status.stashes === 1 ? "1 stash" : `${status.stashes} stashes`}
+            </button>
+          )}
+          {status?.last && !status.operation && !repo.amend && <LastCommit repo={repo} act={act} />}
+        </>
+      )}
+    </aside>
+  );
+}

@@ -1,0 +1,276 @@
+// Shapes that several parts of the interface share. What Rust answers with is in api.ts.
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { Act } from "./actions";
+import type { Branch, Commit, Git, Project, Stash, Status, SyncAction, Undo, Work } from "./api";
+import type { CommandMenu, MenuDescription } from "./commands";
+import type { RepositoryCache } from "./desktop/cache";
+import type { Workspace } from "./workspace";
+
+export type { Act, Branch, Commit, Project, Stash, Status, Undo, Workspace };
+
+/** Scroll positions and choices that outlive the component they belong to. */
+export type Memory = Map<string, unknown>;
+
+// Repositories
+export interface Draft {
+  summary: string;
+  body: string;
+  coauthors: string | null;
+}
+
+export interface Log {
+  key: string;
+  commits: Commit[];
+  /** Commits that no remote has. */
+  local: Set<string>;
+  more?: boolean;
+  error: string | null;
+}
+
+export interface Compared {
+  ref: string;
+  name: string;
+  side: "ahead" | "behind";
+}
+
+export interface Repo extends Draft {
+  id: number;
+  path: string;
+  name: string;
+  missing: boolean;
+  status: Status | null;
+  error: string | null;
+  rev: number;
+  seen: number;
+  tab: "changes" | "history" | "stash";
+  file: string | null;
+  files: string[];
+  filter: string;
+  hash: string | null;
+  hashes: string[];
+  log: Log | null;
+  compare: Compared | null;
+  search: string;
+  track: string | null;
+  stashes: Stash[] | null;
+  stash: string | null;
+  amend: { draft: Draft } | null;
+  signOff: boolean | null;
+  skipHooks: boolean;
+  busy: boolean;
+  progress: string | null;
+  switching: string | null;
+  syncing: SyncAction | null;
+  failure: { text: string; hook?: boolean } | null;
+  undo: (() => Promise<void>) | null;
+  remote: string | null;
+  /** The text to find in the open diff. Without one, the search is closed. */
+  finding?: string | null;
+}
+
+export type Update = (id: number, changes: Partial<Repo>) => void;
+
+// The desktop, or the sample that stands in for it
+export interface KnownRepo {
+  id: number;
+  path: string;
+  missing?: boolean;
+  /** Only the sample names its repositories itself. */
+  name?: string;
+}
+
+export interface Loaded {
+  repos: KnownRepo[];
+  projects: Project[];
+}
+
+interface Events {
+  question: { key: number; text: string };
+  menu: string;
+}
+
+export interface Client {
+  sample?: boolean;
+  cache: RepositoryCache;
+  git: Git;
+  load(): Promise<Loaded>;
+  watch(id: number, refresh: () => void, onError: (error: unknown) => void): () => void;
+  // The sample has none of these.
+  pickFolder?(title: string): Promise<string | null>;
+  content?(id: number, at: string | null, file: string): Promise<ArrayBuffer>;
+  setMenu?(menus: MenuDescription[]): Promise<void>;
+  on?<K extends keyof Events>(name: K, handler: (payload: Events[K]) => void): () => void;
+  onDropFolders?(handler: (paths: string[]) => void, hover: (over: boolean) => void): Promise<() => void>;
+  zoom?(factor: number): Promise<void>;
+}
+
+// Menus
+export interface MenuItem {
+  text: string;
+  off?: boolean;
+  danger?: boolean;
+  checked?: boolean;
+  keys?: string;
+  run?: () => unknown;
+  items?: MenuItems;
+}
+/** Null draws a line. False leaves the entry out. */
+export type MenuItems = (MenuItem | null | false | undefined)[];
+export type OpenMenu = (event: ReactMouseEvent<HTMLElement>, items: MenuItems) => void;
+
+export interface NoticeAction {
+  label: string;
+  run: () => unknown;
+}
+export type Notify = (text: string, error?: boolean, action?: NoticeAction | false | null) => void;
+
+// Questions and forms
+export type FormValue = string | boolean | number[];
+export interface FormOption {
+  value: string;
+  label: string;
+  hint?: string;
+}
+
+// The functions in here are written as methods on purpose. That lets a form which knows the names
+// of its values stand wherever any form is accepted.
+export interface FormField<V = FormValues> {
+  name: keyof V & string;
+  type?: "text" | "password" | "check" | "choice" | "repos" | "select" | "long" | "folder";
+  label?: string;
+  hint?: string;
+  title?: string;
+  placeholder?: string;
+  value?: FormValue;
+  options?: FormOption[];
+  rows?: number;
+  /** Select the text when the field gets the focus. */
+  select?: boolean;
+  suggestions?: string[];
+  when?(values: V): boolean;
+  /** Other values that follow from this one. */
+  change?(value: FormValue, values: V, picked?: boolean): Partial<V>;
+  // For a choice of repositories
+  repos?: Repo[];
+  projects?: Project[];
+  project?: Project | null;
+}
+export type FormValues = Record<string, FormValue>;
+
+/** Another question can follow from an answer. */
+export type Next = FormConfig | null | void;
+export interface FormConfig<V = FormValues> {
+  title: string;
+  text?: ReactNode;
+  fields?: FormField<V>[];
+  confirm?: string;
+  cancel?: string;
+  working?: string;
+  danger?: boolean;
+  wide?: boolean;
+  /** The setting that turns this question off. */
+  remember?: string;
+  /** True or a reason keeps the form from being sent. */
+  validate?(values: V): boolean | string;
+  run?(values: V, progress: (text: string) => void): Work<Next>;
+  dismissed?(): void;
+  help?(problem: Problem): ReactNode;
+}
+export type Ask = <V = FormValues>(config: FormConfig<V>) => void;
+
+export interface Problem {
+  code: string | null;
+  text: string;
+}
+
+// Changes to a repository
+export type Perform = <T>(id: number, work: (progress: (text: string) => void) => Promise<T>) => Promise<T>;
+export type Write = (id: number, work: () => Promise<unknown>, next?: Partial<Repo>) => Promise<boolean>;
+
+// Dialogs
+export type MergeKind = "merge" | "squash" | "rebase";
+export type BranchMode = "switch" | "compare" | "cherryPick" | MergeKind;
+export type PickBranch = (mode: BranchMode, commits?: Commit[]) => void;
+export type TopMenu = { name: "project" } | { name: "branch"; mode?: BranchMode; commits?: Commit[] };
+
+/** What every dialog needs to be told by whoever opens it. */
+export interface ViewArgs {
+  clone: {};
+  create: { path?: string; name?: string };
+  config: { repo: Repo; tab?: string };
+  merge: { repo: Repo; branch: Branch; how: MergeKind };
+  palette: {};
+  settings: { tab?: string };
+  shortcuts: {};
+  worktrees: { repo: Repo; branch?: Branch };
+}
+export type ViewName = keyof ViewArgs;
+type ViewRest<K extends ViewName> = {} extends ViewArgs[K] ? [props?: ViewArgs[K]] : [props: ViewArgs[K]];
+export type OpenView = <K extends ViewName>(name: K, ...rest: ViewRest<K>) => void;
+
+/** One dialog on its way in, on screen or on its way out. */
+export interface OpenDialog {
+  key: number;
+  closing?: boolean;
+  swap?: boolean;
+  config?: FormConfig;
+  name?: ViewName;
+  props?: ViewArgs[ViewName];
+}
+export type NextDialog = Omit<OpenDialog, "key">;
+
+/** What the app hands to every dialog. Each one takes what it needs. */
+export interface ViewProps {
+  client: Client;
+  act: Act;
+  ask: Ask;
+  notify: Notify;
+  openMenu: OpenMenu;
+  perform: Perform;
+  commands: CommandMenu[];
+  manage: Manage;
+  added: (id: number) => Promise<void>;
+  openFolder: (path: string) => Promise<void>;
+  statusOf: (id: number) => Status | null;
+  close: (next?: Next) => void;
+}
+
+/** What the settings need to manage everything without changing what is open. */
+export interface Manage {
+  projects: Project[];
+  repos: Repo[];
+  project: Project | undefined;
+  repo: Repo;
+  group: Repo[];
+  views: typeof import("./dialogs/views") | undefined;
+  run: (id: string) => void;
+  openRepo: (id: number) => void;
+  open: (projectId: number | null, id?: number) => void;
+  saveProject: (value: ProjectDraft) => void;
+  removeProject: (project: Project) => void;
+  removal: (repo: Repo) => FormConfig<{ trash?: boolean }>;
+  renaming: (repo: Repo) => FormConfig<{ name: string }>;
+  moveTo: (id: number, path: string) => Promise<void>;
+  added: (id: number) => Promise<void>;
+  refreshAll: () => void;
+}
+export type ProjectDraft = Omit<Project, "id"> & { id?: number };
+
+// Dragging
+export type DragData =
+  | { type: "repo"; id: number }
+  | { type: "commit"; id: number; hash: string; hashes: string[] }
+  | { type: "pane"; target: number }
+  | { type: "branches"; id: number };
+export type Zone = "center" | "left" | "right" | "top" | "bottom";
+/** Where something would land if it was dropped now, and which kind of target that is. */
+export interface Drop {
+  zone?: Zone | "above" | "below" | "onto";
+  // Onto a pane
+  target?: number;
+  next?: Workspace;
+  blocked?: boolean;
+  // Onto a commit or the branch button
+  commit?: string;
+  branch?: boolean;
+}
