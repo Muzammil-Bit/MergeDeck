@@ -266,6 +266,7 @@ const hunk = () => $(".hunk-stage");
 const idle = () => !hunk()?.hasAttribute("aria-disabled");
 await until(idle);
 assert.ok($(".commit .primary").disabled);
+assert.ok($('.file[title="file-1"] [role="img"][aria-label="Modified"] svg'), "A symbol says what happened to a file");
 // Everything is ticked from the start, and ticking whole files leaves the index alone.
 assert.ok(check("file-1").checked);
 assert.match($(".commit .primary").textContent, /Commit 1,000 files/);

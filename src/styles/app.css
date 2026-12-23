@@ -1109,9 +1109,13 @@ mark {
   background: var(--amber);
 }
 .file em {
+  display: flex;
+  flex: none;
   margin-left: 8px;
-  color: var(--dim);
-  font-size: 12px;
+  color: var(--amber);
+}
+.file .renamed {
+  color: var(--link);
 }
 .file .new {
   color: var(--green);

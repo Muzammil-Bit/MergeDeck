@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { Archive, Ellipsis, Layers, Search, UserPlus, X } from "lucide-react";
+import { Archive, Ellipsis, Layers, Search, SquareArrowRight, SquareDot, SquareMinus, SquarePlus, TriangleAlert, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
@@ -147,10 +147,23 @@ export function FileName({ name, find = "" }: { name: string; find?: string }) {
   );
 }
 
-// Most files are modified, so only the others say what happened to them.
+const symbols = {
+  Modified: SquareDot,
+  New: SquarePlus,
+  Deleted: SquareMinus,
+  Renamed: SquareArrowRight,
+  Conflict: TriangleAlert,
+};
+
+/** What happened to a file. The shapes differ too, so nobody has to tell the colours apart. */
 export function Kind({ code }: { code: string }) {
   const kind = kindOf(code);
-  return kind === "Modified" ? null : <em className={kind.toLowerCase()}>{kind}</em>;
+  const Symbol = symbols[kind];
+  return (
+    <em className={kind.toLowerCase()} role="img" aria-label={kind} title={kind}>
+      <Symbol />
+    </em>
+  );
 }
 
 function RepoList({
