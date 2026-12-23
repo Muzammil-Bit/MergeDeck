@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Loading } from "../ui/Steady";
 import { problem } from "../data/repo";
 import type { Client } from "../types";
 
@@ -84,6 +85,7 @@ export default function ImageDiff({
         <img
           src={picture.url}
           alt={label}
+          decoding="sync"
           onLoad={(e) => {
             const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
             setShape((s) => ({ ...s, [key]: `${width} × ${height}` }));
@@ -98,6 +100,8 @@ export default function ImageDiff({
       <p key={key}>{picture.error}</p>
     ) : null;
   const active = both ? mode : "side";
+  const read = (picture: Loaded, source: Source | false) => !source || !client.content || picture.url || picture.error;
+  if (!read(before, pictures.before) || !read(after, pictures.after)) return <Loading />;
   return (
     <div className="pictures">
       {both && (

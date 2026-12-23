@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { Loading } from "../ui/Steady";
 import { Check, Ellipsis, UnfoldVertical } from "lucide-react";
 import { isLocked, plural, problem } from "../data/repo";
 import { useEditorName, useSettings } from "../data/settings";
@@ -176,11 +177,7 @@ export default function ConflictView({
     };
   }, [repo.id, file.name, repo.seen]);
   if (!found)
-    return (
-      <div className="empty">
-        <span className="late">Loading…</span>
-      </div>
-    );
+    return <Loading />;
   const { tag, pieces } = found;
   const count = pieces?.filter((p) => p.text === undefined).length;
   if (!count || !pieces || tag === undefined) return fallback;

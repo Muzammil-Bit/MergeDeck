@@ -4,6 +4,7 @@ import Avatar from "../ui/Avatar";
 import Empty from "../ui/Empty";
 import Vacant from "./Vacant";
 import Rows from "../ui/Rows";
+import { Loading, Steady } from "../ui/Steady";
 import { Dnd } from "../app/dnd";
 import { FileName, Kind, Path, useSelection } from "../sidebar/Side";
 import { Benchmark } from "./benchmark";
@@ -182,6 +183,35 @@ function useFiles(client: Client, key: string, load: () => Promise<FileList>) {
   return state;
 }
 
+function TouchedFile({ client, repo, file, update, openMenu, memory, whole }: Pick<Shared, "client" | "repo" | "update" | "openMenu" | "memory"> & { file: Touched; whole: boolean }) {
+  const [parsed, setParsed] = useState<Parsed>();
+  return (
+    <>
+      <div className="files-name">
+        <Path name={file.name} />
+        <Counts {...parsed} />
+      </div>
+      <DiffView
+        client={client}
+        id={repo.id}
+        name={file.name}
+        source={{
+          key: `${repo.id}:${file.base}:${file.to}:${file.name}`,
+          load: (view) => client.git("between", { id: repo.id, base: file.base, to: file.to, file: targetOf(file), view }),
+        }}
+        pictures={{
+          before: file.code !== "A" && { at: file.base, file: file.from ?? file.name },
+          after: file.code !== "D" && { at: file.to, file: file.name },
+        }}
+        finding={repo.finding}
+        setFinding={(finding) => update(repo.id, { finding })}
+        onRead={setParsed}
+        {...{ whole, memory, openMenu }}
+      />
+    </>
+  );
+}
+
 // The files of a commit, of several commits or of a stash, and the diff of one of them.
 function Files({
   client,
@@ -207,7 +237,6 @@ function Files({
   const { value, error } = useFiles(client, id, load);
   const [name, setName] = useState(() => focus ?? (memory.get(id) as string | undefined));
   const [whole, setWhole] = useState(false);
-  const [parsed, setParsed] = useState<Parsed>();
   const files = value?.files ?? [];
   const at = Math.max(0, files.findIndex((f) => f.name === name));
   const file: Touched | undefined = files[at];
@@ -240,9 +269,7 @@ function Files({
             There is only a message here.
           </Empty>
         ) : !value ? (
-          <div className="empty">
-            <span className="late">Loading…</span>
-          </div>
+          <Loading />
         ) : (
           <div className="files-body">
             <Rows
@@ -288,28 +315,9 @@ function Files({
               }}
             </Rows>
             <section className="files-diff" aria-label={file.name}>
-              <div className="files-name">
-                <Path name={file.name} />
-                <Counts {...parsed} />
-              </div>
-              <DiffView
-                key={file.name}
-                client={client}
-                id={repo.id}
-                name={file.name}
-                source={{
-                  key: `${repo.id}:${file.base}:${file.to}:${file.name}`,
-                  load: (view) =>
-                    client.git("between", { id: repo.id, base: file.base, to: file.to, file: targetOf(file), view }),
-                }}
-                pictures={{
-                  before: file.code !== "A" && { at: file.base, file: file.from ?? file.name },
-                  after: file.code !== "D" && { at: file.to, file: file.name },
-                }}
-                finding={repo.finding}
-                onRead={setParsed}
-                {...{ setFinding, whole, memory, openMenu }}
-              />
+              <Steady id={`${file.base}:${file.to}:${file.name}`}>
+                <TouchedFile {...{ client, repo, file, update, openMenu, memory, whole }} />
+              </Steady>
             </section>
           </div>
         )}
@@ -437,15 +445,19 @@ export default function DiffPane({
   const shared = { client, repo, head, act, update, openMenu, memory };
   const { file, commit, commits = [], stash } = picked;
   let content: ReactNode;
-  if (file && repo.tab === "changes")
-    content = <Working key={repo.id + file.name} file={file} openInside={openInside} {...shared} />;
-  else if (commit) {
+  // Names what the pane shows.
+  let place = `${repo.id}:${repo.tab}:${picked.why ?? ""}`;
+  if (file && repo.tab === "changes") {
+    place = `${repo.id}:file:${file.name}`;
+    content = <Working key={place} file={file} openInside={openInside} {...shared} />;
+  } else if (commit) {
     const from = commits.length > 1 ? commits.at(-1)!.hash : null;
     const to = commits[0].hash;
     const id = `${repo.id}:commit:${from}:${to}`;
+    place = id + ":" + (commit.file ?? "");
     content = (
       <Files
-        key={id + (commit.file ?? "")}
+        key={place}
         id={id}
         focus={commit.file}
         title={from ? plural(commits.length, "commit") : commit.title}
@@ -458,6 +470,7 @@ export default function DiffPane({
     );
   } else if (stash) {
     const id = `${repo.id}:stash:${stash.hash}`;
+    place = id;
     const locked = isBusy(repo);
     content = (
       <Files
@@ -490,9 +503,7 @@ export default function DiffPane({
         {picked.why ? (
           <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
         ) : (
-          <div className="empty">
-            <span className="late">Loading…</span>
-          </div>
+          <Loading />
         )}
       </>
     );
@@ -503,7 +514,7 @@ export default function DiffPane({
       onPointerDown={focus}
       onFocus={focus}
     >
-      {content}
+      <Steady id={place}>{content}</Steady>
     </section>
   );
 }

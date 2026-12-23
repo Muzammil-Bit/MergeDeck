@@ -1328,7 +1328,21 @@ mark {
   position: absolute;
   padding: 4px;
 }
+/* The next content is laid out behind the current one, and takes its place once it is ready. */
+.layer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.layer.pending {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
 .pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1337,7 +1351,7 @@ mark {
   background: var(--bg);
   box-shadow: 0 0 0 1px var(--line);
 }
-.pane.active:has(> .movable) {
+.pane.active:has(> .layer > .movable) {
   box-shadow: 0 0 0 1px var(--dim);
 }
 .head {
@@ -1363,7 +1377,7 @@ mark {
 .head .icon {
   margin: 0 -5px;
 }
-.pane:not(.active) > .movable strong {
+.pane:not(.active) > .layer > .movable strong {
   color: var(--dim);
 }
 .plus {
@@ -1999,6 +2013,7 @@ mark {
   padding-left: 8px;
 }
 .files-diff {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;

@@ -1,7 +1,8 @@
-import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, type LucideIcon, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
 import Empty from "../ui/Empty";
 import Rows from "../ui/Rows";
+import { Loading } from "../ui/Steady";
 import ImageDiff, { type Pictures, isPicture } from "./ImageDiff";
 import { problem, short } from "../data/repo";
 import { rowHeight, setSettings, useSettings } from "../data/settings";
@@ -346,7 +347,8 @@ export default function DiffView({
   if (patch) shown.current = { patch, full: key.split("|").pop()!.includes("f") };
   const ready = patch ? shown.current : error ? null : shown.current;
   const parsed = ready?.patch.parsed;
-  useEffect(() => {
+  // The counts in the header appear together with the lines.
+  useLayoutEffect(() => {
     onRead?.(parsed);
   }, [parsed]);
   const rows = useMemo(
@@ -479,11 +481,7 @@ export default function DiffView({
     );
   }
   if (!ready || !parsed || !rows || !about)
-    return (
-      <div className="empty">
-        <span className="late">Loading…</span>
-      </div>
-    );
+    return <Loading />;
   const { patch: data } = ready;
   if (pictures && isPicture(name))
     return <ImageDiff client={client} id={id} pictures={pictures} generation={generation} />;
