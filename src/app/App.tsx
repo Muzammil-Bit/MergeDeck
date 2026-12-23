@@ -23,7 +23,7 @@ import Side, { selection } from "../sidebar/Side";
 import { MenuBar, drawsTitleBar } from "../topbar/TitleBar";
 import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
-import { type MenuDescription, createCommands, describe, flat, matches } from "./commands";
+import { type MenuDescription, commandKey, createCommands, describe, flat, matches } from "./commands";
 import { assume, commitPlan, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
 import { elsewhere } from "../data/together";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
@@ -813,7 +813,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     document.addEventListener("keydown", keys);
     return () => document.removeEventListener("keydown", keys);
   });
-  // Holding Command shows which number opens which repository.
+  // Holding Command, or Ctrl elsewhere, shows which number opens which repository.
   useEffect(() => {
     let delay: ReturnType<typeof setTimeout>;
     function hide() {
@@ -822,7 +822,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     }
     function down(e: KeyboardEvent) {
       hide();
-      if (e.key === "Meta" && !e.repeat)
+      if (e.key === commandKey && !e.repeat)
         delay = setTimeout(() => setShowKeys(true), 300);
     }
     document.addEventListener("keydown", down, true);

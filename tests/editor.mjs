@@ -53,6 +53,7 @@ const shift = (name) =>
   row(name).querySelector("button").dispatchEvent(new w.MouseEvent("click", { bubbles: true, shiftKey: true }));
 const button = (label) => $(`[aria-label="${label}"]`);
 await until(() => $$("[data-repo]").length === 3 && $(".line"));
+assert.equal($(".repo kbd").textContent, "Ctrl+1");
 await until(() => row("Mobile app").querySelector(".meta b")?.textContent === "4");
 assert.equal($(".branches b").textContent, "feature/scan-history");
 // Only a branch that differs from the others is worth a word in the list.
@@ -281,9 +282,10 @@ press("p", { metaKey: true });
 await until(() => $$(".popup .options .option").length === 4);
 // Holding Command shows the numbers.
 press("Escape", {}, $(".popup input"));
-press("Meta", { metaKey: true });
+press("Control", { ctrlKey: true });
 await until(() => $(".app.keys"));
-d.dispatchEvent(new w.KeyboardEvent("keyup", { key: "Meta", bubbles: true }));
+assert.match($(".branch-name").title, /\(Ctrl\+B\)$/);
+d.dispatchEvent(new w.KeyboardEvent("keyup", { key: "Control", bubbles: true }));
 await until(() => !$(".app.keys"));
 w.close();
 
