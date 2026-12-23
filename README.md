@@ -66,9 +66,19 @@ Undo the last commit, a discard or a reset. Resolve merge conflicts one at a tim
 
 It also covers stashes, tags, worktrees, rebasing, image diffs, Git LFS, co-authors, and light and dark themes.
 
-## Try it
+## Install
 
-Merge Deck is at version 0.1 and has no ready-made downloads yet, so you build it yourself. It is developed on macOS. The code has support for Windows and Linux, but expect rough edges there.
+Merge Deck is an early alpha. It is developed on macOS, so expect rough edges on Windows and Linux. You need [Git](https://git-scm.com).
+
+Download the file for your system from [Releases](https://github.com/Muzammil-Bit/MergeDeck/releases). The alpha is not signed by a registered developer, so macOS and Windows warn you the first time.
+
+- **macOS** (`.dmg`): drag Merge Deck to Applications and open it. When macOS blocks it, go to **System Settings > Privacy & Security** and choose **Open Anyway**.
+- **Windows** (`.exe`): run the installer. If Windows protects your PC from it, choose **More info**, then **Run anyway**.
+- **Linux** (`.deb` or `.AppImage`): needs a system about as new as Ubuntu 24.04. Install the `.deb` with `sudo apt install ./<file>.deb`, or make the `.AppImage` executable and run it.
+
+Not ready to open your own work? Choose **Try a sample project** on the first screen. It never touches your files.
+
+## Build it yourself
 
 You need [Git](https://git-scm.com), [Node.js](https://nodejs.org) 22.18 or newer, [Rust](https://rustup.rs) 1.92 or newer, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
 
@@ -78,8 +88,6 @@ cd MergeDeck
 npm install
 npm run desktop
 ```
-
-Not ready to open your own work? Choose **Try a sample project** on the first screen. It never touches your files.
 
 For an optimised build, run `npm run desktop:build`. The app ends up in `src-tauri/target/release`.
 
@@ -120,7 +128,9 @@ Merge Deck is a [Tauri](https://tauri.app) app: React and TypeScript draw the in
 
 ### Releases
 
-A tag such as `v0.2.0` builds the Mac app and adds it to a draft release on GitHub. It has to match the version in `src-tauri/tauri.conf.json`. To sign and notarise it, add these secrets to the repository: `APPLE_CERTIFICATE` (a Developer ID certificate as base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`.
+A tag such as `v0.2.0` builds the app for macOS, Windows and Linux and adds the installers to a draft release on GitHub. It has to match the version in `src-tauri/tauri.conf.json`. A version such as `0.2.0-alpha.1` becomes a pre-release. To only try the build, start the **Release** workflow by hand and download the installers from the run.
+
+To sign and notarise the Mac app, add these secrets to the repository: `APPLE_CERTIFICATE` (a Developer ID certificate as base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and `APPLE_TEAM_ID`.
 
 ## License
 
