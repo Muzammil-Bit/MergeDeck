@@ -8,7 +8,8 @@ import ProjectMenu, { type ProjectMenuProps } from "./ProjectMenu";
 import { usePreload } from "./branches";
 import { Dnd } from "../app/dnd";
 import { deafWhen } from "../ui/presence";
-import { branchOf, plural, syncPlan, tracking } from "../data/repo";
+import { useFresh } from "../ui/fresh";
+import { branchOf, plural, syncPlan, tracking, working } from "../data/repo";
 import { sharedBranch } from "../data/together";
 import { showDate } from "../data/settings";
 import type { SyncAction } from "../data/api";
@@ -94,16 +95,6 @@ interface Main {
   run?: () => unknown;
 }
 
-const working: Record<SyncAction, string> = {
-  fetch: "Fetching…",
-  pull: "Pulling…",
-  push: "Pushing…",
-  publish: "Publishing…",
-  merge: "Pulling…",
-  rebase: "Pulling…",
-  force: "Force pushing…",
-};
-
 function Sync({ repo, group, all, act, setRemote }: Props) {
   const { sync } = act;
   const bar = useRef<HTMLDivElement>(null);
@@ -118,25 +109,29 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   const reachable = group.filter((r) => tracking(r).remote);
   const syncing = all ? group.find((r) => r.syncing) : repo;
   const busy = syncing?.syncing;
+  // The oldest answer counts, because one that failed has none.
+  const fresh = useFresh(Math.min(...(all ? reachable : [repo]).map((r) => r.checked ?? 0)));
   const fetchAll = () => sync(reachable, "fetch");
   const fetched = repo.status?.fetched ? "Fetched " + showDate(repo.status.fetched) : "Never fetched";
   const counts = [
     t.ahead > 0 && `${plural(t.ahead, "commit")} to push to ${t.target}`,
     t.behind > 0 && `${plural(t.behind, "commit")} to pull from ${t.target}`,
   ].filter(Boolean).join("\n");
+  const again = { icon: RefreshCw, label: "Fetch" };
+  const done = { icon: Check, label: "Up to date" };
   let main: Main;
   if (busy) main = { icon: RefreshCw, label: working[busy], title: syncing!.name, note: syncing!.progress };
   else if (all) {
     if (plan.push.length) main = { icon: ArrowUp, ...everything("push", plan.push) };
     else if (plan.pull.length) main = { icon: ArrowDown, ...everything("pull", plan.pull) };
-    else if (reachable.length) main = { icon: RefreshCw, label: "Fetch", title: `Fetch ${reachable.map((r) => r.name).join(", ")}`, run: fetchAll };
+    else if (reachable.length) main = { ...(fresh && !plan.stuck.length ? done : again), title: `Fetch ${reachable.map((r) => r.name).join(", ")}`, run: fetchAll };
     else main = { icon: RefreshCw, label: "No remote", title: "Nothing to sync with" };
   } else if (t.behind)
     main = { icon: ArrowDown, label: "Pull " + t.behind.toLocaleString(), title: counts, ...(t.ahead ? { run: () => act.integrate(repo) } : { action: "pull" }) };
   else if (t.ahead) main = { icon: ArrowUp, label: "Push " + t.ahead.toLocaleString(), title: counts, action: "push" };
   else if (t.canSync && !t.published)
     main = { icon: CloudUpload, label: "Publish branch", title: `${repo.status!.branch} is not on ${t.remote} yet`, action: "publish" };
-  else if (t.remote) main = { icon: RefreshCw, label: "Fetch", title: `Fetch ${t.remote}\n${fetched}`, action: "fetch" };
+  else if (t.remote) main = { ...(fresh && t.published ? done : again), title: `Fetch ${t.remote}\n${fetched}`, action: "fetch" };
   else main = { icon: RefreshCw, label: repo.status ? "No remote" : "Fetch", title: repo.status ? "Nothing to sync with" : "" };
   const Icon = main.icon;
   const only = [repo];

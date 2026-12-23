@@ -71,6 +71,8 @@ export interface Repo extends Draft {
   progress: string | null;
   switching: string | null;
   syncing: SyncAction | null;
+  /** When somebody last fetched or pulled, in milliseconds. Null once another sync or a problem came after. */
+  checked: number | null;
   failure: { text: string; hook?: boolean } | null;
   undo: (() => Promise<void>) | null;
   remote: string | null;

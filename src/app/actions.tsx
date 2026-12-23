@@ -799,12 +799,14 @@ export function createActions(ctx: Context) {
           const { remote } = tracking(repo);
           if (!remote) return;
           if (!silent) update(id, { syncing: action, progress: null });
+          let checked: number | null = null;
           try {
             await git(
               "sync",
               { id, action, remote, branch: repo.status!.branch, silent },
               silent ? undefined : (text) => update(id, { progress: text }),
             );
+            if (action === "fetch" || action === "pull") checked = Date.now();
           } catch (e) {
             const found = problem(e);
             if (silent) return;
@@ -822,7 +824,7 @@ export function createActions(ctx: Context) {
             );
           }
           await refresh(id);
-          if (!silent) update(id, { syncing: null, progress: null });
+          if (!silent) update(id, { syncing: null, progress: null, checked });
         }),
       );
       if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true);

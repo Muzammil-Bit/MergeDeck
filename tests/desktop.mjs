@@ -701,6 +701,12 @@ for (const [status, title, text, asks] of [
   calm.$(".now button").click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
   else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
+  if (asks === "fetch") {
+    // The answer stays, and asking again has to wait.
+    await calm.until(() => /No new commits on origin\/trunk\. Checked just now/.test(calm.$(".now").textContent));
+    assert.equal(calm.$(".now button"), null);
+    assert.equal(calm.$(".sync b").textContent, "Up to date");
+  }
   if (status.stashes) {
     calm.byText(".tiles button span", "2 stashes").click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));

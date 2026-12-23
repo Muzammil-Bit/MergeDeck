@@ -426,7 +426,7 @@ w.close();
   $(".sync button").click();
   await until(() => $(".sync b").textContent === "Pull Landing page");
   $(".sync button").click();
-  await until(() => $(".sync b").textContent === "Fetch");
+  await until(() => $(".sync b").textContent === "Up to date");
   press("0", { metaKey: true, altKey: true });
   await until(() => !$(".every.on"));
   window.close();

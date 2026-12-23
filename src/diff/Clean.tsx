@@ -1,7 +1,8 @@
-import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, SquareTerminal } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
-import { isBusy, plural, tracking, webAddress } from "../data/repo";
+import { isBusy, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
+import { useFresh } from "../ui/fresh";
 import type { Act, Repo, Update } from "../types";
 
 const { platform } = navigator;
@@ -17,7 +18,7 @@ interface Now {
   button?: { text: string; run: () => unknown };
 }
 
-function describe(repo: Repo, act: Act): Now {
+function describe(repo: Repo, act: Act, fresh: boolean): Now {
   // A repository is only clean once it was read.
   const status = repo.status!;
   const t = tracking(repo);
@@ -39,20 +40,27 @@ function describe(repo: Repo, act: Act): Now {
       text: `${status.branch} is not on ${t.remote} yet.`,
       button: { text: "Publish branch", run: () => act.sync([repo], "publish") },
     };
-  const fetched = t.remote && (status.fetched ? ` Fetched ${showDate(status.fetched)}.` : " Never fetched.");
+  const checked = !t.remote ? "" : fresh ? " Checked just now." : status.fetched ? ` Checked ${showDate(status.fetched)}.` : " Never checked.";
   return {
     icon: Check,
     calm: true,
     title: t.published ? "Up to date" : "Nothing to commit",
-    text: `Everything in ${repo.name} is committed${t.published ? " and pushed" : ""}.${fetched ?? ""}`,
-    button: t.remote ? { text: "Fetch", run: () => act.sync([repo], "fetch") } : undefined,
+    text: (!t.published ? `Everything in ${repo.name} is committed.` : fresh ? `No new commits on ${t.target}.` : "Everything is committed and pushed.") + checked,
+    // Asking again right away would find the same.
+    button: t.remote && !fresh ? { text: "Fetch", run: () => act.sync([repo], "fetch") } : undefined,
   };
 }
 
 /** With nothing to commit, the next step is usually to sync, or to go and work on the files. */
 export default function Clean({ repo, act, update, sample }: { repo: Repo; act: Act; update: Update; sample?: boolean }) {
   const editor = useEditorName("Editor");
-  const { icon: Icon, title, text, calm, button } = describe(repo, act);
+  const now = describe(repo, act, useFresh(repo.checked));
+  const { calm, button } = now;
+  const { syncing } = repo;
+  const { remote } = tracking(repo);
+  const Icon = syncing ? RefreshCw : now.icon;
+  const title = syncing ? working[syncing] : now.title;
+  const text = syncing ? (repo.progress ?? (syncing === "fetch" ? `Looking for new commits on ${remote}.` : now.text)) : now.text;
   const status = repo.status!;
   const web = webAddress(repo);
   const host = web && (hosts[new URL(web).hostname] ?? "Website");
@@ -68,9 +76,9 @@ export default function Clean({ repo, act, update, sample }: { repo: Repo; act: 
     <div className="empty clean">
       <div className="now">
         <span className={"sign" + (calm ? " calm" : "")}>
-          <Icon />
+          <Icon className={syncing ? "spin" : undefined} />
         </span>
-        <div>
+        <div role="status">
           <h2>{title}</h2>
           <p>{text}</p>
         </div>

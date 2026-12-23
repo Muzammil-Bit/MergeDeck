@@ -1648,7 +1648,7 @@ mark {
   height: 32px;
   padding: 0 15px;
 }
-.now .plain {
+.now .plain:not(:disabled) {
   color: var(--text);
 }
 .sign {

@@ -1,4 +1,4 @@
-import type { Change, Status } from "./api";
+import type { Change, Status, SyncAction } from "./api";
 import type { KnownRepo, Problem, Repo } from "../types";
 
 // How a repository's Git status is read by the interface.
@@ -62,6 +62,7 @@ export function newRepo({ id, path, missing = false, name = nameOf(path) }: Know
     // The branch a running switch goes to.
     switching: null,
     syncing: null,
+    checked: null,
     failure: null,
     // Takes back the last thing that was discarded, dropped or reset.
     undo: null,
@@ -86,6 +87,16 @@ export function kindOf(code: string) {
   if (code === "R" || code === "C") return "Renamed";
   return code === "D" ? "Deleted" : "Modified";
 }
+
+export const working: Record<SyncAction, string> = {
+  fetch: "Fetching…",
+  pull: "Pulling…",
+  push: "Pushing…",
+  publish: "Publishing…",
+  merge: "Pulling…",
+  rebase: "Pulling…",
+  force: "Force pushing…",
+};
 
 // Where the current branch syncs to, and how far apart the two sides are.
 export interface Tracking {
