@@ -49,8 +49,12 @@ fn collect(event: &Event, root: &Path, git: &[PathBuf], burst: &mut Burst) -> bo
                         | "REVERT_HEAD"
                 )
             );
+            // Windows also reports these folders when Git only reads them, and a refresh reads them.
+            let touched = || cfg!(windows) && path.is_dir();
             burst.sure |= state
-                || (inside.starts_with("refs") && inside.extension().is_none_or(|e| e != "lock"));
+                || (inside.starts_with("refs")
+                    && inside.extension().is_none_or(|e| e != "lock")
+                    && !touched());
             continue;
         }
         let Ok(inside) = path.strip_prefix(root) else {
@@ -89,8 +93,6 @@ fn matters(root: &Path, paths: &HashSet<PathBuf>) -> (bool, Vec<PathBuf>) {
     let Ok(answer) = run_with(root, &["check-ignore", "-z", "--stdin"], options) else {
         return (true, vec![]);
     };
-    #[cfg(test)]
-    eprintln!("asked: {names:?}, ignored: {answer:?}");
     let ignored: HashSet<_> = answer.split_terminator('\0').map(Path::new).collect();
     let quiet = |path: &PathBuf| path.ancestors().any(|dir| ignored.contains(dir));
     let any = !paths.iter().all(quiet);
@@ -125,11 +127,7 @@ fn subscribe(
         notify::recommended_watcher(move |event: notify::Result<Event>| {
             let mut burst = burst.lock().unwrap();
             let any = match event {
-                Ok(event) => {
-                    #[cfg(test)]
-                    eprintln!("{event:?}");
-                    collect(&event, &base, &git, &mut burst)
-                }
+                Ok(event) => collect(&event, &base, &git, &mut burst),
                 Err(_) => {
                     burst.sure = true;
                     true
@@ -162,8 +160,6 @@ fn subscribe(
                 let sure = std::mem::take(&mut burst.sure);
                 (sure, std::mem::take(&mut burst.paths))
             };
-            #[cfg(test)]
-            eprintln!("sure: {sure}, paths: {paths:?}");
             if !sure {
                 if paths.is_empty() {
                     continue;

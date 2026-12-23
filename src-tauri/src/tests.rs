@@ -1080,7 +1080,11 @@ fn shows_the_files_of_commits_and_ranges() {
     let repo = empty();
     let text = "1\n2\n3\n4\n5\n";
     // Windows has no tabs in file names.
-    let new = if cfg!(windows) { "new name" } else { "new\tname" };
+    let new = if cfg!(windows) {
+        "new name"
+    } else {
+        "new\tname"
+    };
     let first = repo.commit("old name", text, "first");
     repo.git(&["mv", "old name", new]);
     repo.write("image", "\0\0");
