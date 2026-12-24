@@ -703,6 +703,13 @@ small {
 .option[data-disabled] {
   color: var(--dim);
 }
+/* One row at a time is lit, and never one that can't be chosen. */
+.menubar-menu .option:is(:hover, :focus-visible, [data-highlighted]) {
+  background: none;
+}
+.menubar-menu .option[data-highlighted]:not([data-disabled]) {
+  background: color-mix(in srgb, var(--shade) 9%, transparent);
+}
 .option svg {
   margin-left: auto;
 }
