@@ -308,7 +308,7 @@ export default function TopBar(props: Props) {
               open={menu?.name === "branch"}
               setOpen={toggle("branch")}
             >
-              {branchMenu && <BranchMenu {...props} menu={branchMenu} close={close} />}
+              {branchMenu && <BranchMenu key={branchMenu.mode} {...props} menu={branchMenu} close={close} />}
             </Segment>
           </div>
         )}
