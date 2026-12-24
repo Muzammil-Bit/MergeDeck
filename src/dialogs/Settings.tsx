@@ -8,6 +8,7 @@ import { Target, useTarget } from "./target";
 import { keysOf } from "../data/keys";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
+import Picker from "../ui/Select";
 import { homely } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
@@ -141,11 +142,11 @@ function Group({ title, note, children }: { title?: string; note?: string; child
   );
 }
 
-// The name on the left, the control on the right.
-function Row({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+// The name on the left, the control on the right. `picks` says that the control is a `Select`.
+function Row({ id, label, hint, picks, children }: { id: string; label: string; hint?: string; picks?: boolean; children: ReactNode }) {
   return (
     <div className={"setting" + useTarget(id)}>
-      <label htmlFor={id}>
+      <label id={id + "-label"} htmlFor={picks ? undefined : id}>
         {label}
         {hint && <small>{hint}</small>}
       </label>
@@ -158,18 +159,14 @@ function Select<K extends Named<string | number> & SettingName>({ name, options 
   const value = useSettings()[name];
   const { id } = about(name);
   return (
-    <Row {...about(name)}>
-      <select
+    <Row {...about(name)} picks>
+      <Picker<string | number>
         id={id}
+        align="end"
         value={value}
-        onChange={(e) => setSettings({ [name]: typeof options[0][0] === "number" ? Number(e.target.value) : e.target.value })}
-      >
-        {options.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+        options={options.map(([value, label]) => ({ value, label }))}
+        onChange={(value) => setSettings({ [name]: value })}
+      />
     </Row>
   );
 }
@@ -228,7 +225,13 @@ function Dates() {
   const row = about("dates");
   return (
     <Row {...row}>
-      <div id={row.id} className="modes" role="group" aria-label={row.label}>
+      <div
+        id={row.id}
+        className="modes sliding"
+        role="group"
+        aria-label={row.label}
+        style={{ "--count": dates.length, "--at": dates.findIndex(([date]) => date === value) }}
+      >
         {dates.map(([dates, label]) => (
           <button key={dates} type="button" aria-pressed={value === dates} onClick={() => setSettings({ dates })}>
             {label}
@@ -371,23 +374,21 @@ function AppPick({ client, name }: { client: Client; name: "editor" | "terminal"
   const { id } = about(name);
   return (
     <>
-      <Row {...about(name)}>
-        <select
+      <Row {...about(name)} picks>
+        <Picker
           id={id}
+          align="end"
           value={custom ? "custom" : value}
-          onChange={(e) => {
-            setTyping(e.target.value === "custom");
-            if (e.target.value !== "custom") setSettings({ [name]: e.target.value });
+          options={[
+            { value: "", label: found?.length ? `Automatic (${found[0]})` : "Automatic" },
+            ...(found ?? []).map((app) => ({ value: app, label: app })),
+            { value: "custom", label: "Another app…" },
+          ]}
+          onChange={(app) => {
+            setTyping(app === "custom");
+            if (app !== "custom") setSettings({ [name]: app });
           }}
-        >
-          <option value="">{found?.length ? `Automatic (${found[0]})` : "Automatic"}</option>
-          {found?.map((app) => (
-            <option key={app} value={app}>
-              {app}
-            </option>
-          ))}
-          <option value="custom">Another app…</option>
-        </select>
+        />
       </Row>
       {custom && (
         <Write
@@ -535,7 +536,7 @@ export default function Settings({
     found.closest(".target")?.scrollIntoView({ block: "center" });
     setLit(true);
     const timer = setTimeout(() => setLit(false), 900);
-    const control = found.matches("input, select")
+    const control = found.matches("input, .select")
       ? found
       : (found.querySelector<HTMLElement>(":checked, [aria-pressed=true]") ?? found.querySelector<HTMLElement>("button:enabled"));
     if (target.focus) control?.focus({ preventScroll: true });

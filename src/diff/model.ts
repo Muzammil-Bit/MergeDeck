@@ -168,6 +168,33 @@ export function facts(head: string[]) {
   };
 }
 
+const units = ["bytes", "KB", "MB", "GB"];
+export function sizeOf(bytes: number) {
+  let unit = 0;
+  while (bytes >= 1024 && unit < 3) {
+    bytes /= 1024;
+    unit++;
+  }
+  return `${unit ? bytes.toFixed(1) : bytes} ${units[unit]}`;
+}
+
+/** Such as "7.0 KB → 8.3 KB (+1.3 KB)", or one size when a side is missing. */
+export function sizeChange(before?: number | null, after?: number | null) {
+  if (before == null || after == null) return sizeOf(before ?? after ?? 0);
+  const grown = after - before;
+  return `${sizeOf(before)} → ${sizeOf(after)}` + (grown ? ` (${grown > 0 ? "+" : "−"}${sizeOf(Math.abs(grown))})` : "");
+}
+
+/** The sizes of a file stored with Git LFS, whose diff only shows its pointer. */
+export function pointerSizes(raw: string): [number | null, number | null] | undefined {
+  if (!/^[+ -]version https:\/\/git-lfs/m.test(raw.slice(0, 1000))) return;
+  const find = (side: string) => {
+    const size = raw.match(new RegExp(`^[ ${side}]size (\\d+)$`, "m"))?.[1];
+    return size ? +size : null;
+  };
+  return [find("-"), find("+")];
+}
+
 const NEAR = 3;
 
 // Which rows are on screen, in order. Hidden parts of the file become one row each.

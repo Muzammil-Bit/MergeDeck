@@ -8,10 +8,12 @@ import type { ConfigTab } from "./Config";
 import { Target, useTarget } from "./target";
 import type { MenuItems, NextOver, OpenMenu, Project, Repo, ViewProps } from "../types";
 
-function Heading({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Heading({ id, title, count, children }: { id: string; title: string; count: number; children: ReactNode }) {
   return (
     <div id={id} className={"manage-head" + useTarget(id)}>
       <h3>{title}</h3>
+      {count > 0 && <span className="meta">{count}</span>}
+      <span className="grow" />
       {children}
     </div>
   );
@@ -60,6 +62,9 @@ function Entry({
     </div>
   );
 }
+
+/** How many avatars a project shows before it only counts the rest. */
+const piled = 5;
 
 // Every project and repository Merge Deck knows, also those that are not open right now.
 // `openOver` shows a dialog on top of the settings, so they are still there afterwards.
@@ -133,24 +138,30 @@ export default function Projects({
     <>
       {error && <div role="alert">{error}</div>}
       <section>
-        <Heading id="setting-projects" title="Projects">
+        <Heading id="setting-projects" title="Projects" count={projects.length}>
           <button type="button" className="plain" onClick={() => edit()}>
             <Plus /> New project
           </button>
         </Heading>
-        <div className="group">
+        <div className="group framed">
           {projects.map((p) => (
             <Entry
               key={p.id}
               id={"project-" + p.id}
               name={p.name}
               label={"Edit " + p.name}
-              note={members(p).map((r) => r.name).join(", ") || "No repositories"}
+              title={members(p).map((r) => r.name).join("\n")}
+              note={members(p).length === 1 ? "1 repository" : (members(p).length || "No") + " repositories"}
               onClick={() => edit(p)}
               menu={projectMenu(p)}
               openMenu={openMenu}
             >
-              <span className="meta">{members(p).length === 1 ? "1 repository" : members(p).length + " repositories"}</span>
+              <span className="pile" aria-hidden="true">
+                {members(p).slice(0, piled).map((r) => (
+                  <Avatar key={r.id} repo={r} />
+                ))}
+                {members(p).length > piled && <small>+{members(p).length - piled}</small>}
+              </span>
             </Entry>
           ))}
           {!projects.length && (
@@ -162,7 +173,7 @@ export default function Projects({
         </div>
       </section>
       <section>
-        <Heading id="setting-repositories" title="Repositories">
+        <Heading id="setting-repositories" title="Repositories" count={repos.length}>
           {!sample && (
             <button
               type="button"
@@ -188,7 +199,7 @@ export default function Projects({
             onChange={(e) => setQuery(e.target.value)}
           />
         )}
-        <div className="group">
+        <div className="group framed">
           {shown.map((r) => (
             <Entry
               key={r.id}
@@ -209,7 +220,7 @@ export default function Projects({
                   Locate…
                 </button>
               ) : (
-                <span className="meta">{homes(r).map((p) => p.name).join(", ")}</span>
+                homes(r).length > 0 && <span className="home">{homes(r).map((p) => p.name).join(", ")}</span>
               )}
             </Entry>
           ))}

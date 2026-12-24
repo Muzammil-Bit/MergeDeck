@@ -427,15 +427,24 @@ press("Enter", {}, $(".popup input"));
 await until(() => $(".prefs"));
 $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
-$("#setting-signs").click();
+$('label[for="setting-signs"]').click();
 await until(() => $(".pane .code.signs") && settings.signs);
 $('[data-tab="tools"]').click();
-await until(() => $("#setting-editor option[value=Zed]"));
-const pick = (value) => {
-  $("#setting-editor").value = value;
-  $("#setting-editor").dispatchEvent(new window.Event("change", { bubbles: true }));
+await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
+const pick = async (text) => {
+  $("#setting-editor").click();
+  await until(() => byText(".picker[data-open] .option", text));
+  press("Escape", {}, byText(".picker[data-open] .option", text));
+  await until(() => !$(".picker[data-open]"));
+  assert.ok($(".prefs"), "Escape only closes the list");
+  $("#setting-editor").click();
+  await until(() => byText(".picker[data-open] .option", text));
+  byText(".picker[data-open] .option", text).click();
+  await until(() => !$(".picker[data-open]"));
 };
-pick("custom");
+$("#setting-editor-label").click();
+assert.equal($("#setting-editor").getAttribute("aria-expanded"), "false", "Only the box opens the list, not its name");
+await pick("Another app");
 await until(() => $("#setting-editor-command"));
 for (const [command, name] of [
   ["/usr/local/bin/subl --add %", "subl"],
@@ -445,7 +454,7 @@ for (const [command, name] of [
   type($("#setting-editor-command"), command);
   await until(() => menuText("editor") === "Open in " + name);
 }
-pick("");
+await pick("Automatic");
 await until(() => menuText("editor") === "Open in Zed");
 $('[data-tab="commits"]').click();
 await until(() => $("#setting-email"));
@@ -625,7 +634,16 @@ const more = async (name, item) => {
   byText('[role="menuitem"]', item).click();
   await until(() => $(over));
 };
+// On macOS a clicked button leaves the focus to the dialog. Closing the menu must not move it into the search.
+$(".prefs").focus();
+$('[aria-label="More for Pair"]').click();
+await until(() => $('[role="menu"]')?.contains(window.document.activeElement));
+press("Escape", {}, window.document.activeElement);
+await until(() => !$('[role="menu"]') && window.document.activeElement !== window.document.body);
+assert.ok(window.document.activeElement === $(".prefs"), "The focus goes back to where it was");
 assert.deepEqual(rows(), ["Pair", "One", "Two"]);
+assert.equal($(".manage-row small").textContent, "2 repositories");
+assert.deepEqual($$(".manage-row .home").map((home) => home.textContent), ["Pair", "Pair"]);
 byText(".prefs button", "Add repository").click();
 await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();

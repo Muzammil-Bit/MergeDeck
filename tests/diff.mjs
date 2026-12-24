@@ -10,6 +10,9 @@ import {
   linesOf,
   marksOf,
   parse,
+  pointerSizes,
+  sizeChange,
+  sizeOf,
   rangesOf,
   search,
   textOf,
@@ -84,6 +87,16 @@ assert.deepEqual(facts(["rename from a b", "old mode 100644", "new mode 100755"]
 });
 assert.ok(facts(["Binary files a/i.png and b/i.png differ"]).binary);
 assert.equal(parse("").count, 0);
+
+// Sizes of files without lines.
+assert.deepEqual([0, 1023, 1536].map(sizeOf), ["0 bytes", "1023 bytes", "1.5 KB"]);
+assert.equal(sizeChange(5, 5), "5 bytes → 5 bytes");
+assert.equal(sizeChange(5, 9), "5 bytes → 9 bytes (+4 bytes)");
+assert.equal(sizeChange(4096, 2048), "4.0 KB → 2.0 KB (−2.0 KB)");
+assert.deepEqual([sizeChange(null, 5), sizeChange(5, null)], ["5 bytes", "5 bytes"]);
+const pointer = "@@ -1,3 +1,3 @@\n version https://git-lfs.github.com/spec/v1\n-oid sha256:a\n-size 10\n+oid sha256:b\n+size 20\n";
+assert.deepEqual(pointerSizes(pointer), [10, 20]);
+assert.equal(pointerSizes("+size 20\n"), undefined);
 
 // Highlighting never changes the text, and comments can span lines.
 const js = languageOf("a.ts");

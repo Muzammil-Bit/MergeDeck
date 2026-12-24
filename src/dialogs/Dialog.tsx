@@ -3,13 +3,14 @@ import { Dialog as Base } from "@base-ui/react/dialog";
 import { problem } from "../data/repo";
 import { getSettings, setSettings } from "../data/settings";
 import { Presence, deafWhen } from "../ui/presence";
+import Select from "../ui/Select";
 import type { Work } from "../data/api";
 import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Problem } from "../types";
 
 // The frame around every dialog.
 // With a `look` of its own a dialog also places its title.
 export const Title = Base.Title;
-// `initialFocus` can answer false when something inside takes the focus itself.
+// `initialFocus` can answer false when something inside takes the focus itself, or "dialog" to light nothing up.
 // `finalFocus` can answer false when what comes next takes the focus itself.
 export function Frame({
   title,
@@ -24,18 +25,23 @@ export function Frame({
   close: () => void;
   wide?: boolean;
   look?: string;
-  initialFocus?: () => boolean;
+  initialFocus?: () => boolean | "dialog";
   finalFocus?: () => boolean;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { closing, gone, swap, over } = useContext(Presence);
   // Start in the first text field. Without one, on the button that does the thing.
-  const first = () =>
-    initialFocus?.() !== false &&
-    (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio]), textarea") ??
-    box.current?.querySelector<HTMLElement>(".primary:enabled") ??
-    true);
+  const first = () => {
+    const wish = initialFocus?.() ?? true;
+    if (wish === "dialog") return box.current;
+    return (
+      wish &&
+      (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio], [aria-hidden]), textarea") ??
+        box.current?.querySelector<HTMLElement>(".primary:enabled") ??
+        true)
+    );
+  };
   return (
     <Base.Root
       open={!closing}
@@ -49,6 +55,9 @@ export function Frame({
         <Base.Backdrop forceRender={over} className={"backdrop" + (swap ? " swap" : "") + (over ? " over" : "")} />
         <Base.Popup
           ref={box}
+          // A click on a button focuses the dialog instead on macOS. A menu or dialog on top gives the focus back when it closes.
+          // Without this it would go to the first field in here.
+          tabIndex={0}
           inert={closing}
           {...deafWhen(closing)}
           initialFocus={first}
@@ -63,11 +72,13 @@ export function Frame({
   );
 }
 
-export function Field({ label, hint, children }: { label?: string; hint?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, hint, picks, children }: { label?: string; hint?: string; /** It holds a `Select`. */ picks?: boolean; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label id={id + "-label"} htmlFor={picks ? undefined : id}>
+        {label}
+      </label>
       {children(id)}
       {hint && <small>{hint}</small>}
     </div>
@@ -167,16 +178,10 @@ function Input({
   const value = held as string;
   if (type === "choice") return <Choice label={label} value={value} options={options} onChange={set} />;
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} picks={type === "select"}>
       {(id) =>
         type === "select" ? (
-          <select id={id} value={value} onChange={(e) => set(e.target.value)}>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Select id={id} value={value} options={options} onChange={set} />
         ) : type === "long" ? (
           <textarea id={id} rows={field.rows ?? 4} placeholder={placeholder} value={value} onChange={(e) => set(e.target.value)} />
         ) : type === "folder" ? (
@@ -198,7 +203,6 @@ function Input({
             <input
               id={id}
               type={type}
-              list={field.suggestions && id + "-list"}
               placeholder={placeholder}
               spellCheck={false}
               autoComplete="off"

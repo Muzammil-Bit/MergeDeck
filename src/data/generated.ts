@@ -263,7 +263,7 @@ export type Patch = { raw: string, tag: string,
  */
 staged: Array<[number, number]>, 
 /**
- * Old and new size of a binary file.
+ * Old and new size of a file without lines to show, such as a binary or a renamed one.
  */
 sizes?: [number | null, number | null], };
 

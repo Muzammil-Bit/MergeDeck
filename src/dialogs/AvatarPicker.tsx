@@ -35,7 +35,7 @@ export default function AvatarPicker({
 }: {
   repo: Repo;
   value: AvatarChoice | null;
-  onChange: (value: AvatarChoice | null) => void;
+  onChange: (value: AvatarChoice) => void;
 }) {
   const found = useFound(repo.path);
   const now = value ?? suggested(repo, found);
@@ -51,11 +51,6 @@ export default function AvatarPicker({
           <small>
             {value ? "Your own choice" : now.picture ? "Found in " + now.picture : "Chosen by Merge Deck from the name and the files"}
           </small>
-          {value && (
-            <button type="button" className="link" onClick={() => onChange(null)}>
-              Use the suggested one
-            </button>
-          )}
         </div>
       </div>
       {pictures.length > 0 && (

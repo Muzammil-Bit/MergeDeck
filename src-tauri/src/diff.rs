@@ -34,7 +34,7 @@ pub struct Patch {
     pub tag: String,
     /// The changed lines that are staged.
     pub staged: Ranges,
-    /// Old and new size of a binary file.
+    /// Old and new size of a file without lines to show, such as a binary or a renamed one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub sizes: Option<[Option<u64>; 2]>,
@@ -317,10 +317,10 @@ fn staged_marks(root: &Path, file: &Target, raw: &[u8], tag: &str) -> R<Ranges> 
 
 fn finish(raw: Vec<u8>, sizes: impl FnOnce() -> [Option<u64>; 2]) -> Patch {
     let head = &raw[..raw.len().min(4096)];
-    let binary = head.windows(14).any(|w| w == b"\nBinary files ");
+    let lines = head.windows(3).any(|w| w == b"\n@@");
     Patch {
         tag: tag(&raw),
-        sizes: binary.then(sizes),
+        sizes: (!raw.is_empty() && !lines).then(sizes),
         raw: String::from_utf8(raw)
             .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned()),
         staged: vec![],

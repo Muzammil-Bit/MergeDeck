@@ -1,4 +1,5 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Archive, Ellipsis, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import { FileName, Kind, mark } from "../ui/File";
@@ -269,7 +270,6 @@ function Message({
   const { summary, body, coauthors } = draft;
   const long = summaryLimit > 0 && summary.length > summaryLimit;
   const [people, setPeople] = useState<string[]>([]);
-  const list = useId();
   const adding = coauthors !== null;
   useEffect(() => {
     if (!adding) return;
@@ -279,8 +279,12 @@ function Message({
       active = false;
     };
   }, [id, adding]);
-  const already = (coauthors ?? "").split(",").slice(0, -1);
+  const already = (coauthors ?? "").split(",");
+  const typed = already.pop()!.trim().toLowerCase();
   const start = already.length ? already.join(",") + ", " : "";
+  const matches = people
+    .filter((name) => name.toLowerCase().includes(typed) && name.toLowerCase() !== typed && !already.some((other) => other.trim() === name))
+    .slice(0, 50);
   const note = notes.filter(Boolean).join(", ");
   return (
     <div className="box">
@@ -317,18 +321,28 @@ function Message({
       {adding && (
         <label className="coauthors">
           <UserPlus />
-          <input
-            aria-label="Co-authors"
-            placeholder="Name <email>, separated by commas"
-            list={list}
+          <Autocomplete.Root
+            mode="none"
+            items={matches}
+            itemToStringValue={(name) => start + name}
             value={coauthors}
-            onChange={(e) => change({ coauthors: e.target.value })}
-          />
-          <datalist id={list}>
-            {people.slice(0, 200).map((name) => (
-              <option key={name} value={start + name} />
-            ))}
-          </datalist>
+            onValueChange={(coauthors) => change({ coauthors })}
+          >
+            <Autocomplete.Input aria-label="Co-authors" placeholder="Name <email>, separated by commas" />
+            <Autocomplete.Portal>
+              <Autocomplete.Positioner className="positioner" align="start" sideOffset={6} collisionPadding={6}>
+                <Autocomplete.Popup className="popup menu floating picker" hidden={!matches.length}>
+                  <Autocomplete.List>
+                    {matches.map((name) => (
+                      <Autocomplete.Item key={name} value={name} className="option">
+                        {name}
+                      </Autocomplete.Item>
+                    ))}
+                  </Autocomplete.List>
+                </Autocomplete.Popup>
+              </Autocomplete.Positioner>
+            </Autocomplete.Portal>
+          </Autocomplete.Root>
         </label>
       )}
       {note && <small className="state">{note[0].toUpperCase() + note.slice(1)}</small>}

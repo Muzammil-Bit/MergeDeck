@@ -19,8 +19,10 @@ import {
   linesOf,
   marksOf,
   parse,
+  pointerSizes,
   rangesOf,
   search,
+  sizeChange,
   textOf,
   type Fold,
   type Hit,
@@ -243,16 +245,6 @@ function Submodule({ raw, openInside }: { raw: string; openInside?: (() => void)
       {before && after && before[1] !== after[1] && after[2] && ", with uncommitted changes"}
     </Empty>
   );
-}
-
-const units = ["bytes", "KB", "MB", "GB"];
-export function sizeOf(bytes: number) {
-  let unit = 0;
-  while (bytes >= 1024 && unit < 3) {
-    bytes /= 1024;
-    unit++;
-  }
-  return `${unit ? bytes.toFixed(1) : bytes} ${units[unit]}`;
 }
 
 // The options button of a diff. It lives in the pane's header.
@@ -481,7 +473,7 @@ export default function DiffView({
     return <Loading />;
   const { patch: data } = ready;
   if (pictures && isPicture(name))
-    return <ImageDiff client={client} id={id} pictures={pictures} generation={generation} />;
+    return <ImageDiff sizes={data.sizes ?? pointerSizes(data.raw)} {...{ client, id, pictures, generation }} />;
   if (/^[+-]Subproject commit /m.test(data.raw.slice(0, 2000)))
     return <Submodule raw={data.raw} openInside={openInside} />;
   const lfs = /^[+ -]version https:\/\/git-lfs/m.test(data.raw.slice(0, 1000));
@@ -493,13 +485,7 @@ export default function DiffView({
   ].filter(Boolean);
   if (!parsed.count) {
     const [before, after] = data.sizes ?? [];
-    const size =
-      about.binary &&
-      (before == null
-        ? `It has ${sizeOf(after ?? 0)}.`
-        : after == null
-          ? `It had ${sizeOf(before)}.`
-          : `It went from ${sizeOf(before)} to ${sizeOf(after)}.`);
+    const size = (before || after) && sizeChange(before, after);
     return (
       <Empty
         art={about.binary ? "binary" : quiet ? "spaces" : "blank"}
