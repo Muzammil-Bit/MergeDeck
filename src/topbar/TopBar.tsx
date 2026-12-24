@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudAlert, 
 import Avatar from "../ui/Avatar";
 import BranchMenu from "./BranchMenu";
 import ProjectMenu, { type ProjectMenuProps } from "./ProjectMenu";
-import { usePreload } from "./branches";
+import { usePreload } from "../data/branches";
 import { showKey } from "../app/commands";
 import { Dnd } from "../app/dnd";
 import { deafWhen } from "../ui/presence";

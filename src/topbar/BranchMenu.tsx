@@ -2,7 +2,7 @@ import { type MouseEvent, useState } from "react";
 import { Ellipsis, GitBranchPlus, GitMerge } from "lucide-react";
 import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
-import { useBranches } from "./branches";
+import { useBranches } from "../data/branches";
 import { isBusy, plural, webAddress } from "../data/repo";
 import { labelOf, refOf } from "../app/actions";
 import { showDate } from "../data/settings";

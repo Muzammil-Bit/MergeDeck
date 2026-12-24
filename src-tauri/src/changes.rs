@@ -1,6 +1,9 @@
 //! Staging, discarding, committing and stashing local work.
-use crate::diff::{inside, valid_hash};
-use crate::git::{Login, Options, R, dirs, run, run_files, run_login, run_with, status, status_of};
+use crate::check::{inside, valid_hash};
+use crate::git::{
+    Code, Login, Options, R, cancelled, dirs, run, run_files, run_login, run_with, status,
+    status_of,
+};
 use crate::task;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -60,7 +63,7 @@ fn bin(paths: &[PathBuf], permanent: bool) -> R {
     }
     context
         .delete_all(paths)
-        .map_err(|e| format!("[trash] Could not move the files to the Trash ({e})"))
+        .map_err(|e| Code::Trash.with(&format!("Could not move the files to the Trash ({e})")))
 }
 
 pub fn trash_folder(path: &Path) -> R {
@@ -116,6 +119,8 @@ pub fn discard(root: &Path, files: &[String], permanent: bool) -> R {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "IgnoreKind"))]
 #[serde(rename_all = "camelCase")]
 pub enum Ignore {
     File,
@@ -170,6 +175,7 @@ pub fn ignore(root: &Path, file: &str, kind: Ignore) -> R {
 }
 
 #[derive(Deserialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase", default)]
 pub struct CommitOptions {
     pub amend: bool,
@@ -254,7 +260,7 @@ fn record(root: &Path, message: &str, expected: &[String], options: CommitOption
             .map(|f| f.name.as_str())
             .collect();
         if !heavy.is_empty() {
-            return Err(format!("[heavy] {}", heavy.join("\n")));
+            return Err(Code::Heavy.with(&heavy.join("\n")));
         }
     }
     let mut args = vec!["commit", "-q", "-F", "-"];
@@ -274,9 +280,10 @@ fn record(root: &Path, message: &str, expected: &[String], options: CommitOption
         ..Options::default()
     };
     run_with(root, &args, input).map(drop).map_err(|e| {
-        let own = ["tell me who you are", "index.lock", "gpg", "[cancelled]"];
-        if !options.skip_hooks && !own.iter().any(|w| e.contains(w)) && has_hooks(root) {
-            return format!("[hook] {e}");
+        let own = ["tell me who you are", "index.lock", "gpg"];
+        let known = Code::Cancelled.is(&e) || own.iter().any(|w| e.contains(w));
+        if !options.skip_hooks && !known && has_hooks(root) {
+            return Code::Hook.with(&e);
         }
         e
     })
@@ -308,6 +315,7 @@ pub fn authors(root: &Path) -> R<Vec<String>> {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Stash {
     pub hash: String,
     pub time: u64,
@@ -370,7 +378,7 @@ pub fn restore_stash(root: &Path, hash: &str) -> R {
         return Ok(());
     }
     if task::current().is_some_and(|t| t.cancelled()) {
-        return Err("[cancelled] Cancelled".into());
+        return Err(cancelled());
     }
     let result = run_login(root, &["stash", "pop", "-q", &name]).map(drop);
     if result.is_err() && status(root)?.files.iter().any(|f| f.code == "Conflict") {

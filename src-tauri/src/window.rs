@@ -1,5 +1,12 @@
 //! The commands the web view can call, the native menu and dialogs.
-use crate::{api, diff, git::R, log, repositories::Repositories, task, update::Updates};
+use crate::{
+    api, diff,
+    git::{Code, R},
+    log,
+    repositories::Repositories,
+    task,
+    update::Updates,
+};
 use serde::Deserialize;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{
@@ -35,7 +42,7 @@ pub async fn call(app: AppHandle, key: Option<u32>, call: api::Call) -> R<Respon
         };
         // Everything else with a code in front is a question and not a problem.
         if let Err(e) = &result
-            && (!e.starts_with('[') || e.starts_with("[auth]"))
+            && (!Code::any(e) || Code::Auth.is(e))
         {
             log::note(e);
         }
@@ -85,13 +92,18 @@ fn folder_dialog(app: &AppHandle, title: String) -> FileDialogBuilder<Wry> {
 /// One entry of the menu bar. The interface describes the whole menu, so shortcuts,
 /// buttons and menus can never disagree.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "MenuEntry", optional_fields = nullable))]
 pub struct Entry {
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     id: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     text: String,
     key: Option<String>,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     off: bool,
     checked: Option<bool>,
     role: Option<String>,

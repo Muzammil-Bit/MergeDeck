@@ -1,6 +1,6 @@
 import { RepositoryCache } from "./cache";
-import { ADD, CONTEXT, DEL, marksOf, parse, type Range, rangesOf, textOf } from "../diff/model";
-import type { Answer, Args, Command, Git } from "./api";
+import { ADD, CONTEXT, DEL, marksOf, parse, rangesOf, textOf } from "../diff/model";
+import type { Answer, Args, Command, Git, Range } from "./api";
 import type { Client } from "../types";
 
 interface SampleFile {

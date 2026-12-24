@@ -7,6 +7,7 @@ mod api;
 mod avatar;
 mod branches;
 mod changes;
+mod check;
 mod conflict;
 mod diff;
 mod git;
@@ -25,6 +26,8 @@ mod window;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod types;
 
 use tauri::{Emitter, Manager};
 

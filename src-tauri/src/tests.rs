@@ -3,7 +3,7 @@ use crate::{
     avatar,
     branches::{self, Blocked, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
-    conflict::{self, Choice, Finish, Piece, Side, operation},
+    conflict::{self, Choice, Finish, OperationKind, Piece, Side, operation},
     diff::{self, Patch, Ranges, Target, View},
     git::{Change, LIMIT, R, STARTED, Snapshot, dirs, root, run, status},
     history::{self, Only},
@@ -157,7 +157,7 @@ fn reads_files_before_the_first_commit() {
     assert!(read(false).err().unwrap().starts_with("[large]"));
     assert!(read(true).is_ok());
     let elsewhere = tempfile::tempdir().unwrap();
-    assert!(root(elsewhere.path()).unwrap_err().contains("existing Git"));
+    assert!(root(elsewhere.path()).unwrap_err().starts_with("[plain]"));
 }
 
 #[test]
@@ -900,7 +900,7 @@ fn compares_and_merges_with_conflicts() {
     let state = operation(&repo).unwrap();
     assert_eq!(
         (state.kind, state.name.as_str()),
-        ("merge", "Merge branch 'topic' into main")
+        (OperationKind::Merge, "Merge branch 'topic' into main")
     );
     assert_eq!(repo.file("base").code, "Conflict");
     assert!(repo.patch("base").raw.contains("<<<<<<<"));
@@ -1036,7 +1036,7 @@ fn never_guesses_where_a_conflict_ends() {
 fn squashes_a_branch_into_one_commit() {
     let repo = diverged();
     branches::merge(&repo, "refs/heads/topic", true).unwrap();
-    assert_eq!(operation(&repo).unwrap().kind, "squash");
+    assert_eq!(operation(&repo).unwrap().kind, OperationKind::Squash);
     conflict::finish(&repo, Finish::Abort).unwrap();
     assert!(repo.status().files.is_empty());
     branches::merge(&repo, "refs/heads/topic", true).unwrap();
@@ -1060,7 +1060,10 @@ fn rebases_step_by_step() {
     go(&repo, "topic", false).unwrap();
     branches::rebase(&repo, "refs/heads/main").unwrap();
     let state = operation(&repo).unwrap();
-    assert_eq!((state.kind, state.step, state.total), ("rebase", 1, 2));
+    assert_eq!(
+        (state.kind, state.step, state.total),
+        (OperationKind::Rebase, 1, 2)
+    );
     assert_eq!(
         (state.branch.as_deref(), state.name.as_str()),
         (Some("topic"), "main")
@@ -1243,7 +1246,7 @@ fn copies_commits_to_another_branch() {
         .map(str::to_owned)
         .collect();
     history::cherry_pick(&repo, &picks, None).unwrap();
-    assert_eq!(operation(&repo).unwrap().kind, "cherry-pick");
+    assert_eq!(operation(&repo).unwrap().kind, OperationKind::CherryPick);
     conflict::finish(&repo, Finish::Skip).unwrap();
     assert!(operation(&repo).is_none());
     assert_eq!(repo.titles(), ["more", "main", "base"]);
@@ -1292,7 +1295,7 @@ fn reorders_and_squashes_commits() {
     let two = repo.commit("f", "2\n", "two");
     let three = repo.commit("f", "3\n", "three");
     history::rewrite(&repo, &[two], Some(&three), None).unwrap();
-    assert_eq!(operation(&repo).unwrap().kind, "rebase");
+    assert_eq!(operation(&repo).unwrap().kind, OperationKind::Rebase);
     conflict::finish(&repo, Finish::Abort).unwrap();
     assert_eq!(repo.titles(), ["three", "two", "one"]);
 }

@@ -1,8 +1,7 @@
 import { isConflict, isNested, isUndecided, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
 import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
-import type { Range } from "../diff/model";
-import type { Api, Blocked, Change, Decision, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
+import type { Blocked, Change, Decision, Finish, IgnoreKind, Range, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
 import type {
   Ask,
   Branch,
@@ -38,10 +37,12 @@ interface Context {
   /** Callers only ask for repositories that are still in the list. */
   repoOf: (id: number) => Repo;
   openView: OpenView;
-  openSettings: (tab?: string) => void;
   clearProblem: () => void;
   /** Leaves the view of all repositories, for what only makes sense in one. */
   single: (id: number) => void;
+  /** Worktrees that are open here follow when their folder moves or goes. */
+  movedFolder: (from: string, to: string) => Promise<void>;
+  removedFolder: (path: string) => Promise<void>;
 }
 
 interface CommitChoices {
@@ -57,13 +58,7 @@ interface SyncChoices {
   left?: string[];
 }
 
-export type Act = ReturnType<typeof createActions> & {
-  perform: Perform;
-  openView: OpenView;
-  /** Worktrees that are open here follow when their folder moves or goes. */
-  movedFolder: (from: string, to: string) => Promise<unknown>;
-  removedFolder: (path: string) => Promise<void>;
-};
+export type Act = ReturnType<typeof createActions>;
 
 export const local = (name: string) => "refs/heads/" + name;
 export const refOf = (branch: BranchName) =>
@@ -141,7 +136,7 @@ export function createActions(ctx: Context) {
       const app = chosen || (await findTools())[terminal ? "terminals" : "editors"][0];
       if (!app) {
         notify(`Choose ${terminal ? "a terminal" : "an editor"} in the settings first.`, true);
-        return ctx.openSettings("tools");
+        return ctx.openView("settings", { tab: "tools" });
       }
       await git("open", { id: repo.id, app, file, terminal });
     } catch (e) {
@@ -235,6 +230,10 @@ export function createActions(ctx: Context) {
   const quietly = <T,>(work: Promise<T>) => work.catch((e) => notify(problem(e).text, true));
 
   const act = {
+    perform,
+    openView: ctx.openView,
+    movedFolder: ctx.movedFolder,
+    removedFolder: ctx.removedFolder,
     findTools,
     showConflicts,
     openEditor: (repo: Repo, file: string | null = null) => openIn(repo, file, false),
@@ -320,7 +319,7 @@ export function createActions(ctx: Context) {
         },
       });
     },
-    ignore(repo: Repo, file: string, kind: Parameters<Api["ignore"]>[0]["kind"]) {
+    ignore(repo: Repo, file: string, kind: IgnoreKind) {
       return write(repo.id, () => git("ignore", { id: repo.id, file, kind }));
     },
     stash(repo: Repo, files: string[] = []) {
@@ -529,21 +528,18 @@ export function createActions(ctx: Context) {
       // Oldest first, so they end up in the same order.
       const hashes = commits.map((c) => c.hash).reverse();
       const to = branch && { branch: branch.name, base: branch.remote };
-      if (await write(repo.id, () => git("cherryPick", { id: repo.id, hashes, branch: to }), { hash: null, hashes: [] }))
+      if (await write(repo.id, () => git("cherryPick", { id: repo.id, hashes, branch: to ?? null }), { hash: null, hashes: [] }))
         if (!showConflicts(repo.id) && !repoOf(repo.id).status?.operation)
           notify(`Copied ${plural(commits.length, "commit")} to ${branch?.name ?? repo.status!.branch}`);
     },
     reorder(repo: Repo, commits: Commit[], after?: Commit) {
-      const run = () =>
-        perform(repo.id, () =>
-          git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null }),
-        );
+      const rewrite = () => git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null });
       const list = repo.log!.commits;
       // Everything above the lowest place that changes gets a new hash.
       const lowest = after ? list.indexOf(after) - 1 : list.length - 1;
       const affected = list.slice(0, Math.max(lowest, ...commits.map((c) => list.indexOf(c))) + 1);
-      if (!shared(repo, affected.map((c) => c.hash))) return write(repo.id, () => git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null }));
-      ask({ title: "Reorder pushed commits?", text: sharedNote(repo), confirm: "Reorder", danger: true, remember: "rewrite", run });
+      if (!shared(repo, affected.map((c) => c.hash))) return void write(repo.id, rewrite);
+      ask({ title: "Reorder pushed commits?", text: sharedNote(repo), confirm: "Reorder", danger: true, remember: "rewrite", run: () => perform(repo.id, rewrite) });
     },
     async squash(repo: Repo, commits: Commit[], into: Commit) {
       const all = [into, ...commits.filter((c) => c !== into).reverse()];
@@ -748,7 +744,7 @@ export function createActions(ctx: Context) {
       ctx.single(repo.id);
       update(repo.id, { tab: "history", track: file, search: "", compare: null, log: null, hash: null, hashes: [] });
     },
-    async finish(repo: Repo, action: Parameters<Api["finish"]>[0]["action"]) {
+    async finish(repo: Repo, action: Finish) {
       if (action !== "abort") {
         // A rebase can stop again at its next commit.
         if (await write(repo.id, () => git("finish", { id: repo.id, action }))) showConflicts(repo.id);

@@ -1,11 +1,12 @@
-import { type ComponentType, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudDownload, FolderPlus, Plus } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
 import { homely, nameOf, problem } from "../data/repo";
+import Shown from "./Shown";
 import { Frame, Text } from "./Dialog";
-import type { FormConfig, Manage, Project, Repo, ViewArgs, ViewProps } from "../types";
+import type { FormConfig, Manage, Problem, Project, Repo, ShownView, ViewArgs, ViewProps } from "../types";
 
 // From this many repositories on, a search field is worth its space.
 export const many = 8;
@@ -18,7 +19,8 @@ export const projectRemoval = (manage: Manage, project: Project): FormConfig => 
   run: async () => manage.removeProject(project),
 });
 
-type Opened = { key: number; closing?: boolean } & ({ name: "clone" } | { name: "add"; props: ViewArgs["add"] } | { name: "create"; props?: ViewArgs["create"] });
+type Next = ShownView<"add" | "clone" | "create">;
+type Opened = Next & { key: number; closing?: boolean };
 
 // Creates or edits a project. Repositories that Merge Deck does not know yet can be added on the way.
 export default function ProjectView({
@@ -58,7 +60,7 @@ export default function ProjectView({
     await manage.added(id);
     take([id]);
   }
-  const show = (next: { name: "clone" } | { name: "add"; props: ViewArgs["add"] } | { name: "create"; props?: ViewArgs["create"] }) => {
+  const show = (next: Next) => {
     setErrors([]);
     setOver({ key: performance.now(), ...next });
   };
@@ -68,22 +70,21 @@ export default function ProjectView({
     setAdding(true);
     setErrors([]);
     const ids: number[] = [];
-    const failed: { path: string; text: string }[] = [];
+    const failed: (Problem & { path: string })[] = [];
     for (const path of paths) {
       try {
         const id = await client.git("addRepository", { path });
         await manage.added(id);
         ids.push(id);
       } catch (e) {
-        failed.push({ path, text: problem(e).text });
+        failed.push({ path, ...problem(e) });
       }
     }
     if (ids.length) take(ids);
     setAdding(false);
-    const plain = (text: string) => text.includes("inside an existing Git");
-    if (paths.length === 1 && failed.length && plain(failed[0].text))
+    if (paths.length === 1 && failed[0]?.code === "plain")
       return show({ name: "create", props: { path: paths[0], name: nameOf(paths[0]) } });
-    setErrors(failed.map(({ path, text }) => `${nameOf(path)}: ${plain(text) ? "This folder is not a Git repository." : text}`));
+    setErrors(failed.map(({ path, code, text }) => `${nameOf(path)}: ${code === "plain" ? "This folder is not a Git repository." : text}`));
   }
   // The system's own dialog can pick several folders at once.
   async function choose() {
@@ -98,7 +99,7 @@ export default function ProjectView({
   latest.current = addFolders;
   useEffect(() => manage.takeDrops((paths) => void latest.current(paths)), []);
 
-  const View = over && (manage.views![over.name] as ComponentType<Pick<ViewProps, "client" | "close" | "added" | "manage">>);
+  const closeOver = () => setOver((now) => (now?.key === over?.key ? now && { ...now, closing: true } : now));
   return (
     <Frame title={project ? "Edit " + project.name : "New project"} close={close} wide>
       <form
@@ -148,11 +149,11 @@ export default function ProjectView({
                   <FolderPlus />
                   {adding ? "Adding…" : "Add from this computer…"}
                 </button>
-                <button type="button" className="link" disabled={adding} onClick={() => show({ name: "clone" })}>
+                <button type="button" className="link" disabled={adding} onClick={() => show({ name: "clone", props: {} })}>
                   <CloudDownload />
                   Clone…
                 </button>
-                <button type="button" className="link" disabled={adding} onClick={() => show({ name: "create" })}>
+                <button type="button" className="link" disabled={adding} onClick={() => show({ name: "create", props: {} })}>
                   <Plus />
                   Create…
                 </button>
@@ -189,16 +190,9 @@ export default function ProjectView({
         </div>
       </form>
       {/* Outside of the form, because React hands its submit on to every form around it. */}
-      {over && View && (
+      {over && manage.dialogs && (
         <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
-          <View
-            key={over.key}
-            client={client}
-            added={added}
-            manage={manage}
-            {...("props" in over && over.props)}
-            close={() => setOver((now) => (now?.key === over.key ? { ...now, closing: true } : now))}
-          />
+          <Shown key={over.key} views={manage.dialogs.views} view={over} given={{ client, added, manage, close: closeOver }} />
         </Presence>
       )}
     </Frame>

@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Api, Report, SavedSettings, Work } from "./api";
+import type { Answer, Args, Command, Report, SavedSettings, Work } from "./api";
 import type { Client, Loaded } from "../types";
 import { RepositoryCache } from "./cache";
 
@@ -9,12 +9,12 @@ const watching = new Map<number, Report>();
 let heard: Promise<() => void> | undefined;
 
 // Every Git request goes through one command. Only repository IDs cross over. Rust owns the paths.
-function git<K extends keyof Api>(cmd: K, args: Parameters<Api[K]>[0] = {}, onProgress?: Report): Work<ReturnType<Api[K]>> {
-  if (!onProgress) return invoke("call", { call: { cmd, args } });
+function git<K extends Command>(cmd: K, args?: Args<K>, onProgress?: Report): Work<Answer<K>> {
+  if (!onProgress) return invoke("call", { call: { cmd, args: args ?? {} } });
   heard ??= listen<[key: number, text: string]>("progress", ({ payload: [key, text] }) => watching.get(key)?.(text));
   const key = ++lastKey;
   watching.set(key, onProgress);
-  const done: Work<ReturnType<Api[K]>> = invoke<ReturnType<Api[K]>>("call", { key, call: { cmd, args } }).finally(() =>
+  const done: Work<Answer<K>> = invoke<Answer<K>>("call", { key, call: { cmd, args: args ?? {} } }).finally(() =>
     watching.delete(key),
   );
   done.cancel = () => void git("cancel", { key });

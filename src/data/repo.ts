@@ -1,4 +1,4 @@
-import type { Change, Status, SyncAction } from "./api";
+import type { Change, ErrorCode, Status, SyncAction } from "./api";
 import type { KnownRepo, Problem, Repo } from "../types";
 
 // How a repository's Git status is read by the interface.
@@ -6,6 +6,8 @@ export const plural = (n: number, word: string) =>
   `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
+/** A folder that was typed may already end in a slash. */
+export const joinPath = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);
 export const parentOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 /** The name a clone gets from its address. */
 export const guessName = (url: string) => nameOf(url.trim().replace(/[\\/]+$/, "").replace(/\.git$/, "").replace(/^.*:/, "/$&"));
@@ -15,11 +17,26 @@ export const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?
 
 export const short = (hash: string) => hash.slice(0, 7);
 
+const codes: Record<ErrorCode, true> = {
+  auth: true,
+  behind: true,
+  cancelled: true,
+  dirty: true,
+  heavy: true,
+  hook: true,
+  large: true,
+  plain: true,
+  signin: true,
+  trash: true,
+};
+const isCode = (name: string): name is ErrorCode => Object.hasOwn(codes, name);
+
 // Git errors with a "[code]" in front have an answer other than showing their text.
 export function problem(error: unknown): Problem {
-  const text = String((error as { message?: unknown } | null | undefined)?.message ?? error).replace(/^Error: /, "");
-  const [, code = null, rest] = /^(?:\[(\w+)\] )?([^]*)$/.exec(text)!;
-  return { code, text: rest };
+  const said = typeof error === "object" && error && "message" in error ? error.message : error;
+  const text = String(said).replace(/^Error: /, "");
+  const name = /^\[(\w+)\] /.exec(text)?.[1] ?? "";
+  return isCode(name) ? { code: name, text: text.slice(name.length + 3) } : { code: null, text };
 }
 
 export function newRepo({ id, path, missing = false, name = nameOf(path) }: KnownRepo): Repo {

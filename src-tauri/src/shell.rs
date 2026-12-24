@@ -58,6 +58,7 @@ pub fn own_path(command: &mut Command) {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Tools {
     editors: Vec<&'static str>,
     terminals: Vec<&'static str>,

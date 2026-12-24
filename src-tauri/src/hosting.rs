@@ -1,6 +1,10 @@
 //! Pull requests and repository lists of the websites that host repositories.
 //! Requests go through the system's curl and passwords through Git's own credential store.
-use crate::{git::R, repositories::Repositories, setup, shell, signin};
+use crate::{
+    git::{Code, R, quiet},
+    repositories::Repositories,
+    setup, shell, signin,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -12,8 +16,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Site"))]
 enum Kind {
+    #[serde(rename = "Azure DevOps")]
     Azure,
     GitHub,
 }
@@ -182,6 +189,8 @@ impl Site {
 
 /// Where a sign-in came from.
 #[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "TokenFrom"))]
 #[serde(rename_all = "camelCase")]
 pub enum From {
     /// A token somebody gave to Merge Deck.
@@ -209,17 +218,6 @@ fn known(account: &str) -> Option<Token> {
     let tokens = TOKENS.lock().unwrap();
     let token = tokens.get(account)?;
     (token.until > Instant::now()).then(|| token.clone())
-}
-
-fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    #[allow(unused_mut)]
-    let mut command = Command::new(program);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000);
-    }
-    command
 }
 
 /// The output of a small program that must not hold anything up.
@@ -507,15 +505,15 @@ fn send(site: &Site, method: &str, path: &str, body: Option<&Value>) -> R<Value>
             }
         }
     }
-    Err(format!(
-        "[signin] {} needs a sign-in that can see {}.",
+    Err(Code::SignIn.with(&format!(
+        "{} needs a sign-in that can see {}.",
         site.name(),
         if site.repo.is_empty() {
             &site.owner
         } else {
             &site.repo
         }
-    ))
+    )))
 }
 
 /// Remembers a token after it proved to work. False says that it is forgotten when the app closes.
@@ -574,6 +572,8 @@ pub fn forget_token(root: &Path, remote: &str) -> R {
 // Pull requests
 
 #[derive(Serialize, Debug, PartialEq, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "CheckState"))]
 #[serde(rename_all = "camelCase")]
 pub enum State {
     Ok,
@@ -582,6 +582,7 @@ pub enum State {
 }
 
 #[derive(Serialize, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Check {
     name: String,
     state: State,
@@ -590,6 +591,7 @@ pub struct Check {
 }
 
 #[derive(Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Review {
     None,
@@ -598,6 +600,7 @@ pub enum Review {
 }
 
 #[derive(Serialize, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Pull {
     number: u64,
@@ -623,13 +626,14 @@ pub struct Pull {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Pulls {
-    site: &'static str,
+    site: Kind,
     from: Option<From>,
     list: Vec<Pull>,
     /// The ways to merge this repository allows.
-    ways: Vec<&'static str>,
+    ways: Vec<Way>,
     can_wait: bool,
     more: bool,
 }
@@ -814,9 +818,9 @@ pub fn pulls(root: &Path, remote: &str) -> R<Pulls> {
             let found = &repo["pullRequests"];
             let pulls = list(&found["nodes"]);
             let ways = [
-                ("merge", "mergeCommitAllowed"),
-                ("squash", "squashMergeAllowed"),
-                ("rebase", "rebaseMergeAllowed"),
+                (Way::Merge, "mergeCommitAllowed"),
+                (Way::Squash, "squashMergeAllowed"),
+                (Way::Rebase, "rebaseMergeAllowed"),
             ];
             (
                 pulls
@@ -852,11 +856,16 @@ pub fn pulls(root: &Path, remote: &str) -> R<Pulls> {
                 });
             }
             let more = pulls.len() == PAGE;
-            (pulls, vec!["merge", "squash", "rebase"], true, more)
+            (
+                pulls,
+                vec![Way::Merge, Way::Squash, Way::Rebase],
+                true,
+                more,
+            )
         }
     };
     Ok(Pulls {
-        site: site.name(),
+        site: site.kind,
         from: known(&site.account()).map(|t| t.from),
         list,
         ways,
@@ -885,6 +894,7 @@ fn azure_checks(site: &Site, pull: &Value) -> R<Vec<Check>> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct NewPull {
     title: String,
@@ -897,6 +907,8 @@ pub struct NewPull {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "NewPullMade"))]
 pub struct Made {
     number: u64,
     url: String,
@@ -938,7 +950,9 @@ pub fn create(root: &Path, remote: &str, new: &NewPull) -> R<Made> {
     })
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "PullWay"))]
 #[serde(rename_all = "camelCase")]
 pub enum Way {
     Merge,
@@ -947,6 +961,8 @@ pub enum Way {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "PullStep"))]
 #[serde(tag = "do", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Step {
     Approve,
@@ -1118,10 +1134,12 @@ fn azure_act(site: &Site, path: &str, head: &str, step: &Step) -> R<bool> {
 // Repositories to clone
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Cloneable"))]
 pub struct Found {
     name: String,
     url: String,
-    site: &'static str,
+    site: Kind,
 }
 
 fn azure_default() -> Option<String> {
@@ -1182,12 +1200,12 @@ fn repositories(site: &Site) -> R<Vec<Found>> {
             Kind::Azure => Found {
                 name: format!("{}/{}", text(&v["project"]["name"]), text(&v["name"])),
                 url: text(&v["remoteUrl"]),
-                site: site.name(),
+                site: site.kind,
             },
             Kind::GitHub => Found {
                 name: text(&v["full_name"]),
                 url: text(&v["clone_url"]),
-                site: site.name(),
+                site: site.kind,
             },
         })
         .collect())

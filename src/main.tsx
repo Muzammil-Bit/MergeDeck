@@ -4,11 +4,12 @@ import { isTauri } from "@tauri-apps/api/core";
 import { client } from "./data/client";
 import Boundary from "./app/Boundary";
 import Desktop, { Sample } from "./app/Desktop";
+import { mac } from "./data/platform";
 import { problem } from "./data/repo";
 import { startSettings } from "./data/settings";
 import { WindowFrame, drawsTitleBar } from "./topbar/TitleBar";
 
-if (isTauri() && navigator.platform.startsWith("Mac"))
+if (isTauri() && mac)
   document.documentElement.classList.add("mac-titlebar");
 
 const root = createRoot(document.getElementById("root")!);

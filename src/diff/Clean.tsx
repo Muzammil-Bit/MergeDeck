@@ -1,12 +1,12 @@
 import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, GitPullRequest, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
+import { mac, windows } from "../data/platform";
 import { hostOf, isBusy, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
 import { useFresh } from "../ui/fresh";
 import type { Act, Repo, Update } from "../types";
 
-const { platform } = navigator;
-const folders = platform.startsWith("Mac") ? "Finder" : platform.startsWith("Win") ? "Explorer" : "Files";
+const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
 const hosts: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "dev.azure.com": "Azure" };
 
 interface Now {

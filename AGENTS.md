@@ -21,7 +21,7 @@ These are good defaults, not hard rules, and the developer can override them. If
 ## Three ways to hurt yourself
 
 1. **Testing on real repositories.** `npm run desktop` opens the developer's real project list, and its actions change real repositories. Use the sample project or a throwaway repository for anything that changes Git state. Never edit or clean up the app's data folder.
-2. **Changing one side of the API.** `src/data/api.ts` mirrors `Call` in `src-tauri/src/api.rs` and the structs behind it by hand. No compiler catches a mismatch, so change both together.
+2. **Changing one side of the API.** `src/data/generated.ts` is written by `cargo test` from the Rust types, so never edit it. After changing a type that crosses over, run `cargo test types` twice (the first run writes the file and fails), then `npm run typecheck`. Which answer belongs to which request is still written by hand in `src/data/api.ts`, following `dispatch` in `src-tauri/src/api.rs`.
 3. **Renaming leftover "Relay" names.** Relay is the app's old name. The identifier `app.relay.git` decides where the project list is saved, so changing it makes users' projects seem to disappear. Leave these names alone unless asked to migrate them.
 
 Also, never kill processes by name or pattern. Stop only what you started.
@@ -52,7 +52,7 @@ GitHub runs the tests on Linux for every pull request. The app is mainly used on
 
 ## Where code lives
 
-- `src/app`: the app shell, actions, commands and workspace layout
+- `src/app`: the app shell, actions, commands and workspace layout. `App.tsx` puts together what the other files do
 - `src/data`: the connection to Rust, API types, sample data, settings and caches
 - `src/diff`: parsing, drawing and highlighting diffs, and resolving conflicts
 - `src/sidebar`, `src/topbar`, `src/dialogs`: code for each area of the screen

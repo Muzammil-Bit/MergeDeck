@@ -1,6 +1,6 @@
 import Empty from "../ui/Empty";
 import Clean from "./Clean";
-import type { Selection } from "../sidebar/Side";
+import type { Selection } from "../data/selection";
 import type { Act, Repo, Update } from "../types";
 
 /** Fills the pane of a repository when there is no file, commit or stash to show. */

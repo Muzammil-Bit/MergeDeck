@@ -7,10 +7,11 @@ import { Menubar } from "@base-ui/react/menubar";
 import icon from "../../src-tauri/icons/32x32.png";
 import { type CommandMenu, showKey } from "../app/commands";
 import { Items } from "../ui/Menu";
+import { windows } from "../data/platform";
 import type { MenuItems } from "../types";
 
 /** On Windows the app draws the title bar itself, with the menus in it. */
-export const drawsTitleBar = isTauri() && navigator.platform.startsWith("Win");
+export const drawsTitleBar = isTauri() && windows;
 
 const Slot = createContext<HTMLElement | null>(null);
 

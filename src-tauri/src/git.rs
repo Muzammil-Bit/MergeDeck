@@ -8,20 +8,92 @@ use std::{
 
 pub type R<T = ()> = Result<T, String>;
 
+/// Errors the interface answers with more than their text. They travel as "[code]" in front of it.
+#[derive(Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "ErrorCode", rename_all = "lowercase"))]
+pub enum Code {
+    /// The remote did not accept the sign-in.
+    Auth,
+    /// The remote has commits that are missing here.
+    Behind,
+    Cancelled,
+    /// A worktree with changes that are not committed.
+    Dirty,
+    /// Files that are too large for most remotes.
+    Heavy,
+    Hook,
+    /// Larger than the preview shows without asking.
+    Large,
+    /// A folder without a Git repository.
+    Plain,
+    /// The website needs a token.
+    SignIn,
+    Trash,
+}
+
+impl Code {
+    pub const ALL: [Code; 10] = [
+        Code::Auth,
+        Code::Behind,
+        Code::Cancelled,
+        Code::Dirty,
+        Code::Heavy,
+        Code::Hook,
+        Code::Large,
+        Code::Plain,
+        Code::SignIn,
+        Code::Trash,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Code::Auth => "auth",
+            Code::Behind => "behind",
+            Code::Cancelled => "cancelled",
+            Code::Dirty => "dirty",
+            Code::Heavy => "heavy",
+            Code::Hook => "hook",
+            Code::Large => "large",
+            Code::Plain => "plain",
+            Code::SignIn => "signin",
+            Code::Trash => "trash",
+        }
+    }
+
+    pub fn with(self, text: &str) -> String {
+        format!("[{}] {text}", self.name())
+    }
+
+    pub fn is(self, error: &str) -> bool {
+        let rest = error.strip_prefix('[');
+        rest.and_then(|e| e.strip_prefix(self.name()))
+            .is_some_and(|e| e.starts_with("] "))
+    }
+
+    pub fn any(error: &str) -> bool {
+        Self::ALL.iter().any(|code| code.is(error))
+    }
+}
+
 #[derive(Serialize, Default, Clone)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Change {
     pub name: String,
     /// The old name of a renamed file.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub from: Option<String>,
     pub code: String,
     pub staged: bool,
     pub unstaged: bool,
     /// A submodule instead of a file.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub sub: bool,
     /// Places that are still undecided in a file with conflicts. Missing when only a person can tell.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub conflicts: Option<usize>,
     /// Mode and content in the last commit and in the index, or the modes of both sides of a conflict.
     #[serde(skip)]
@@ -31,6 +103,7 @@ pub struct Change {
 }
 
 #[derive(Serialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Snapshot {
     pub head: String,
     pub branch: String,
@@ -81,15 +154,22 @@ impl Default for Options<'_> {
     }
 }
 
-pub fn command(root: &Path, args: &[&str], login: Login) -> Command {
-    #[cfg(test)]
-    STARTED.set(STARTED.get() + 1);
-    let mut command = Command::new("git");
+/// A program that opens no console window on Windows.
+pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
+    command
+}
+
+pub fn command(root: &Path, args: &[&str], login: Login) -> Command {
+    #[cfg(test)]
+    STARTED.set(STARTED.get() + 1);
+    let mut command = quiet("git");
     command
         .current_dir(root)
         .arg("--no-optional-locks")
@@ -135,7 +215,7 @@ pub fn bytes(root: &Path, args: &[&str], options: Options) -> R<Vec<u8>> {
     loop {
         match once(root, args, &options, Some(&attempt)) {
             Err(e) if attempt.refused(&e) && repeats() => {}
-            Err(e) if !e.starts_with('[') => {
+            Err(e) if !Code::any(&e) => {
                 return Err(match attempt.dismissed() {
                     Some(place) => format!("You cancelled the sign-in to {place}."),
                     None => e,
@@ -215,11 +295,11 @@ fn once(
             std::thread::sleep(std::time::Duration::from_millis(3));
         }
         if task.cancelled() {
-            return Err("[cancelled] Cancelled".into());
+            return Err(cancelled());
         }
     }
     if full {
-        return Err(TOO_LARGE.into());
+        return Err(too_large());
     }
     if status.success() || status.code().is_some_and(|c| options.accept.contains(&c)) {
         return Ok(output);
@@ -253,7 +333,13 @@ fn explain(text: &str) -> String {
     lines.join("\n").trim().into()
 }
 
-pub const TOO_LARGE: &str = "[large] This is larger than the preview limit.";
+pub fn too_large() -> String {
+    Code::Large.with("This is larger than the preview limit.")
+}
+
+pub fn cancelled() -> String {
+    Code::Cancelled.with("Cancelled")
+}
 
 pub fn run_with(root: &Path, args: &[&str], options: Options) -> R<String> {
     let output = bytes(root, args, options)?;
@@ -292,7 +378,7 @@ pub fn run_files(root: &Path, args: &[&str], files: &[String]) -> R<String> {
 pub fn root(folder: &Path) -> R<PathBuf> {
     let path = run(folder, &["rev-parse", "--show-toplevel"]).map_err(|e| {
         if e.contains("not a git repository") {
-            "Choose a folder inside an existing Git repository.".into()
+            Code::Plain.with("Choose a folder inside an existing Git repository.")
         } else {
             e
         }

@@ -4,6 +4,8 @@ use serde::Serialize;
 use std::{collections::HashSet, path::Path};
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Look"))]
 pub struct Found {
     /// Logos and app icons, the best one first.
     pub pictures: Vec<String>,

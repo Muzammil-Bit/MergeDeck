@@ -58,7 +58,7 @@ function answer(cmd, args) {
       return { path: args.typed.slice(0, -1), parent: "/", repo: false, folders: folders.map((name) => ({ name, repo: /^[A-Z]/.test(name) })) };
     }
     case "addRepository": {
-      if (args.path.includes("plain")) throw "Choose a folder inside an existing Git repository.";
+      if (args.path.includes("plain")) throw "[plain] Choose a folder inside an existing Git repository.";
       if (paths.includes(args.path)) return paths.indexOf(args.path);
       const id = paths.push(args.path) - 1;
       branches[id] = "trunk";
@@ -729,7 +729,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
       return { repos: repos.map((path) => path && { path, missing: false }), projects: list, settings };
     }
     if (cmd === "folders") return { path: "/src", parent: "/", repo: false, folders: [] };
-    if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
+    if (cmd === "addRepository") throw "[plain] Choose a folder inside an existing Git repository.";
     if (cmd === "tools") return { editors: [], terminals: [] };
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
     if (cmd === "diff") return { raw: args.file.name.endsWith(".bin") ? "" : "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };

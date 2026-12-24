@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { RepositoryCache } from "../src/data/cache.ts";
-import { onGitHub, webAddress } from "../src/data/repo.ts";
+import { onGitHub, problem, webAddress } from "../src/data/repo.ts";
 
 const cache = new RepositoryCache(1024, 2);
 cache.put("1:a", "first");
@@ -17,6 +17,11 @@ assert.equal(cache.get("11:c"), "other");
 cache.put("2:x", "x".repeat(300));
 assert.equal(cache.get("11:c"), undefined);
 console.log("Cache bounds and invalidation passed");
+
+assert.deepEqual(problem("[hook] lint failed"), { code: "hook", text: "lint failed" });
+assert.deepEqual(problem(new Error("[auth] No")), { code: "auth", text: "No" });
+// Git's own words can start with a bracket, too.
+assert.deepEqual(problem("[rejected] main"), { code: null, text: "[rejected] main" });
 
 // Every way to write the address of a repository leads to the same page.
 const at = (url) => ({ status: { remotes: [{ name: "origin", url }] } });

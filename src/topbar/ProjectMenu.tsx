@@ -7,6 +7,7 @@ import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
 import { branchOf } from "../data/repo";
 import { setSettings, useSettings } from "../data/settings";
+import type { SettingsTab } from "../dialogs/Settings";
 import type { Manage, MenuItems, OpenMenu, Project, Repo } from "../types";
 
 export interface ProjectMenuProps {
@@ -26,7 +27,7 @@ export interface ProjectMenuProps {
   addRepository: (how: "clone" | "create") => void;
   openMenu: OpenMenu;
   repoMenu: (repo: Repo) => MenuItems;
-  openSettings: (tab?: string) => void;
+  openSettings: (tab?: SettingsTab) => void;
 }
 
 interface Action {

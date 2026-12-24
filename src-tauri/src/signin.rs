@@ -18,6 +18,7 @@ struct Asker {
 static ASKER: OnceLock<Asker> = OnceLock::new();
 
 #[derive(Serialize, Clone, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Question {
     key: u64,
     /// The words of Git or SSH.
@@ -28,6 +29,7 @@ pub struct Question {
 }
 
 #[derive(Serialize, Clone, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Wanted {
     /// The server's address, without a name in it.
     place: String,

@@ -4,16 +4,10 @@ import { Check, Ellipsis, UnfoldVertical } from "lucide-react";
 import { isLocked, plural, problem } from "../data/repo";
 import { useEditorName, useSettings } from "../data/settings";
 import type { Change, Decision, Piece, Pieces } from "../data/api";
-import type { Act, Client, Memory, OpenMenu, Repo } from "../types";
+import type { Choices, Act, Client, Memory, OpenMenu, Repo } from "../types";
 import { type Rules, languageOf, pieces as split, tokenize } from "./highlight";
 
 type Sides = [ours: string, theirs: string];
-/** What was decided so far. The tag says for which version of the file. */
-interface Choices {
-  tag: string | null;
-  list: (Decision | null)[];
-}
-
 // Lines around a conflict that stay visible, and the most lines one side shows.
 const AROUND = 3;
 const MOST = 400;
@@ -161,7 +155,7 @@ export default function ConflictView({
 }) {
   const [found, setFound] = useState<(Partial<Pieces> & { error?: string }) | null>(null);
   const place = `${repo.id}:choices:${file.name}`;
-  const [choices, setChoices] = useState(() => (memory.get(place) as Choices | undefined) ?? { tag: null, list: [] });
+  const [choices, setChoices] = useState<Choices>(() => memory.choices.get(place) ?? { tag: null, list: [] });
   const { colours, tabSize } = useSettings();
   const editor = useEditorName();
   const rules = useMemo(() => (colours ? languageOf(file.name) : null), [file.name, colours]);
@@ -179,14 +173,14 @@ export default function ConflictView({
   if (!found)
     return <Loading />;
   const { tag, pieces } = found;
-  const count = pieces?.filter((p) => p.text === undefined).length;
+  const count = pieces?.filter((p) => "ours" in p).length;
   if (!count || !pieces || tag === undefined) return fallback;
 
   const list = choices.tag === tag ? choices.list : [];
-  const decided = Array.from({ length: count }, (_, i) => list[i]).filter(Boolean).length;
+  const decided = Array.from({ length: count }, (_, i) => list[i]).filter(Boolean);
   const store = (list: Choices["list"]) => {
     const next: Choices = { tag, list };
-    memory.set(place, next);
+    memory.choices.set(place, next);
     setChoices(next);
   };
   const every = (key: Decision) => store(Array(count).fill(key));
@@ -196,7 +190,7 @@ export default function ConflictView({
     <>
       <div className="code clashes" style={{ "--tab": tabSize }} role="region" aria-label={"Conflicts in " + file.name} tabIndex={0}>
         {pieces.map((piece, i) => {
-          if (piece.text !== undefined)
+          if ("text" in piece)
             return <Same key={i} text={piece.text} first={i === 0} last={i === pieces.length - 1} rules={rules} />;
           const mine = ++at;
           return (
@@ -211,7 +205,7 @@ export default function ConflictView({
         })}
       </div>
       <footer className="resolve">
-        <span role="status">{decided === count ? "Everything is decided" : `${decided} of ${plural(count, "conflict")} decided`}</span>
+        <span role="status">{decided.length === count ? "Everything is decided" : `${decided.length} of ${plural(count, "conflict")} decided`}</span>
         {count > 1 && (
           <button
             className="icon"
@@ -233,9 +227,9 @@ export default function ConflictView({
         </button>
         <button
           className="primary"
-          disabled={locked || decided < count}
+          disabled={locked || decided.length < count}
           onClick={async () => {
-            if (await act.resolveWith(repo, file.name, tag, list as Decision[])) memory.delete(place);
+            if (await act.resolveWith(repo, file.name, tag, decided)) memory.choices.delete(place);
           }}
         >
           <span>Resolve file</span>

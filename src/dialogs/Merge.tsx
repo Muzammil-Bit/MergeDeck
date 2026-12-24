@@ -1,5 +1,6 @@
-import { type SyntheticEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Choice, Frame } from "./Dialog";
+import { useSaving } from "./saving";
 import { plural, problem } from "../data/repo";
 import { labelOf, refOf } from "../app/actions";
 import type { Comparison } from "../data/api";
@@ -12,15 +13,13 @@ export default function Merge({
   repo,
   branch,
   how: first,
-  perform,
   statusOf,
   notify,
   close,
-}: Pick<ViewProps, "client" | "act" | "perform" | "statusOf" | "notify" | "close"> & ViewArgs["merge"]) {
+}: Pick<ViewProps, "client" | "act" | "statusOf" | "notify" | "close"> & ViewArgs["merge"]) {
   const [state, setState] = useState<Comparison | null>(null);
   const [how, setHow] = useState<MergeKind>(first);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [unread, setUnread] = useState<string | null>(null);
   const ref = refOf(branch);
   const name = labelOf(branch);
   const current = repo.status!.branch;
@@ -28,34 +27,30 @@ export default function Merge({
     let active = true;
     client.git("compare", { id: repo.id, other: ref }).then(
       (found) => active && setState(found),
-      (e) => active && setError(problem(e).text),
+      (e) => active && setUnread(problem(e).text),
     );
     return () => {
       active = false;
     };
   }, []);
-  async function run(e: SyntheticEvent) {
-    e.preventDefault();
-    if (busy || !state?.behind) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await perform(repo.id, () =>
+  const { busy, error: failed, submit } = useSaving(
+    () =>
+      act.perform(repo.id, () =>
         how === "rebase"
           ? client.git("rebase", { id: repo.id, onto: ref })
           : client.git("merge", { id: repo.id, other: ref, squash: how === "squash" }),
-      );
+      ),
+    () => {
       close();
       if (!act.showConflicts(repo.id) && !statusOf(repo.id)?.operation)
         notify(how === "rebase" ? `Rebased ${current} onto ${name}` : `Merged ${name} into ${current}`);
-    } catch (e) {
-      setError(problem(e).text);
-      setBusy(false);
-    }
-  }
+    },
+    !!state?.behind,
+  );
+  const error = failed ?? unread;
   return (
     <Frame title={how === "rebase" ? `Rebase ${current} onto ${name}` : `Merge ${name} into ${current}`} close={() => !busy && close()}>
-      <form onSubmit={run}>
+      <form onSubmit={submit}>
         <Choice
           value={how}
           onChange={setHow}
