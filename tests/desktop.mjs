@@ -1090,6 +1090,20 @@ const join = await reopen(null, ["/src/One"], [], {
   },
 });
 await join.until(() => /Everything in One/.test(join.$(".pane")?.textContent));
+// The same menu creates a branch.
+join.$(".segment.branch-name").click();
+await join.until(() => join.byText(".menu-foot .option", "New branch…"));
+join.byText(".menu-foot .option", "New branch…").click();
+await join.until(() => join.$(".new-branch"));
+const naming = join.$(".new-branch input");
+const createBranch = () => join.$(".new-branch .primary");
+join.type(naming, "topic");
+await join.until(() => /topic already exists/.test(join.$(".new-branch").textContent));
+assert.ok(createBranch().disabled);
+join.type(naming, "my new idea");
+await join.until(() => naming.value === "my-new-idea" && !createBranch().disabled);
+join.$('.new-branch [aria-label="Close"]').click();
+await join.until(() => !join.$('[role="dialog"]'));
 join.$(".segment.branch-name").click();
 await join.until(() => join.byText(".menu-foot .option", "Merge a branch into trunk…"));
 join.byText(".menu-foot .option", "Merge a branch").click();

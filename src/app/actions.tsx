@@ -657,35 +657,9 @@ export function createActions(ctx: Context) {
       const { branch: current, unborn } = repo.status!;
       git("branches", { id: repo.id }).then(({ main, list }) => {
         const start = list.find((b) => b.name === main && b.remote === "origin") ?? list.find((b) => b.name === main);
-        const choices = !commit && main !== current && !unborn && start;
-        ask<{ name: string; base?: string }>({
-          title: "Create a branch",
-          text: commit && `It starts at “${commit.title}”.`,
-          fields: [
-            { name: "name", label: "Name", placeholder: "feature/new-idea" },
-            ...(choices
-              ? [
-                  {
-                    name: "base" as const,
-                    type: "choice" as const,
-                    label: "Start from",
-                    value: "",
-                    options: [
-                      { value: "", label: current, hint: "The current branch" },
-                      { value: refOf(choices), label: labelOf(choices), hint: "The default branch" },
-                    ],
-                  },
-                ]
-              : []),
-          ],
-          confirm: "Create branch",
-          validate: ({ name }) => !name.trim(),
-          run: async ({ name, base }) => {
-            const branch = name.trim().replace(/\s+/g, "-");
-            const blocked = await act.switchTo([repo.id], branch, { create: true, base: commit?.hash ?? (base || null) });
-            if (blocked.length) throw blocked[0].reason;
-          },
-        });
+        const starts = [{ value: "", label: current }];
+        if (main !== current && !unborn && start) starts.push({ value: refOf(start), label: labelOf(start) });
+        ctx.openView("newBranch", { repo, commit, starts, taken: list.filter((b) => !b.remote).map((b) => b.name) });
       }, (e) => notify(problem(e).text, true));
     },
     renameBranch(repo: Repo, branch: BranchName) {

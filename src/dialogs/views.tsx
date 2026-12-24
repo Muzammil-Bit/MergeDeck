@@ -4,6 +4,7 @@ import { Choice, Field, Form, Frame, Text } from "./Dialog";
 import Add from "./Add";
 import AvatarPicker from "./AvatarPicker";
 import MergeView from "./Merge";
+import NewBranch from "./NewBranch";
 import Palette from "./Palette";
 import ProjectView from "./Project";
 import { NewPullRequest, Pulls } from "./Pulls";
@@ -537,4 +538,4 @@ export function Worktrees({
   );
 }
 
-export { Form, Add as add, MergeView as merge, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts, Pulls as pulls, NewPullRequest as newPull };
+export { Form, Add as add, MergeView as merge, NewBranch as newBranch, Palette as palette, ProjectView as project, Settings as settings, Config as config, Clone as clone, Create as create, Worktrees as worktrees, Shortcuts as shortcuts, Pulls as pulls, NewPullRequest as newPull };

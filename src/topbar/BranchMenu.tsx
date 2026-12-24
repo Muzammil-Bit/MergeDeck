@@ -1,5 +1,5 @@
 import { type MouseEvent, useState } from "react";
-import { Ellipsis, GitMerge } from "lucide-react";
+import { Ellipsis, GitBranchPlus, GitMerge } from "lucide-react";
 import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
 import { useBranches } from "./branches";
@@ -86,7 +86,8 @@ export default function BranchMenu({
     cherryPick: [`Copy ${plural(commits.length, "commit")} to a branch`, (b) => act.cherryPick(repo, commits, b)],
   };
   const { status } = repo;
-  const merges = switching && !all && !client.sample && status && !status.detached && !status.unborn && !status.operation;
+  const creates = switching && !all && status && !status.operation;
+  const merges = creates && !client.sample && !status.detached && !status.unborn;
   function more(e: MouseEvent<HTMLElement>, branch: Branch) {
     const isCurrent = !branch.remote && branch.name === current;
     const then = (work: () => unknown) => () => {
@@ -218,15 +219,30 @@ export default function BranchMenu({
         )}
         {lists && !shown.length && (!text || !switching) && (text ? <NoMatch text={text} /> : <p>No branches yet</p>)}
       </Finder>
-      {merges && (
+      {creates && (
         <>
           <hr />
           <div className="menu-foot">
-            <button className="option" disabled={busy} onClick={() => setMenu({ name: "branch", mode: "merge" })}>
-              <GitMerge />
-              <span className="names">Merge a branch into {current}…</span>
+            <button
+              className="option"
+              disabled={busy}
+              onClick={() => {
+                close();
+                act.newBranch(repo);
+              }}
+            >
+              <GitBranchPlus />
+              <span className="names">New branch…</span>
             </button>
           </div>
+          {merges && (
+            <div className="menu-foot">
+              <button className="option" disabled={busy} onClick={() => setMenu({ name: "branch", mode: "merge" })}>
+                <GitMerge />
+                <span className="names">Merge a branch into {current}…</span>
+              </button>
+            </div>
+          )}
         </>
       )}
     </>

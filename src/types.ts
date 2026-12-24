@@ -224,6 +224,8 @@ export interface ViewArgs {
   create: { path?: string; name?: string };
   config: { repo: Repo; tab?: string };
   merge: { repo: Repo; branch: Branch; how: MergeKind };
+  /** `starts` are the branches it can begin at, the current one first. A commit replaces them. */
+  newBranch: { repo: Repo; commit?: Commit; starts: FormOption[]; taken: string[] };
   newPull: { repo: Repo };
   palette: {};
   pulls: {};
