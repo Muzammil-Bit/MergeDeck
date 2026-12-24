@@ -26,19 +26,21 @@ jobs:
           - name: macos
             runner: macos-15-intel
             args: --target universal-apple-darwin --bundles app,dmg
-            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            files: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
           # No msi: it refuses versions such as 0.1.0-alpha.1.
           - name: windows
             runner: windows-latest
             args: --bundles nsis
-            files: src-tauri/target/release/bundle/nsis/*.exe
+            files: src-tauri/target/release/bundle/nsis/*.exe*
           # Not ubuntu-latest: the app only starts on systems at least as new as this one.
           - name: linux
             runner: ubuntu-24.04
             args: --bundles deb,appimage
             files: |
-              src-tauri/target/release/bundle/deb/*.deb
-              src-tauri/target/release/bundle/appimage/*.AppImage
+              src-tauri/target/release/bundle/deb/*.deb*
+              src-tauri/target/release/bundle/appimage/*.AppImage*
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,6 +50,24 @@ jobs:
       - name: Check that the tag fits the version
         if: github.ref_type == 'tag'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+      # Without the key, installed apps could never update to or from this version.
+      - name: Prepare updates
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          public=$(node -p "require('./src-tauri/tauri.conf.json').plugins.updater.pubkey")
+          if [ -n "$KEY" ] && [ -n "$public" ]; then
+            echo "TAURI_SIGNING_PRIVATE_KEY=$(printf %s "$KEY" | tr -d '\r\n')" >> "$GITHUB_ENV"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+            echo '{"bundle":{"createUpdaterArtifacts":true}}' > updates.json
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::A release needs the secret TAURI_SIGNING_PRIVATE_KEY and its public key in tauri.conf.json."
+            exit 1
+          else
+            echo '{}' > updates.json
+            echo "::warning::No key for updates, so these installers cannot be used for them."
+          fi
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf xdg-utils
       - run: rustup toolchain install stable --profile minimal && rustup default stable
@@ -72,12 +92,12 @@ jobs:
             echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
             echo "::warning::No signing certificate, so macOS warns before it opens the app."
           fi
-      - run: npx tauri build ${{ matrix.args }} --no-bundle
+      - run: npx tauri build ${{ matrix.args }} --config updates.json --no-bundle
       # macOS sometimes keeps the disk image busy for a moment, so packing gets more than one try.
       - name: Pack the installers
         run: |
           for try in 1 2 3; do
-            npx tauri bundle ${{ matrix.args }} && exit
+            npx tauri bundle ${{ matrix.args }} --config updates.json && exit
             sleep 20
           done
           exit 1
@@ -99,6 +119,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v8
         with:
           path: installers
@@ -120,9 +141,9 @@ jobs:
 
             To look around first, choose **Try a sample project**. It never touches your files.
         run: |
-          options=(--draft --verify-tag --generate-notes)
-          # A version such as 0.1.0-alpha.1 is a pre-release.
-          case "$GITHUB_REF_NAME" in *-*) options+=(--prerelease) ;; esac
-          # The Linux installers arrive in folders of their own.
-          find installers -type f -exec gh release create "$GITHUB_REF_NAME" "${options[@]}" \
+          node scripts/update-manifest.mjs installers "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY"
+          # Not a pre-release, not even an alpha: installed apps look at the latest release, and
+          # GitHub never counts a pre-release as that. The signatures are in latest.json.
+          # Some installers arrive in folders of their own.
+          find installers -type f ! -name '*.sig' -exec gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
             --notes "$INSTALL" {} +
