@@ -635,6 +635,8 @@ const more = async (name, item) => {
   await until(() => $(over));
 };
 assert.deepEqual(rows(), ["Pair", "One", "Two"]);
+assert.equal($(".manage-row small").textContent, "2 repositories");
+assert.deepEqual($$(".manage-row .home").map((home) => home.textContent), ["Pair", "Pair"]);
 byText(".prefs button", "Add repository").click();
 await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();
