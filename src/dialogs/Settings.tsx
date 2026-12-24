@@ -142,11 +142,11 @@ function Group({ title, note, children }: { title?: string; note?: string; child
   );
 }
 
-// The name on the left, the control on the right.
-function Row({ id, label, hint, children }: { id: string; label: string; hint?: string; children: ReactNode }) {
+// The name on the left, the control on the right. `picks` says that the control is a `Select`.
+function Row({ id, label, hint, picks, children }: { id: string; label: string; hint?: string; picks?: boolean; children: ReactNode }) {
   return (
     <div className={"setting" + useTarget(id)}>
-      <label htmlFor={id}>
+      <label id={id + "-label"} htmlFor={picks ? undefined : id}>
         {label}
         {hint && <small>{hint}</small>}
       </label>
@@ -159,7 +159,7 @@ function Select<K extends Named<string | number> & SettingName>({ name, options 
   const value = useSettings()[name];
   const { id } = about(name);
   return (
-    <Row {...about(name)}>
+    <Row {...about(name)} picks>
       <Picker<string | number>
         id={id}
         align="end"
@@ -368,7 +368,7 @@ function AppPick({ client, name }: { client: Client; name: "editor" | "terminal"
   const { id } = about(name);
   return (
     <>
-      <Row {...about(name)}>
+      <Row {...about(name)} picks>
         <Picker
           id={id}
           align="end"

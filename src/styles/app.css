@@ -218,10 +218,6 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.select:hover,
-.select[data-popup-open] {
-  border-color: color-mix(in srgb, var(--dim) 55%, transparent);
-}
 .select > svg {
   flex: none;
   width: 14px;

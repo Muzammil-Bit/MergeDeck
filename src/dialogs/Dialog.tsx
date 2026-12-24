@@ -64,11 +64,13 @@ export function Frame({
   );
 }
 
-export function Field({ label, hint, children }: { label?: string; hint?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, hint, picks, children }: { label?: string; hint?: string; /** It holds a `Select`. */ picks?: boolean; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
+      <label id={id + "-label"} htmlFor={picks ? undefined : id}>
+        {label}
+      </label>
       {children(id)}
       {hint && <small>{hint}</small>}
     </div>
@@ -168,7 +170,7 @@ function Input({
   const value = held as string;
   if (type === "choice") return <Choice label={label} value={value} options={options} onChange={set} />;
   return (
-    <Field label={label} hint={hint}>
+    <Field label={label} hint={hint} picks={type === "select"}>
       {(id) =>
         type === "select" ? (
           <Select id={id} value={value} options={options} onChange={set} />

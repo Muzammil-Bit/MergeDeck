@@ -1,7 +1,10 @@
 import { Select as Base } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 
-/** Picks one of a few values. Drawn by the app, since the system's own list looks out of place on Windows. */
+/**
+ * Picks one of a few values. Drawn by the app, since the system's own list looks out of place on Windows.
+ * Its label needs the ID `id + "-label"` and no `htmlFor`, or a click on the label would open the list.
+ */
 export default function Select<T extends string | number>({
   id,
   value,
@@ -17,7 +20,7 @@ export default function Select<T extends string | number>({
 }) {
   return (
     <Base.Root value={value} highlightItemOnHover={false} onValueChange={(next) => next !== null && onChange(next)}>
-      <Base.Trigger id={id} className="select">
+      <Base.Trigger id={id} aria-labelledby={id + "-label"} className="select">
         <span>{options.find((o) => o.value === value)?.label}</span>
         <ChevronDown />
       </Base.Trigger>

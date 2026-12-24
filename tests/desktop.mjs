@@ -427,7 +427,7 @@ press("Enter", {}, $(".popup input"));
 await until(() => $(".prefs"));
 $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
-$("#setting-signs").click();
+$('label[for="setting-signs"]').click();
 await until(() => $(".pane .code.signs") && settings.signs);
 $('[data-tab="tools"]').click();
 await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
@@ -442,6 +442,8 @@ const pick = async (text) => {
   byText(".picker[data-open] .option", text).click();
   await until(() => !$(".picker[data-open]"));
 };
+$("#setting-editor-label").click();
+assert.equal($("#setting-editor").getAttribute("aria-expanded"), "false", "Only the box opens the list, not its name");
 await pick("Another app");
 await until(() => $("#setting-editor-command"));
 for (const [command, name] of [
