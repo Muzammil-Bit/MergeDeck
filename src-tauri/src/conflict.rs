@@ -1,15 +1,40 @@
 //! Merges, rebases and other operations that can stop halfway.
-use crate::diff::{content, inside, tag};
+use crate::check::inside;
+use crate::diff::{content, tag};
 use crate::git::{
-    Change, LIMIT, Login, Options, R, dirs, run, run_files, run_login, run_with, status,
+    Change, Code, LIMIT, Login, Options, R, dirs, run, run_files, run_login, run_with, status,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+#[derive(Serialize, Clone, Copy, PartialEq, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "kebab-case")]
+pub enum OperationKind {
+    Merge,
+    Squash,
+    Rebase,
+    CherryPick,
+    Revert,
+}
+
+impl OperationKind {
+    /// The Git command that goes on with it or gives it up.
+    fn command(self) -> &'static str {
+        match self {
+            OperationKind::Merge | OperationKind::Squash => "merge",
+            OperationKind::Rebase => "rebase",
+            OperationKind::CherryPick => "cherry-pick",
+            OperationKind::Revert => "revert",
+        }
+    }
+}
+
 /// An operation that waits for the user.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Operation {
-    pub kind: &'static str,
+    pub kind: OperationKind,
     /// What is being merged, rebased or applied.
     pub name: String,
     /// The branch it changes, when Git has left that branch for the moment.
@@ -47,7 +72,7 @@ pub fn operation(root: &Path) -> Option<Operation> {
         .filter(|n| n != "undefined" && !n.contains(['~', '^']))
         .unwrap_or_else(|| short(onto));
         return Some(Operation {
-            kind: "rebase",
+            kind: OperationKind::Rebase,
             name,
             branch,
             step: number(&format!("{folder}/{step}")),
@@ -64,24 +89,24 @@ pub fn operation(root: &Path) -> Option<Operation> {
         })
     };
     if dir.join("MERGE_HEAD").exists() {
-        return made("merge", subject());
+        return made(OperationKind::Merge, subject());
     }
     if dir.join("CHERRY_PICK_HEAD").exists() {
-        return made("cherry-pick", subject());
+        return made(OperationKind::CherryPick, subject());
     }
     if dir.join("REVERT_HEAD").exists() {
-        return made("revert", subject());
+        return made(OperationKind::Revert, subject());
     }
     if let Some(todo) = read("sequencer/todo") {
         let kind = if todo.starts_with("revert") {
-            "revert"
+            OperationKind::Revert
         } else {
-            "cherry-pick"
+            OperationKind::CherryPick
         };
         return made(kind, None);
     }
     if dir.join("SQUASH_MSG").exists() && dir.join("MERGE_MSG").exists() {
-        return made("squash", None);
+        return made(OperationKind::Squash, None);
     }
     None
 }
@@ -89,7 +114,7 @@ pub fn operation(root: &Path) -> Option<Operation> {
 /// Stopping for a conflict is a normal result. The interface then shows what to resolve.
 pub fn settle(root: &Path, result: R<String>) -> R {
     match result {
-        Err(e) if !e.starts_with('[') && operation(root).is_some() => {
+        Err(e) if !Code::any(&e) && operation(root).is_some() => {
             let stopped = status(root)?.files.iter().any(|f| f.code == "Conflict");
             if stopped { Ok(()) } else { Err(e) }
         }
@@ -170,6 +195,7 @@ fn take_edited(root: &Path) -> R {
 }
 
 #[derive(Deserialize, PartialEq, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Side {
     Ours,
@@ -210,6 +236,7 @@ pub fn resolve(root: &Path, files: &[String], side: Side) -> R {
 
 /// A part of a file with conflicts: text both sides agree on, or a place to decide.
 #[derive(Serialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(untagged)]
 pub enum Piece {
     Same { text: String },
@@ -217,6 +244,7 @@ pub enum Piece {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Pieces {
     pub tag: String,
     pub pieces: Vec<Piece>,
@@ -286,6 +314,8 @@ pub fn pieces(root: &Path, file: &str) -> R<Pieces> {
 }
 
 #[derive(Deserialize, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Decision"))]
 #[serde(rename_all = "camelCase")]
 pub enum Choice {
     Ours,
@@ -341,6 +371,7 @@ pub fn reopen(root: &Path, file: &str) -> R {
 }
 
 #[derive(Deserialize, PartialEq, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Finish {
     Continue,
@@ -351,15 +382,17 @@ pub enum Finish {
 pub fn finish(root: &Path, action: Finish) -> R {
     let current = operation(root).ok_or("Nothing is in progress.")?;
     let kind = current.kind;
+    let command = kind.command();
     if action == Finish::Continue {
         take_edited(root)?;
     }
+    use OperationKind::{Merge, Squash};
     let result = match (kind, action) {
-        ("squash", Finish::Abort) => run_login(root, &["reset", "-q", "--merge"]),
-        ("squash" | "merge", Finish::Continue) => run_login(root, &["commit", "-q", "--no-edit"]),
-        ("squash" | "merge", Finish::Skip) => return Err("There is nothing to skip.".into()),
-        (_, Finish::Abort) => run_login(root, &[kind, "--abort"]),
-        (_, Finish::Skip) => run_login(root, &[kind, "--skip"]),
+        (Squash, Finish::Abort) => run_login(root, &["reset", "-q", "--merge"]),
+        (Squash | Merge, Finish::Continue) => run_login(root, &["commit", "-q", "--no-edit"]),
+        (Squash | Merge, Finish::Skip) => return Err("There is nothing to skip.".into()),
+        (_, Finish::Abort) => run_login(root, &[command, "--abort"]),
+        (_, Finish::Skip) => run_login(root, &[command, "--skip"]),
         (_, Finish::Continue) => {
             // Everything was resolved in favour of what is already there.
             let nothing = !status(root)?.files.iter().any(|f| f.staged);
@@ -370,7 +403,7 @@ pub fn finish(root: &Path, action: Finish) -> R {
                 limit: 8 * LIMIT,
                 ..Options::default()
             };
-            run_with(root, &[kind, next], options)
+            run_with(root, &[command, next], options)
         }
     };
     settle(root, result)

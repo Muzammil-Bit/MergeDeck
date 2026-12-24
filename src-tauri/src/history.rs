@@ -1,12 +1,14 @@
 //! Reading and rewriting history.
 use crate::branches::{Switch, commit_of, switch};
+use crate::check::{inside, valid_hash};
 use crate::conflict::settle;
-use crate::diff::{empty_tree, inside, valid_hash};
+use crate::diff::empty_tree;
 use crate::git::{LIMIT, Login, Options, R, dirs, run, run_login, run_with};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Commit {
     pub hash: String,
     /// More than one parent means a merge.
@@ -18,11 +20,13 @@ pub struct Commit {
     pub title: String,
     /// The name a file had in this commit, when the history of that file is shown.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub file: Option<String>,
 }
 
 /// Narrows the history down to a text or to one file.
 #[derive(Deserialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default)]
 pub struct Only {
     pub search: Option<String>,
@@ -30,6 +34,7 @@ pub struct Only {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Page {
     pub commits: Vec<Commit>,
     /// Commits that no remote has. Only the first page reads them.
@@ -164,12 +169,15 @@ pub fn history(root: &Path, tip: &str, without: Option<&str>, skip: usize, only:
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Touched {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub from: Option<String>,
     pub code: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub sub: bool,
     /// Binary files have no line counts.
     pub adds: Option<u32>,
@@ -180,6 +188,7 @@ pub struct Touched {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Details {
     pub files: Vec<Touched>,
     pub message: String,
@@ -462,6 +471,7 @@ pub fn delete_tag(root: &Path, name: &str, remote: Option<&str>) -> R {
 
 /// The last commit, if no remote has it yet and it can be undone.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Last {
     pub hash: String,
     pub title: String,

@@ -1,15 +1,27 @@
 // Shapes that several parts of the interface share. What Rust answers with is in api.ts.
-import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { ComponentType, MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import type { Act } from "./app/actions";
-import type { Branch, Commit, Git, Project, Stash, Status, SyncAction, Undo, Work } from "./data/api";
-import type { CommandMenu, MenuDescription } from "./app/commands";
+import type { Branch, Commit, Decision, ErrorCode, Git, MenuEntry, Project, Question, Stash, Status, SyncAction, Undo, Work } from "./data/api";
+import type { CommandMenu } from "./app/commands";
 import type { RepositoryCache } from "./data/cache";
+import type { ConfigTab } from "./dialogs/Config";
+import type { SettingName, SettingsTab } from "./dialogs/Settings";
 import type { Workspace } from "./app/workspace";
 
 export type { Act, Branch, Commit, Project, Stash, Status, Undo, Workspace };
 
 /** Scroll positions and choices that outlive the component they belong to. */
-export type Memory = Map<string, unknown>;
+export interface Memory {
+  scroll: Map<string, number>;
+  /** The open file of a commit or stash. */
+  files: Map<string, string>;
+  choices: Map<string, Choices>;
+}
+/** How somebody resolved the conflicts of a file so far. `tag` is the content they belong to. */
+export interface Choices {
+  tag: string | null;
+  list: (Decision | null)[];
+}
 
 // Repositories
 export interface Draft {
@@ -99,12 +111,7 @@ export interface Loaded {
 }
 
 interface Events {
-  question: {
-    key: number;
-    text: string;
-    /** Set when Git needs a name and a password. `fixed` means that the name is already decided. */
-    signIn: { place: string; user: string | null; fixed: boolean; refused: boolean } | null;
-  };
+  question: Question;
   menu: string;
 }
 
@@ -118,7 +125,7 @@ export interface Client {
   pickFolder?(title: string): Promise<string | null>;
   pickFolders?(title: string): Promise<string[]>;
   content?(id: number, at: string | null, file: string): Promise<ArrayBuffer>;
-  setMenu?(menus: MenuDescription[]): Promise<void>;
+  setMenu?(menus: MenuEntry[]): Promise<void>;
   on?<K extends keyof Events>(name: K, handler: (payload: Events[K]) => void): () => void;
   onDropFolders?(handler: (paths: string[]) => void, hover: (over: boolean) => void): Promise<() => void>;
   zoom?(factor: number): Promise<void>;
@@ -202,7 +209,7 @@ export interface FormConfig<V = FormValues> {
 export type Ask = <V = FormValues>(config: FormConfig<V>) => void;
 
 export interface Problem {
-  code: string | null;
+  code: ErrorCode | null;
   text: string;
 }
 
@@ -222,7 +229,7 @@ export interface ViewArgs {
   add: { pick?: () => void };
   clone: { url?: string };
   create: { path?: string; name?: string };
-  config: { repo: Repo; tab?: string };
+  config: { repo: Repo; tab?: ConfigTab };
   merge: { repo: Repo; branch: Branch; how: MergeKind };
   /** `starts` are the branches it can begin at, the current one first. A commit replaces them. */
   newBranch: { repo: Repo; commit?: Commit; starts: FormOption[]; taken: string[] };
@@ -231,8 +238,8 @@ export interface ViewArgs {
   pulls: {};
   /** Without a project it creates one. `stay` keeps open what is open now. */
   project: { project?: Project; stay?: boolean };
-  /** `setting` is a name from the list in Settings.tsx. It opens its page and marks it. */
-  settings: { tab?: string; setting?: string };
+  /** `setting` opens its page and marks it. */
+  settings: { tab?: SettingsTab; setting?: SettingName };
   shortcuts: {};
   worktrees: { repo: Repo; branch?: Branch };
 }
@@ -240,16 +247,20 @@ export type ViewName = keyof ViewArgs;
 type ViewRest<K extends ViewName> = {} extends ViewArgs[K] ? [props?: ViewArgs[K]] : [props: ViewArgs[K]];
 export type OpenView = <K extends ViewName>(name: K, ...rest: ViewRest<K>) => void;
 
+/** A dialog by its name, with the props that belong to this one. */
+export type ShownView<K extends ViewName = ViewName> = { [N in K]: { name: N; props: ViewArgs[N] } }[K];
+/** A question, or one of the dialogs. */
+export type NextDialog<K extends ViewName = ViewName> =
+  | { config: FormConfig; name?: undefined; props?: undefined }
+  | (ShownView<K> & { config?: undefined });
 /** One dialog on its way in, on screen or on its way out. */
-export interface OpenDialog {
-  key: number;
-  closing?: boolean;
-  swap?: boolean;
-  config?: FormConfig;
-  name?: ViewName;
-  props?: ViewArgs[ViewName];
-}
-export type NextDialog = Omit<OpenDialog, "key">;
+export type OpenDialog<K extends ViewName = ViewName> = NextDialog<K> & { key: number; closing?: boolean; swap?: boolean };
+/** The ones that can lie on top of the settings. */
+export type OverName = "add" | "clone" | "config" | "create" | "project";
+export type NextOver = NextDialog<OverName>;
+export type Views = { [K in ViewName]: ComponentType<ViewProps & ViewArgs[K]> };
+/** The code of all dialogs, which loads after the app. */
+export type Dialogs = typeof import("./dialogs/views");
 
 /** What the app hands to every dialog. Each one takes what it needs. */
 export interface ViewProps {
@@ -258,7 +269,6 @@ export interface ViewProps {
   ask: Ask;
   notify: Notify;
   openMenu: OpenMenu;
-  perform: Perform;
   commands: CommandMenu[];
   manage: Manage;
   added: (id: number) => Promise<void>;
@@ -274,7 +284,7 @@ export interface Manage {
   project: Project | undefined;
   repo: Repo;
   group: Repo[];
-  views: typeof import("./dialogs/views") | undefined;
+  dialogs: Dialogs | undefined;
   run: (id: string) => void;
   openRepo: (id: number) => void;
   open: (projectId: number | null, id?: number) => void;

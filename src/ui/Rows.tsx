@@ -31,7 +31,7 @@ export default function Rows({
 }: Props) {
   const own = useRef<HTMLDivElement>(null);
   const ref = boxRef ?? own;
-  const [top, setTop] = useState(() => (memory?.get(place) as number | undefined) ?? 0);
+  const [top, setTop] = useState(() => memory?.scroll.get(place) ?? 0);
   const [size, setSize] = useState(600);
   useLayoutEffect(() => {
     if (top) ref.current!.scrollTop = top;
@@ -67,7 +67,7 @@ export default function Rows({
       ref={ref}
       onScroll={(e) => {
         const next = e.currentTarget.scrollTop;
-        memory?.set(place, next);
+        memory?.scroll.set(place, next);
         setTop(next);
       }}
     >

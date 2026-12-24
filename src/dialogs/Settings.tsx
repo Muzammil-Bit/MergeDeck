@@ -2,29 +2,32 @@ import { type ComponentProps, type ComponentType, type KeyboardEvent, type React
 import { type LucideIcon, AppWindow, GitBranch, GitCommitHorizontal, FileDiff, FolderGit2, Palette, Search, ShieldCheck, X } from "lucide-react";
 import { Form, Frame, Title } from "./Dialog";
 import Projects from "./Projects";
+import { useSaving } from "./saving";
+import Shown from "./Shown";
 import { Target, useTarget } from "./target";
+import { keysOf } from "../data/keys";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
-import { homely, problem } from "../data/repo";
+import { homely } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
-import type { Client, FormConfig, Next, NextDialog, OpenDialog, ViewArgs, ViewProps } from "../types";
+import type { Client, Next, NextOver, OpenDialog, OverName, ViewArgs, ViewProps } from "../types";
 
 /** The names of all settings with this type of value. */
 type Named<T> = { [K in keyof Values]: Values[K] extends T ? K : never }[keyof Values];
 type Options<K extends keyof Values> = [value: Values[K], label: string][];
 
 interface SectionProps extends Pick<ViewProps, "client" | "act" | "openMenu" | "manage"> {
-  openOver: (next: NextDialog) => void;
+  openOver: (next: NextOver) => void;
   leave: () => void;
   /** Missing until Git answered. */
   identity: Identity | null;
   change: (changes: Partial<Identity>) => void;
 }
 
-type Tab = "appearance" | "projects" | "diffs" | "commits" | "branches" | "tools" | "confirmations";
+export type SettingsTab = "appearance" | "projects" | "diffs" | "commits" | "branches" | "tools" | "confirmations";
 interface About {
-  tab: Tab;
+  tab: SettingsTab;
   label: string;
   hint?: string;
   /** Other words people search for. */
@@ -89,10 +92,10 @@ const catalog = {
   "ask-checkout": { tab: "confirmations", label: "Checking out a commit", words: "ask before confirm detached" },
   "ask-hidden": { tab: "confirmations", label: "Committing files the filter hides", words: "ask before confirm hidden" },
 } satisfies Record<string, About>;
-type Name = keyof typeof catalog;
-const names = Object.keys(catalog) as Name[];
-const idOf = (name: Name) => "setting-" + name;
-const about = (name: Name) => {
+export type SettingName = keyof typeof catalog;
+const names = keysOf(catalog);
+const idOf = (name: SettingName) => "setting-" + name;
+const about = (name: SettingName) => {
   const { label, hint }: About = catalog[name];
   return { id: idOf(name), label, hint };
 };
@@ -151,7 +154,7 @@ function Row({ id, label, hint, children }: { id: string; label: string; hint?: 
   );
 }
 
-function Select<K extends Named<string | number> & Name>({ name, options }: { name: K; options: Options<K> }) {
+function Select<K extends Named<string | number> & SettingName>({ name, options }: { name: K; options: Options<K> }) {
   const value = useSettings()[name];
   const { id } = about(name);
   return (
@@ -215,7 +218,7 @@ function Flip({ id, label, hint, checked, onChange }: FlipProps) {
   );
 }
 
-function Switch({ name }: { name: Named<boolean> & Name }) {
+function Switch({ name }: { name: Named<boolean> & SettingName }) {
   const value = useSettings()[name];
   return <Flip {...about(name)} checked={value} onChange={(on) => setSettings({ [name]: on })} />;
 }
@@ -453,7 +456,7 @@ function Confirmations() {
   );
 }
 
-const sections: Record<Tab, [name: string, icon: LucideIcon, page: ComponentType<SectionProps>]> = {
+const sections: Record<SettingsTab, [name: string, icon: LucideIcon, page: ComponentType<SectionProps>]> = {
   appearance: ["Appearance", Palette, Appearance],
   projects: ["Projects", FolderGit2, Projects],
   diffs: ["Diffs", FileDiff, Diffs],
@@ -462,7 +465,7 @@ const sections: Record<Tab, [name: string, icon: LucideIcon, page: ComponentType
   tools: ["Apps and folders", AppWindow, Tools],
   confirmations: ["Confirmations", ShieldCheck, Confirmations],
 };
-const order = Object.keys(sections) as Tab[];
+const order = keysOf(sections);
 let last = order[0];
 
 /** What the command palette lists. */
@@ -473,7 +476,7 @@ export const settingEntries = names.map((name) => {
 });
 
 interface Hit {
-  tab: Tab;
+  tab: SettingsTab;
   id: string;
   label: string;
   note?: string;
@@ -497,9 +500,9 @@ function search(query: string, { projects, repos }: ViewProps["manage"], git: bo
   for (const p of projects) add({ tab: "projects", id: "project-" + p.id, label: p.name, note: "Project" }, "");
   for (const r of repos) add({ tab: "projects", id: "repo-" + r.id, label: r.name, note: homely(r.path) }, r.path);
   hits.sort((a, b) => a.rank - b.rank);
-  const pages = new Map<Tab, Hit[]>();
+  const pages = new Map<SettingsTab, Hit[]>();
   for (const hit of hits) pages.set(hit.tab, [...(pages.get(hit.tab) ?? []), hit]);
-  const named = ([tab]: [Tab, Hit[]]) => Number(sections[tab][0].toLowerCase().startsWith(query.trim().toLowerCase()));
+  const named = ([tab]: [SettingsTab, Hit[]]) => Number(sections[tab][0].toLowerCase().startsWith(query.trim().toLowerCase()));
   return [...pages].sort((a, b) => named(b) - named(a));
 }
 
@@ -513,16 +516,14 @@ export default function Settings({
   tab: first,
   setting,
 }: Pick<ViewProps, "client" | "act" | "openMenu" | "manage" | "close"> & ViewArgs["settings"]) {
-  const [tab, setTab] = useState(setting ? catalog[setting as Name].tab : ((first as Tab | undefined) ?? last));
+  const [tab, setTab] = useState(setting ? catalog[setting].tab : (first ?? last));
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  const [over, setOver] = useState<OpenDialog | null>(null);
+  const [over, setOver] = useState<OpenDialog<OverName> | null>(null);
   const [query, setQuery] = useState("");
   // A new object for every pick, so picking the same setting again scrolls back to it.
-  const [target, setTarget] = useState(setting ? { id: idOf(setting as Name), focus: true } : null);
+  const [target, setTarget] = useState(setting ? { id: idOf(setting), focus: true } : null);
   const [lit, setLit] = useState(false);
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -544,28 +545,25 @@ export default function Settings({
   last = tab;
   const change = (changes: Partial<Identity>) => {
     setTouched(true);
-    setError(null);
+    clear();
     setIdentity((now) => now && { ...now, ...changes });
   };
-  async function finish() {
+  const { busy, error, clear, submit } = useSaving(async () => {
+    if (!identity) return;
+    await client.git("saveIdentity", {
+      identity: {
+        ...identity,
+        name: identity.name.trim(),
+        email: identity.email.trim(),
+        defaultBranch: identity.defaultBranch.trim(),
+      },
+    });
+  }, close);
+  function finish() {
     if (busy) return;
     // What cannot be saved must not lock anybody in.
     if (!touched || !identity || error) return close();
-    setBusy(true);
-    try {
-      await client.git("saveIdentity", {
-        identity: {
-          ...identity,
-          name: identity.name.trim(),
-          email: identity.email.trim(),
-          defaultBranch: identity.defaultBranch.trim(),
-        },
-      });
-      close();
-    } catch (e) {
-      setError(problem(e).text);
-      setBusy(false);
-    }
+    void submit();
   }
   const results = query.trim() ? search(query, manage, !!identity) : null;
   const find = (text: string) => {
@@ -577,7 +575,7 @@ export default function Settings({
     setTab(hit.tab);
     setTarget({ id: hit.id, focus });
   };
-  const turn = (to: Tab) => {
+  const turn = (to: SettingsTab) => {
     setTab(to);
     setTarget(null);
   };
@@ -601,14 +599,13 @@ export default function Settings({
     if (e.target === field && step < 0) return;
     const next = at < 0 && !results ? items[order.indexOf(tab)] : at + step < 0 ? field : items[at + step];
     next?.focus();
-    if (next?.dataset.tab) turn(next.dataset.tab as Tab);
+    const page = order.find((tab) => tab === next?.dataset.tab);
+    if (page) turn(page);
   }
   const [title, , Section] = sections[tab];
-  const openOver = (next: NextDialog) => setOver({ key: performance.now(), ...next });
-  // Only "add", "create", "clone", "config" and "project" open from here. All of them take these props.
-  const Over = (over?.name ? manage.views![over.name] : Form) as ComponentType<
-    Pick<ViewProps, "client" | "perform" | "added" | "close" | "manage"> & { config?: FormConfig }
-  >;
+  const openOver = (next: NextOver) => setOver({ key: performance.now(), ...next });
+  const closeOver = (next: Next) =>
+    next && next.title ? openOver({ config: next }) : setOver((now) => (now?.key === over?.key ? now && { ...now, closing: true } : now));
   return (
     <Frame close={finish} look="prefs" initialFocus={() => !target}>
       <nav ref={nav} onKeyDown={keys}>
@@ -710,18 +707,13 @@ export default function Settings({
       </div>
       {over && (
         <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
-          <Over
-            key={over.key}
-            client={client}
-            config={over.config}
-            perform={act.perform}
-            added={manage.added}
-            manage={manage}
-            {...over.props}
-            close={(next: Next) =>
-              next && next.title ? openOver({ config: next }) : setOver((now) => (now?.key === over.key ? { ...now, closing: true } : now))
-            }
-          />
+          {over.config ? (
+            <Form key={over.key} config={over.config} client={client} close={closeOver} />
+          ) : (
+            manage.dialogs && (
+              <Shown key={over.key} views={manage.dialogs.views} view={over} given={{ client, act, manage, added: manage.added, close: closeOver }} />
+            )
+          )}
         </Presence>
       )}
     </Frame>

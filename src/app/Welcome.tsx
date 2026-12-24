@@ -1,19 +1,15 @@
-import { type ComponentType, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Hero } from "../ui/Empty";
 import { nameOf, problem } from "../data/repo";
+import { mac } from "../data/platform";
 import { Presence } from "../ui/presence";
-import type { Client, ViewArgs, ViewProps } from "../types";
+import { loadDialogs } from "./dialogs";
+import Shown from "../dialogs/Shown";
+import type { Client, Dialogs, ShownView } from "../types";
 
 // Only these can open before there is a repository.
-type Opened = "add" | "clone" | "create";
-interface Dialog {
-  key: number;
-  name: Opened;
-  props?: ViewArgs[Opened];
-  closing?: boolean;
-}
-
-const load = () => import("../dialogs/views");
+type View = ShownView<"add" | "clone" | "create">;
+type Opened = View & { key: number; closing?: boolean };
 
 export default function Welcome({
   client,
@@ -27,26 +23,25 @@ export default function Welcome({
   loadError?: string;
 }) {
   const [error, setError] = useState(loadError);
-  const [views, setViews] = useState<Awaited<ReturnType<typeof load>>>();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const show = (name: Opened, props?: ViewArgs[Opened]) =>
-    load().then((loaded) => {
-      setViews(loaded);
-      setDialog({ key: performance.now(), name, props });
+  const [dialogs, setDialogs] = useState<Dialogs>();
+  const [dialog, setDialog] = useState<Opened | null>(null);
+  const show = (view: View) =>
+    loadDialogs().then((loaded) => {
+      setDialogs(loaded);
+      setDialog({ key: performance.now(), ...view });
     });
-  const mac = navigator.platform.startsWith("Mac");
   async function add(path: string) {
     try {
       await onAdded(await client.git("addRepository", { path }));
     } catch (e) {
-      const { text } = problem(e);
-      if (text.includes("inside an existing Git")) await show("create", { path, name: nameOf(path) });
+      const { code, text } = problem(e);
+      if (code === "plain") await show({ name: "create", props: { path, name: nameOf(path) } });
       else setError(text);
     }
   }
   function open() {
     setError("");
-    show("add");
+    show({ name: "add", props: {} });
   }
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
@@ -72,7 +67,6 @@ export default function Welcome({
     return () => void stop.then((end) => end());
   }, []);
   const close = () => setDialog((now) => now && { ...now, closing: true });
-  const View = dialog && (views![dialog.name] as ComponentType<Pick<ViewProps, "client" | "close" | "added">>);
   return (
     <main className="welcome">
       <div className="welcome-drag" data-tauri-drag-region="" />
@@ -96,10 +90,10 @@ export default function Welcome({
           >
             <span>Open repository</span>
           </button>
-          <button className="sample-button" onClick={() => show("clone")}>
+          <button className="sample-button" onClick={() => show({ name: "clone", props: {} })}>
             Clone repository
           </button>
-          <button className="sample-button" onClick={() => show("create")}>
+          <button className="sample-button" onClick={() => show({ name: "create", props: {} })}>
             Create repository
           </button>
         </>
@@ -109,9 +103,9 @@ export default function Welcome({
       </button>
       {error && <p role="alert">{error}</p>}
       <small>The sample stays inside Merge Deck and never touches your files.</small>
-      {View && (
+      {dialog && dialogs && (
         <Presence value={{ closing: dialog.closing, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
-          <View key={dialog.key} client={client} close={close} added={onAdded} {...dialog.props} />
+          <Shown key={dialog.key} views={dialogs.views} view={dialog} given={{ client, close, added: onAdded }} />
         </Presence>
       )}
     </main>

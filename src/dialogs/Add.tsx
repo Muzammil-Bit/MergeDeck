@@ -4,13 +4,14 @@ import { Finder, Option } from "../ui/Finder";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
 import { guessName, homely, nameOf, parentOf, problem } from "../data/repo";
+import { mac } from "../data/platform";
 import { Frame, Title } from "./Dialog";
-import { Clone, Create } from "./views";
+import Clone from "./Clone";
+import Create from "./Create";
 import type { Folders } from "../data/api";
 import type { Manage, ViewArgs, ViewProps } from "../types";
 
 const LIMIT = 200;
-const mac = navigator.platform.startsWith("Mac");
 const isAddress = (text: string) => /^(https?|ssh|git|file):|^[\w.-]+@[\w.-]+:/.test(text);
 
 /** What is in the folder that was typed. */
@@ -90,8 +91,8 @@ export default function Add({
       await added(await client.git("addRepository", { path }));
       close();
     } catch (e) {
-      const { text } = problem(e);
-      if (text.includes("inside an existing Git")) setFollow({ name: "create", props: { path, name: nameOf(path) } });
+      const { code, text } = problem(e);
+      if (code === "plain") setFollow({ name: "create", props: { path, name: nameOf(path) } });
       else setError(text);
     }
     setBusy(false);

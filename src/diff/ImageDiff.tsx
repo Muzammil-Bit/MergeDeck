@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loading } from "../ui/Steady";
 import { problem } from "../data/repo";
+import { keysOf } from "../data/keys";
 import type { Client } from "../types";
 
 /** A picture in the working folder, or in the commit `at`. */
@@ -106,9 +107,9 @@ export default function ImageDiff({
     <div className="pictures">
       {both && (
         <div className="modes" role="tablist" aria-label="Compare pictures">
-          {(Object.entries(modes) as [Mode, string][]).map(([key, label]) => (
+          {keysOf(modes).map((key) => (
             <button key={key} role="tab" aria-selected={mode === key} onClick={() => setMode(key)}>
-              {label}
+              {modes[key]}
             </button>
           ))}
         </div>

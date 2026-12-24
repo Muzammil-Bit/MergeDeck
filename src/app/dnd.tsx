@@ -11,6 +11,7 @@ import {
   type ClientRect,
   type CollisionDetection,
   type DraggableSyntheticListeners,
+  type Over,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
 import type { DragData, Zone } from "../types";
@@ -64,17 +65,21 @@ export function Dnd({
   });
 }
 
+/** What an item said about itself in `Dnd`. The library itself does not know the type. */
+export const dataOf = (item: Pick<Active | Over, "data"> | null | undefined) => item?.data.current as DragData | undefined;
+
 // Which part of a pane a point is over: an edge splits, the middle replaces.
 export function zoneAt(point: Point | null, rect: ClientRect | null | undefined): Zone {
   if (!point || !rect?.width || !rect?.height) return "center";
   const x = (point.x - rect.left) / rect.width,
     y = (point.y - rect.top) / rect.height;
-  const [zone, d] = (Object.entries({
-    left: x,
-    right: 1 - x,
-    top: y,
-    bottom: 1 - y,
-  }) as [Zone, number][]).sort((a, b) => a[1] - b[1])[0];
+  const edges: [Zone, number][] = [
+    ["left", x],
+    ["right", 1 - x],
+    ["top", y],
+    ["bottom", 1 - y],
+  ];
+  const [zone, d] = edges.sort((a, b) => a[1] - b[1])[0];
   return d < 0.18 ? zone : "center";
 }
 
@@ -114,9 +119,9 @@ export const underPoint: CollisionDetection = ({
 }) => {
   const p = pointerCoordinates ?? keyPoint ?? center(collisionRect);
   // Commits drop onto commits and the branch button, repositories onto panes.
-  const commit = active.data.current?.type === "commit";
+  const commit = dataOf(active)?.type === "commit";
   return droppableContainers
-    .filter((c) => (c.data.current?.type === "pane") !== commit)
+    .filter((c) => (dataOf(c)?.type === "pane") !== commit)
     .flatMap((c) => {
       const r = droppableRects.get(c.id);
       return r ? [{ c, r }] : [];
@@ -152,7 +157,7 @@ const snapToSpots: KeyboardCoordinateGetter = (event, { context }) => {
   let best: Point | undefined,
     score = Infinity;
   for (const c of droppableContainers.getEnabled()) {
-    if (c.data.current?.type !== "pane") continue;
+    if (dataOf(c)?.type !== "pane") continue;
     const r = droppableRects.get(c.id);
     if (!r) continue;
     for (const [fx, fy] of spots) {

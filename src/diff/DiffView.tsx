@@ -6,7 +6,7 @@ import { Loading } from "../ui/Steady";
 import ImageDiff, { type Pictures, isPicture } from "./ImageDiff";
 import { problem, short } from "../data/repo";
 import { rowHeight, setSettings, useSettings } from "../data/settings";
-import type { View } from "../data/api";
+import type { Patch, Range, View } from "../data/api";
 import type { Client, Memory, OpenMenu, Problem } from "../types";
 import { type Coloured, type Rules, type Token, languageOf, pieces, tokenize } from "./highlight";
 import {
@@ -25,11 +25,10 @@ import {
   type Fold,
   type Hit,
   type Parsed,
-  type Patch,
-  type Range,
 } from "./model";
 
 /** A patch that went through `parse`. */
+/** Parsed once and kept that way. */
 type Ready = Patch & { parsed: Parsed };
 
 /** Where a patch comes from. The key names it in the cache. */
@@ -76,7 +75,7 @@ export function usePatch({ client, source, generation, view }: { client: Client;
         const patch: Ready =
           same && String(known.staged) === String(found.staged)
             ? known
-            : { ...found, parsed: same ? known.parsed : (found.parsed ?? parse(found.raw)) };
+            : { ...found, parsed: same ? known.parsed : parse(found.raw) };
         cache.put(key, patch, generation, patch.raw.length);
         if (active) setState({ key, patch, read: generation });
       },

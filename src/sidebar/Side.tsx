@@ -1,10 +1,12 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { Archive, Ellipsis, Layers, Search, SquareArrowRight, SquareDot, SquareMinus, SquarePen, SquarePlus, TriangleAlert, UserPlus, X } from "lucide-react";
+import { Archive, Ellipsis, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
+import { FileName, Kind, mark } from "../ui/File";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
+import { type Selection, useSelection } from "../data/selection";
 import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
-import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, kindOf, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, showKey } from "../app/commands";
 import { editorName, showDate, fullDate, useEditorName, useSettings } from "../data/settings";
@@ -23,7 +25,6 @@ import type {
   PickBranch,
   Repo,
   SharedDraft,
-  Stash,
   Status,
   Update,
 } from "../types";
@@ -56,17 +57,6 @@ interface Props {
   /** Where the dragged commits would land. */
   hint: Drop | null;
   memory: Memory;
-}
-
-/** What the side column highlights. Without anything, `empty` and `why` tell the reason. */
-export interface Selection {
-  files?: Change[];
-  file?: Change;
-  commit?: Commit;
-  commits?: Commit[];
-  stash?: Stash;
-  empty?: string | null;
-  why?: "unborn" | "log" | "search" | "track" | "even" | "stash" | "error" | "filter" | "clean";
 }
 
 // Parts of the side column that are only there once the repository was read.
@@ -108,59 +98,6 @@ export function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number;
       {ahead > 0 && <span title={plural(ahead, "commit") + " to push"}>↑{ahead}</span>}
       {changes > 0 && <b title={plural(changes, "changed file")}>{changes}</b>}
     </span>
-  );
-}
-
-export function Path({ name }: { name: string }) {
-  const cut = name.lastIndexOf("/", name.length - 2) + 1;
-  return (
-    <span className="path">
-      <i>{name.slice(0, cut)}</i>
-      <span>{name.slice(cut)}</span>
-    </span>
-  );
-}
-
-// Shows why a row is in the list.
-function mark(text: string, find: string): ReactNode {
-  const at = find ? text.toLowerCase().indexOf(find.toLowerCase()) : -1;
-  if (at < 0) return text;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark>{text.slice(at, at + find.length)}</mark>
-      {text.slice(at + find.length)}
-    </>
-  );
-}
-
-/** In a list the name comes first, because that is what people look for. */
-export function FileName({ name, find = "" }: { name: string; find?: string }) {
-  const cut = name.lastIndexOf("/", name.length - 2) + 1;
-  return (
-    <span className="path first">
-      <span>{mark(name.slice(cut), find)}</span>
-      {cut > 0 && <i>{mark(name.slice(0, cut - 1), find)}</i>}
-    </span>
-  );
-}
-
-const symbols = {
-  Modified: SquareDot,
-  New: SquarePlus,
-  Deleted: SquareMinus,
-  Renamed: SquareArrowRight,
-  Conflict: TriangleAlert,
-};
-
-/** What happened to a file. The shapes differ too, so nobody has to tell the colours apart. */
-export function Kind({ code }: { code: string }) {
-  const kind = kindOf(code);
-  const Symbol = symbols[kind];
-  return (
-    <em className={kind.toLowerCase()} role="img" aria-label={kind} title={kind}>
-      <Symbol />
-    </em>
   );
 }
 
@@ -1301,53 +1238,6 @@ function Stashes({
 // The pane says the rest, so a long error is not shown twice.
 const brief = ({ empty, why }: Selection): ReactNode =>
   why === "error" ? "Can’t read this repository" : why === "log" ? "Can’t read the history" : (empty ?? <span className="late">Loading…</span>);
-
-// What the side column highlights and the repository's pane displays.
-export function selection(repo: Repo): Selection {
-  const { status, error, log, compare, search, track } = repo;
-  if (repo.tab === "history") {
-    if (status?.unborn) return { empty: "No commits yet", why: "unborn" };
-    if (log?.error) return { empty: log.error, why: "log" };
-    if (!log) return { empty: null };
-    const commit = log.commits.find((c) => c.hash === repo.hash) ?? log.commits[0];
-    if (!commit)
-      return {
-        why: search ? "search" : track ? "track" : compare ? "even" : "unborn",
-        empty:
-          search || track
-            ? "No commits found"
-            : compare
-              ? compare.side === "behind"
-                ? `Nothing new on ${compare.name}`
-                : `Everything is on ${compare.name}`
-              : "No commits yet",
-      };
-    const chosen = new Set(repo.hashes);
-    const commits = log.commits.filter((c) => chosen.has(c.hash));
-    return { commit, commits: commits.length > 1 && commits.includes(commit) ? commits : [commit] };
-  }
-  if (repo.tab === "stash") {
-    if (!repo.stashes) return { empty: null };
-    const stash = repo.stashes.find((s) => s.hash === repo.stash) ?? repo.stashes[0];
-    return stash ? { stash } : { empty: "No stashes", why: "stash" };
-  }
-  if (error) return { empty: error, why: "error" };
-  if (!status) return { empty: null };
-  const { files } = status;
-  const text = repo.filter?.trim().toLowerCase();
-  const shown = text ? files.filter((f) => f.name.toLowerCase().includes(text)) : files;
-  const file = shown.find((f) => f.name === repo.file) ?? shown[0];
-  if (file) return { files, file, empty: null };
-  return files.length ? { files, empty: "No files match", why: "filter" } : { files, empty: "No local changes", why: "clean" };
-}
-
-export const useSelection = (repo: Repo) => {
-  const { tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash } = repo;
-  return useMemo(
-    () => selection(repo),
-    [tab, status, error, file, filter, log, hash, hashes, compare, search, track, stashes, stash],
-  );
-};
 
 export default function Side(props: Props) {
   const { repos, repo, visible, open, beside, all, setAll, showTab, update, act, openMenu, repoMenu } = props;

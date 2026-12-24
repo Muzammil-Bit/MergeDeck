@@ -3,14 +3,15 @@ import { Columns2, X } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import Empty from "../ui/Empty";
 import Vacant from "./Vacant";
+import { FileName, Kind, Path } from "../ui/File";
 import Rows from "../ui/Rows";
 import { Loading, Steady } from "../ui/Steady";
 import { Dnd } from "../app/dnd";
-import { FileName, Kind, Path, useSelection } from "../sidebar/Side";
 import { Benchmark } from "./benchmark";
 import ConflictView from "./ConflictView";
 import DiffView, { DiffOptions } from "./DiffView";
 import { targetOf } from "../app/actions";
+import { useSelection } from "../data/selection";
 import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "../data/repo";
 import { editorName, fullDate, useEditorName } from "../data/settings";
 import type { Change, Details, Side, Status, Touched } from "../data/api";
@@ -245,14 +246,14 @@ function Files({
   about?: (value: FileList) => ReactNode;
 }) {
   const { value, error } = useFiles(client, id, load);
-  const [name, setName] = useState(() => focus ?? (memory.get(id) as string | undefined));
+  const [name, setName] = useState(() => focus ?? memory.files.get(id));
   const [whole, setWhole] = useState(false);
   const files = value?.files ?? [];
   const at = Math.max(0, files.findIndex((f) => f.name === name));
   const file: Touched | undefined = files[at];
   const setFinding = (finding: string | null) => update(repo.id, { finding });
   const choose = (file: Touched) => {
-    memory.set(id, file.name);
+    memory.files.set(id, file.name);
     setName(file.name);
   };
   const adds = files.reduce((n, f) => n + (f.adds ?? 0), 0);

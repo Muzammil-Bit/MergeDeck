@@ -1,6 +1,7 @@
 //! Patches for the viewer, and staging or discarding single lines of them.
+use crate::check::{inside, valid_hash};
 use crate::git::{
-    Change, LIMIT, Login, Options, R, TOO_LARGE, bytes, run, run_login, run_with, status_of,
+    Change, LIMIT, Login, Options, R, bytes, run, run_login, run_with, status_of, too_large,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -12,6 +13,7 @@ use std::{
 
 /// How the viewer wants to see a patch.
 #[derive(Deserialize, Default, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default)]
 pub struct View {
     /// Hide changes that only touch whitespace.
@@ -26,6 +28,7 @@ pub struct View {
 pub type Ranges = Vec<(u32, u32)>;
 
 #[derive(Serialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Patch {
     pub raw: String,
     pub tag: String,
@@ -33,19 +36,24 @@ pub struct Patch {
     pub staged: Ranges,
     /// Old and new size of a binary file.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub sizes: Option<[Option<u64>; 2]>,
 }
 
 /// What the interface knows about a changed file, which saves asking Git again.
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Target {
     pub name: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional))]
     pub from: Option<String>,
     pub code: String,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub staged: bool,
     #[serde(default)]
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub unstaged: bool,
 }
 
@@ -62,21 +70,6 @@ impl From<&Change> for Target {
 }
 
 const LARGE: u64 = 64 * LIMIT;
-
-pub fn inside(name: &str) -> R {
-    let normal = |c| matches!(c, std::path::Component::Normal(_));
-    if name.is_empty() || !Path::new(name).components().all(normal) {
-        return Err("Invalid file path".into());
-    }
-    Ok(())
-}
-
-pub fn valid_hash(id: &str) -> R {
-    if matches!(id.len(), 40 | 64) && id.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Ok(());
-    }
-    Err("Choose a commit".into())
-}
 
 pub fn empty_tree(root: &Path) -> R<String> {
     let options = Options {
@@ -125,7 +118,7 @@ fn working(root: &Path, file: &Target, unborn: bool, view: View) -> R<Vec<u8>> {
     if file.code == "?" {
         let size = std::fs::metadata(root.join(name)).map_or(0, |m| m.len());
         if size > if view.large { LARGE } else { LIMIT } {
-            return Err(TOO_LARGE.into());
+            return Err(too_large());
         }
         return diff(root, view, &["--no-index"], &["/dev/null", name]);
     }
@@ -388,7 +381,7 @@ pub fn content(root: &Path, at: Option<&str>, file: &str) -> R<Vec<u8>> {
         let path = root.join(file);
         let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
         if size > LARGE {
-            return Err(TOO_LARGE.into());
+            return Err(too_large());
         }
         return std::fs::read(path).map_err(|e| e.to_string());
     };

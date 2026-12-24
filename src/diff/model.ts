@@ -1,3 +1,4 @@
+import type { Range } from "../data/api";
 import type { Coloured } from "./highlight";
 
 // Store offsets and line numbers. Only the visible slice becomes individual strings.
@@ -10,20 +11,6 @@ export const CONTEXT = 0,
   BLANK = 5;
 
 const range = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)/;
-
-export type Range = [from: number, to: number];
-
-/** What Rust answers with for one file. */
-export interface Patch {
-  raw: string;
-  tag: string;
-  /** The changed lines that are staged. */
-  staged: Range[];
-  /** Old and new size of a binary file. */
-  sizes?: [before: number | null, after: number | null];
-  /** Added here, so a patch is only parsed once. */
-  parsed?: Parsed;
-}
 
 export interface Hunk {
   row: number;

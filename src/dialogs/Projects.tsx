@@ -4,8 +4,9 @@ import { Art, NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
 import { homely, problem } from "../data/repo";
 import { many, projectRemoval } from "./Project";
+import type { ConfigTab } from "./Config";
 import { Target, useTarget } from "./target";
-import type { MenuItems, NextDialog, OpenMenu, Project, Repo, ViewArgs, ViewProps } from "../types";
+import type { MenuItems, NextOver, OpenMenu, Project, Repo, ViewProps } from "../types";
 
 function Heading({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -69,7 +70,7 @@ export default function Projects({
   manage,
   openOver,
   leave,
-}: Pick<ViewProps, "client" | "act" | "openMenu" | "manage"> & { openOver: (next: NextDialog) => void; leave: () => void }) {
+}: Pick<ViewProps, "client" | "act" | "openMenu" | "manage"> & { openOver: (next: NextOver) => void; leave: () => void }) {
   const { projects, repos, project: current } = manage;
   const { sample } = client;
   const target = useContext(Target);
@@ -98,14 +99,14 @@ export default function Projects({
     leave();
   };
 
-  const edit = (project?: Project) => openOver({ name: "project", props: { project, stay: true } satisfies ViewArgs["project"] });
+  const edit = (project?: Project) => openOver({ name: "project", props: { project, stay: true } });
 
   const locate = (r: Repo) =>
     attempt(async () => {
       const path = await client.pickFolder?.(`Where is ${r.name} now?`);
       if (path) await manage.moveTo(r.id, path);
     });
-  const configure = (r: Repo, tab?: string) => openOver({ name: "config", props: { repo: r, tab } satisfies ViewArgs["config"] });
+  const configure = (r: Repo, tab?: ConfigTab) => openOver({ name: "config", props: { repo: r, tab } });
 
   const projectMenu = (p: Project): MenuItems => [
     { text: "Open", off: p === current, run: () => go(() => manage.open(p.id)) },
@@ -168,9 +169,9 @@ export default function Projects({
               className="plain"
               onClick={(e) =>
                 openMenu(e, [
-                  { text: "Add from this computer…", run: () => openOver({ name: "add" }) },
-                  { text: "Clone…", run: () => openOver({ name: "clone" }) },
-                  { text: "Create…", run: () => openOver({ name: "create" }) },
+                  { text: "Add from this computer…", run: () => openOver({ name: "add", props: {} }) },
+                  { text: "Clone…", run: () => openOver({ name: "clone", props: {} }) },
+                  { text: "Create…", run: () => openOver({ name: "create", props: {} }) },
                 ])
               }
             >

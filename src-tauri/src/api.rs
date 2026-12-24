@@ -3,6 +3,7 @@ use crate::{
     avatar,
     branches::{self, Switch, Sync},
     changes::{self, CommitOptions, Ignore},
+    check,
     conflict::{self, Choice, Finish, Operation, Side},
     diff::{self, Ranges, Target, View},
     git::{self, R},
@@ -17,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(
     tag = "cmd",
     content = "args",
@@ -30,6 +32,7 @@ pub enum Call {
         projects: Vec<Project>,
     },
     SaveSettings {
+        #[cfg_attr(test, ts(type = "import(\"./settings\").Settings"))]
         settings: serde_json::Value,
     },
     AddRepository {
@@ -371,7 +374,9 @@ pub enum Call {
 
 /// Everything the interface shows about a repository without opening it.
 #[derive(Serialize)]
-struct Overview {
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "Status"))]
+pub struct Overview {
     #[serde(flatten)]
     snapshot: git::Snapshot,
     remotes: Vec<setup::Remote>,
@@ -408,7 +413,7 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
     let inside = |id, file: Option<&String>| {
         let root = at(id)?;
         match file {
-            Some(file) => diff::inside(file).map(|_| root.join(file)),
+            Some(file) => check::inside(file).map(|_| root.join(file)),
             None => Ok(root),
         }
     };

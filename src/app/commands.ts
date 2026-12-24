@@ -1,9 +1,9 @@
 import { commitPlan, hostOf, isBusy, syncPlan, tracking, webAddress } from "../data/repo";
+import { mac } from "../data/platform";
 import { editorName, getSettings, setSettings } from "../data/settings";
 import type { Change } from "../data/api";
 import type { Act, OpenView, PickBranch, Repo, TopMenu, Update } from "../types";
 
-const mac = navigator.platform.startsWith("Mac");
 /** The key that starts most shortcuts, as the browser names it. */
 export const commandKey = mac ? "Meta" : "Control";
 

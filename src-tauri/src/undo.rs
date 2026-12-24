@@ -1,6 +1,7 @@
 //! Takes back what somebody discarded, dropped or reset by mistake.
 use crate::changes;
-use crate::diff::{inside, store, valid_hash};
+use crate::check::{inside, valid_hash};
+use crate::diff::store;
 use crate::git::{Options, R, bytes, run, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::Path};
@@ -15,6 +16,8 @@ pub struct Saved {
 
 /// How the files were before and right after they were discarded.
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(type = "object"))]
 pub struct Undo {
     before: Vec<Saved>,
     after: Vec<Saved>,

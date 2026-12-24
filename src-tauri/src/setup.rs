@@ -8,6 +8,8 @@ fn write(path: PathBuf, text: &str) -> R {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "NewRepository"))]
 #[serde(rename_all = "camelCase")]
 pub struct New {
     pub path: PathBuf,
@@ -85,18 +87,21 @@ pub fn clone(url: &str, path: &Path, branch: &str) -> R<PathBuf> {
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Remote {
     pub name: String,
     pub url: String,
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Person {
     pub name: String,
     pub email: String,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Config {
     remotes: Vec<Remote>,
     ignore: String,
@@ -107,6 +112,7 @@ pub struct Config {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Lfs {
     installed: bool,
     /// The filters are set up for this user.
@@ -182,6 +188,7 @@ pub fn config(root: &Path) -> R<Config> {
 }
 
 #[derive(Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct NewConfig {
     remotes: Vec<Remote>,
     ignore: String,
@@ -252,6 +259,7 @@ fn save_remotes(root: &Path, old: &[Remote], new: &NewConfig) -> R {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
     #[serde(flatten)]

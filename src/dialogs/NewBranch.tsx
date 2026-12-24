@@ -1,30 +1,22 @@
-import { type SyntheticEvent, useState } from "react";
+import { useState } from "react";
 import { GitBranchPlus, X } from "lucide-react";
 import { Frame, Title } from "./Dialog";
-import { problem } from "../data/repo";
+import { useSaving } from "./saving";
 import type { ViewArgs, ViewProps } from "../types";
 
 // The name is the only thing to think about, so everything else stays small.
 export default function NewBranch({ act, repo, commit, starts, taken, close }: Pick<ViewProps, "act" | "close"> & ViewArgs["newBranch"]) {
   const [name, setName] = useState("");
   const [base, setBase] = useState(starts[0].value);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const exists = taken.includes(name);
-  async function create(e: SyntheticEvent) {
-    e.preventDefault();
-    if (busy || !name || exists) return;
-    setBusy(true);
-    setError(null);
-    try {
+  const { busy, error, clear, submit } = useSaving(
+    async () => {
       const blocked = await act.switchTo([repo.id], name, { create: true, base: commit?.hash ?? (base || null) });
       if (blocked.length) throw blocked[0].reason;
-      close();
-    } catch (e) {
-      setError(problem(e).text);
-      setBusy(false);
-    }
-  }
+    },
+    close,
+    !!name && !exists,
+  );
   const dismiss = () => !busy && close();
   return (
     <Frame look="new-branch" close={dismiss}>
@@ -35,7 +27,7 @@ export default function NewBranch({ act, repo, commit, starts, taken, close }: P
           <X />
         </button>
       </header>
-      <form onSubmit={create}>
+      <form onSubmit={submit}>
         <input
           aria-label="Branch name"
           placeholder="feature/new-idea"
@@ -46,7 +38,7 @@ export default function NewBranch({ act, repo, commit, starts, taken, close }: P
           // Git allows no spaces, so they turn into dashes while typing.
           onChange={(e) => {
             setName(e.target.value.trimStart().replace(/\s+/g, "-"));
-            setError(null);
+            clear();
           }}
         />
         {(exists || error) && <p role="alert">{exists ? `${name} already exists.` : error}</p>}

@@ -48,6 +48,7 @@ import Avatar from "../ui/Avatar";
 import { Finder, Option } from "../ui/Finder";
 import { flat, showKey } from "../app/commands";
 import { branchOf } from "../data/repo";
+import { useBranches } from "../data/branches";
 import { Frame, Title } from "./Dialog";
 import { settingEntries } from "./Settings";
 import type { Branch, ViewProps } from "../types";
@@ -154,14 +155,8 @@ export function score(name: string, words: string[]) {
 export default function Palette({ client, act, close, commands, manage }: Pick<ViewProps, "client" | "act" | "close" | "commands" | "manage">) {
   const { repo, group, repos, projects } = manage;
   const [query, setQuery] = useState("");
-  const [branches, setBranches] = useState<Branch[]>([]);
-  useEffect(() => {
-    let active = true;
-    client.git("branches", { id: repo.id }).then((found) => active && setBranches(found.list), () => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  // Known already most of the time, because the branch menu reads them, too.
+  const branches = useBranches(client, [repo])?.get(repo.id)?.list ?? [];
 
   // The choice runs once the palette is gone, so it cannot take the focus back from what opens next.
   const chosen = useRef<(() => unknown) | null>(null);

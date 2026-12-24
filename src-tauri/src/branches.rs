@@ -1,26 +1,31 @@
 //! Branches, remotes and worktrees.
 use crate::changes;
+use crate::check::valid_hash;
 use crate::conflict::settle;
-use crate::diff::valid_hash;
-use crate::git::{Login, Options, R, run, run_login, run_with, status};
+use crate::git::{Code, Login, Options, R, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Branch {
     pub name: String,
     /// The remote it lives on. Local branches have none.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub remote: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub upstream: Option<String>,
     pub time: u64,
     /// The folder that has it checked out.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
     pub folder: Option<String>,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Branches {
     pub main: Option<String>,
     pub list: Vec<Branch>,
@@ -110,18 +115,23 @@ pub fn commit_of(root: &Path, name: &str) -> R<String> {
 }
 
 #[derive(Deserialize, Default)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(default)]
 pub struct Switch {
     pub branch: String,
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub create: bool,
     /// Where a new branch starts. Without it, at the current commit.
+    #[cfg_attr(test, ts(optional = nullable))]
     pub base: Option<String>,
     /// Put local changes aside first.
+    #[cfg_attr(test, ts(optional, as = "Option<_>"))]
     pub stash: bool,
 }
 
 /// Why one repository cannot follow a branch switch.
 #[derive(Serialize, Debug)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Blocked {
     pub id: usize,
     pub reason: String,
@@ -381,6 +391,8 @@ fn check_remote(root: &Path, remote: &str) -> R {
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "SyncAction"))]
 #[serde(rename_all = "camelCase")]
 pub enum Sync {
     Fetch,
@@ -406,7 +418,7 @@ pub fn sync(root: &Path, action: Sync, remote: &str, branch: &str, silent: bool)
         run_with(root, args, options).map_err(|e| {
             let any = |words: &[&str]| words.iter().any(|w| e.contains(w));
             if any(&["non-fast-forward", "fetch first", "stale info"]) {
-                format!("[behind] {e}")
+                Code::Behind.with(&e)
             } else if any(&[
                 "Authentication failed",
                 "Permission denied",
@@ -414,7 +426,7 @@ pub fn sync(root: &Path, action: Sync, remote: &str, branch: &str, silent: bool)
                 "could not read Password",
                 "Host key verification failed",
             ]) {
-                format!("[auth] {e}")
+                Code::Auth.with(&e)
             } else {
                 e
             }
@@ -452,6 +464,7 @@ pub fn sync(root: &Path, action: Sync, remote: &str, branch: &str, silent: bool)
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Comparison {
     pub hash: String,
     pub ahead: usize,
@@ -528,6 +541,7 @@ pub fn rebase(root: &Path, onto: &str) -> R {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Worktree {
     pub path: PathBuf,
     pub branch: Option<String>,
@@ -589,7 +603,7 @@ pub fn remove_worktree(root: &Path, path: &str, force: bool) -> R {
     args.extend(["--", path]);
     run_login(root, &args).map(drop).map_err(|e| {
         if e.contains("use --force") {
-            format!("[dirty] {e}")
+            Code::Dirty.with(&e)
         } else {
             e
         }

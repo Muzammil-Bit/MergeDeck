@@ -2,12 +2,12 @@ import { Component, type ReactNode } from "react";
 
 /** Without this, one broken view would leave an empty window behind. */
 export default class Boundary extends Component<{ report: (text: string) => void; children: ReactNode }, { broken: boolean }> {
-  state = { broken: false };
+  override state = { broken: false };
   static getDerivedStateFromError = () => ({ broken: true });
-  componentDidCatch(error: Error, info: { componentStack?: string | null }) {
+  override componentDidCatch(error: Error, info: { componentStack?: string | null }) {
     this.props.report(`${error.stack ?? error}${info.componentStack ?? ""}`);
   }
-  render() {
+  override render() {
     if (!this.state.broken) return this.props.children;
     return (
       <div className="empty" role="alert">

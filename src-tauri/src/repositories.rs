@@ -9,6 +9,7 @@ use std::{
 
 /// A named group of repositories that are worked on together.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Project {
     pub id: usize,
     pub name: String,
@@ -17,13 +18,17 @@ pub struct Project {
 
 /// Everything the interface needs to start.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Loaded {
     repos: Vec<Option<Known>>,
     projects: Vec<Project>,
+    #[cfg_attr(test, ts(type = "import(\"./api\").SavedSettings | null"))]
     settings: serde_json::Value,
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "KnownPath"))]
 struct Known {
     path: PathBuf,
     missing: bool,
@@ -154,6 +159,7 @@ impl Repositories {
 
 /// The folders in a folder, for finding a repository by typing.
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 pub struct Folders {
     path: String,
     /// The folder above, written the way it can be typed.
@@ -164,6 +170,7 @@ pub struct Folders {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
 struct Folder {
     name: String,
     repo: bool,
