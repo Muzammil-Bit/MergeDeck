@@ -97,7 +97,7 @@ export default function BranchMenu({
     openMenu(e, [
       !isCurrent && { text: `Merge into ${current}…`, run: then(() => act.merge(repo, branch)) },
       !isCurrent && { text: `Rebase ${current} onto it…`, run: then(() => act.merge(repo, branch, "rebase")) },
-      !isCurrent && { text: "Compare", run: then(() => act.compare(repo, branch)) },
+      !isCurrent && { text: "Compare", off: client.sample, run: then(() => act.compare(repo, branch)) },
       null,
       !branch.remote && { text: "Rename…", run: then(() => act.renameBranch(repo, branch)) },
       !isCurrent && !branch.folder && { text: "Open in a new worktree…", run: then(() => openWorktree(repo, branch)) },

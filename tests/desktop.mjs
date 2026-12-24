@@ -170,6 +170,16 @@ await until(() => $(".welcome .sample"));
 $(".welcome .sample").click();
 await until(() => $(".exit-sample"));
 await until(() => $(".line"));
+// The sample can't compare branches, so it doesn't offer to.
+byText(".tabs button", "History").click();
+await until(() => $(".compare"));
+assert.ok($(".compare").disabled);
+$(".segment.branch-name").click();
+const another = () => $$(".line-option").find((line) => !/Current/.test(line.textContent))?.querySelector(".more");
+await until(another);
+another().click();
+await until(() => byText('[role="menuitem"]', "Compare"));
+assert.equal(byText('[role="menuitem"]', "Compare").getAttribute("aria-disabled"), "true");
 assert.deepEqual(calls.map(([cmd]) => cmd).filter((cmd) => !/^plugin:/.test(cmd)), ["load"], "The sample never reaches the backend");
 $(".exit-sample").click();
 await until(() => $(".welcome .primary"));

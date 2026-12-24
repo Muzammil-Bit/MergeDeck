@@ -952,7 +952,7 @@ function Compare({ repo, act, update, pickBranch, client }: Pick<Props, "repo" |
   }, [repo.id, ref, repo.seen]);
   if (!compare)
     return (
-      <button className="all compare" disabled={!repo.status || repo.status.unborn} onClick={() => pickBranch("compare")}>
+      <button className="all compare" disabled={client.sample || !repo.status || repo.status.unborn} onClick={() => pickBranch("compare")}>
         Compare with a branch…
       </button>
     );
