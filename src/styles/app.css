@@ -3326,10 +3326,6 @@ input[type="checkbox"].switch:checked {
 .avatar-now strong {
   font-size: 15px;
 }
-.avatar-now .link {
-  margin: 3px 0 0 -8px;
-  padding: 3px 8px;
-}
 .avatar-picker fieldset {
   min-width: 0;
   margin: 0;
