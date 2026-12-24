@@ -1133,6 +1133,29 @@ mark {
   background: var(--thumb);
   color: var(--text);
 }
+/* Equally wide, with one highlight behind them that slides, like in .tabs. */
+.modes.sliding {
+  position: relative;
+  gap: 0;
+}
+.modes.sliding::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / var(--count));
+  border-radius: 5px;
+  background: var(--thumb);
+  translate: calc(100% * var(--at));
+}
+.modes.sliding button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  background: none;
+  text-overflow: ellipsis;
+}
 .comparing {
   flex: none;
   border-bottom: 1px solid var(--line);
@@ -2369,6 +2392,14 @@ mark {
   min-height: 270px;
   align-content: start;
 }
+/* One size for every page, so the tabs and buttons stay put. The sides leave room for outlines. */
+.settings.steady {
+  height: min(430px, calc(80vh - 180px));
+  min-height: 0;
+  margin: 0 -20px;
+  padding: 4px 20px;
+  overflow: auto;
+}
 .settings p {
   margin: 0;
 }
@@ -3413,7 +3444,8 @@ input[type="checkbox"].switch:checked {
 .prefs-page {
   animation: appear 0.14s ease-out;
 }
-.tabs::before {
+.tabs::before,
+.modes.sliding::before {
   transition: translate 0.18s var(--ease);
 }
 .segment .lucide-chevron-down {

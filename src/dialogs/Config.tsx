@@ -23,9 +23,10 @@ function Tabs<T extends string>({
   setTab: (tab: T) => void;
   label: string;
 }) {
+  const keys = keysOf(tabs);
   return (
-    <div className="modes" role="tablist" aria-label={label}>
-      {keysOf(tabs).map((key) => (
+    <div className="modes sliding" role="tablist" aria-label={label} style={{ "--count": keys.length, "--at": keys.indexOf(tab) }}>
+      {keys.map((key) => (
         <button type="button" key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>
           {tabs[key]}
         </button>
@@ -70,14 +71,8 @@ export default function Config({
     const { [repo.id]: old = null, ...others } = getSettings().avatars;
     if (avatar !== old) setSettings({ avatars: avatar ? { ...others, [repo.id]: avatar } : others });
   }, close);
-  if (!config)
-    return (
-      <Frame title={"Settings of " + repo.name} close={close} wide>
-        <div className="settings">{failed ?? <span className="late">Loading…</span>}</div>
-      </Frame>
-    );
   const setRemote = (i: number, changes: Partial<Remote>) =>
-    setConfig({ ...config, remotes: config.remotes.map((r, k) => (k === i ? { ...r, ...changes } : r)) });
+    setConfig((c) => c && { ...c, remotes: c.remotes.map((r, k) => (k === i ? { ...r, ...changes } : r)) });
   async function setUpLfs() {
     setLfs({ busy: true });
     try {
@@ -99,9 +94,10 @@ export default function Config({
           tab={tab}
           setTab={setTab}
         />
-        <div className="settings">
-          {tab === "avatar" && <AvatarPicker repo={repo} value={avatar} onChange={setAvatar} />}
-          {tab === "remotes" && (
+        <div className="settings steady">
+          {failed ?? (tab !== "avatar" && !config && <span className="late">Loading…</span>)}
+          {!failed && tab === "avatar" && <AvatarPicker repo={repo} value={avatar} onChange={setAvatar} />}
+          {config && tab === "remotes" && (
             <>
               {config.remotes.map((remote, i) => (
                 <div key={i} className="remote">
@@ -144,7 +140,7 @@ export default function Config({
               </button>
             </>
           )}
-          {tab === "ignore" && (
+          {config && tab === "ignore" && (
             <Field label="Files Git should ignore, one pattern per line" hint="Files that were committed before stay tracked.">
               {(id) => (
                 <textarea
@@ -158,7 +154,7 @@ export default function Config({
               )}
             </Field>
           )}
-          {tab === "person" && (
+          {config && tab === "person" && (
             <>
               <Choice
                 label="Commits in this repository are made by"
@@ -181,7 +177,7 @@ export default function Config({
               )}
             </>
           )}
-          {tab === "lfs" && (
+          {config && tab === "lfs" && (
             <>
               <p>Git LFS keeps large files, such as videos or design files, out of the normal history.</p>
               {!config.lfs.installed ? (
@@ -218,7 +214,7 @@ export default function Config({
           <button type="button" className="plain" disabled={busy} onClick={() => close()}>
             Cancel
           </button>
-          <button className="primary" disabled={busy} aria-busy={busy}>
+          <button className="primary" disabled={busy || !config} aria-busy={busy}>
             <span>{busy ? "Saving…" : "Save"}</span>
           </button>
         </div>
