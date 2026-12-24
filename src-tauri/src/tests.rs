@@ -1398,16 +1398,35 @@ fn saves_the_configuration_of_a_repository() {
     };
     let one = r#"{"name":"origin","url":"https://example.invalid/a"}"#;
     let two = r#"{"name":"up.stream","url":"https://example.invalid/b"}"#;
-    setup::save_config(&repo, &config(&format!("{one},{two}"))).unwrap();
+    let opened = || {
+        let now = serde_json::to_value(setup::config(&repo).unwrap()).unwrap();
+        serde_json::from_value::<setup::NewConfig>(now).unwrap()
+    };
+    let save = |new: &setup::NewConfig| setup::save_config(&repo, &opened(), new);
+    save(&config(&format!("{one},{two}"))).unwrap();
     assert_eq!(repo.read(".gitignore"), "dist/\n");
     assert_eq!(repo.git(&["remote"]), "origin\nup.stream");
     assert_eq!(setup::remotes(&repo).unwrap().len(), 2);
-    setup::save_config(&repo, &config(&one.replace("/a", "/c"))).unwrap();
+    save(&config(&one.replace("/a", "/c"))).unwrap();
     assert_eq!(repo.git(&["remote", "-v"]).lines().count(), 2);
     assert!(repo.git(&["remote", "get-url", "origin"]).ends_with("/c"));
     let json = serde_json::to_value(setup::config(&repo).unwrap()).unwrap();
     assert_eq!(json["person"]["name"], "");
     assert_eq!(json["person"]["email"], "me@example.invalid");
+
+    // What changed elsewhere while the settings were open stays.
+    let before = opened();
+    repo.write(".gitignore", "dist/\nsecret\n");
+    repo.git(&["remote", "add", "new", "https://example.invalid/new"]);
+    repo.git(&["config", "user.name", "Somebody"]);
+    setup::save_config(&repo, &before, &before).unwrap();
+    assert_eq!(repo.read(".gitignore"), "dist/\nsecret\n");
+    assert_eq!(repo.git(&["remote"]), "new\norigin");
+    assert_eq!(repo.git(&["config", "user.name"]), "Somebody");
+    // With changes on both sides nothing is written.
+    let error = setup::save_config(&repo, &before, &config(one)).unwrap_err();
+    assert!(error.contains("The remotes changed"), "{error}");
+    assert_eq!(repo.git(&["remote"]), "new\norigin");
 }
 
 #[test]

@@ -361,6 +361,7 @@ pub enum Call {
     SaveConfig {
         id: usize,
         config: setup::NewConfig,
+        opened: setup::NewConfig,
     },
     Lfs {
         id: usize,
@@ -657,7 +658,9 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         }
 
         Call::Config { id } => json(setup::config(&at(id)?)?),
-        Call::SaveConfig { id, config } => json(setup::save_config(&at(id)?, &config)?),
+        Call::SaveConfig { id, config, opened } => {
+            json(setup::save_config(&at(id)?, &opened, &config)?)
+        }
         Call::Lfs { id, pattern } => json(setup::lfs(&at(id)?, &pattern)?),
     }
 }

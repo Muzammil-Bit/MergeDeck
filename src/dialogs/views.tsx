@@ -180,6 +180,7 @@ export function Config({
   tab: first = "avatar",
 }: Pick<ViewProps, "client" | "perform" | "close"> & ViewArgs["config"]) {
   const [config, setConfig] = useState<Editable | null>(null);
+  const [opened, setOpened] = useState<RepoConfig | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [tab, setTab] = useState(first);
   const [avatar, setAvatar] = useState<AvatarChoice | null>(getSettings().avatars[repo.id] ?? null);
@@ -190,6 +191,7 @@ export function Config({
     client.git("config", { id: repo.id }).then(
       (found) => {
         setConfig(found);
+        setOpened(found);
         setOwn(!!(found.person.name || found.person.email));
       },
       (e) => setFailed(problem(e).text),
@@ -198,7 +200,7 @@ export function Config({
   const { busy, error, submit } = useSaving(async () => {
     const { remotes, ignore, person: saved } = config!;
     const person = own ? saved : { name: "", email: "" };
-    await perform(repo.id, () => client.git("saveConfig", { id: repo.id, config: { remotes, ignore, person } }));
+    await perform(repo.id, () => client.git("saveConfig", { id: repo.id, config: { remotes, ignore, person }, opened: opened! }));
     const { [repo.id]: old = null, ...others } = getSettings().avatars;
     if (avatar !== old) setSettings({ avatars: avatar ? { ...others, [repo.id]: avatar } : others });
   }, close);
