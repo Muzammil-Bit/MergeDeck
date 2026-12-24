@@ -2367,15 +2367,18 @@ mark {
 .palette .option {
   min-height: 34px;
 }
-.palette .row-icon {
+.row-icon {
   display: grid;
   place-items: center;
   flex: none;
   width: 20px;
   color: var(--dim);
 }
-.palette .row-icon svg {
+.row-icon svg {
   margin: 0;
+}
+.menubar-menu .row-icon svg {
+  width: 15px;
 }
 /* One line for each row. The note gives way first. */
 .palette .row-icon + .names {

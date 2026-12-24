@@ -6,6 +6,7 @@ import { Menu as Base } from "@base-ui/react/menu";
 import { Menubar } from "@base-ui/react/menubar";
 import icon from "../../src-tauri/icons/32x32.png";
 import { type CommandMenu, showKey } from "../app/commands";
+import { icons } from "../app/icons";
 import { Items } from "../ui/Menu";
 import { windows } from "../data/platform";
 import type { MenuItems } from "../types";
@@ -167,10 +168,10 @@ function Bar({ menus, run, disabled }: BarProps) {
       if (!item) return null;
       if ("role" in item) {
         const { text, key } = roles[item.role];
-        return { text, keys: key && showKey("CmdOrCtrl+" + key), run: choose(() => void perform(item.role).catch(() => {})) };
+        return { text, icon: icons[item.role] ?? null, keys: key && showKey("CmdOrCtrl+" + key), run: choose(() => void perform(item.role).catch(() => {})) };
       }
       const { id, text, key, off, checked } = item;
-      return { text, keys: key ? showKey(key) : undefined, off, checked, run: choose(() => run(id)) };
+      return { text, icon: icons[id] ?? null, keys: key ? showKey(key) : undefined, off, checked, run: choose(() => run(id)) };
     });
 
   return (

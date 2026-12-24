@@ -34,6 +34,7 @@ export function Items({ items }: { items: MenuItems }): ReactNode {
       );
     return (
       <Base.Item key={i} className={"option" + (item.danger ? " danger" : "")} disabled={item.off} onClick={item.run}>
+        {item.icon !== undefined && <span className="row-icon">{item.icon && <item.icon />}</span>}
         {item.text}
         {item.checked && <Check />}
         {item.keys && <kbd>{item.keys}</kbd>}
