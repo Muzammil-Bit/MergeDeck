@@ -1,52 +1,10 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  type LucideIcon,
-  Archive,
-  ArrowDown,
-  ArrowUp,
-  CircleArrowUp,
-  CloudDownload,
-  Code,
-  Columns2,
-  FileDiff,
-  Folder,
-  FolderGit2,
-  FolderInput,
-  FolderPlus,
-  FolderTree,
-  GitBranch,
-  GitBranchPlus,
-  GitCommitHorizontal,
-  GitCommitVertical,
-  GitCompare,
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestCreate,
-  Globe,
-  History,
-  Keyboard,
-  Layers,
-  ListFilter,
-  Pencil,
-  PencilLine,
-  Pilcrow,
-  RefreshCw,
-  Scan,
-  ScrollText,
-  Search,
-  Settings,
-  SlidersHorizontal,
-  SquareTerminal,
-  TextSearch,
-  Trash2,
-  Undo2,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { FolderGit2, GitBranch, type LucideIcon } from "lucide-react";
 import { NoMatch } from "../ui/Empty";
 import Avatar from "../ui/Avatar";
 import { Finder, Option } from "../ui/Finder";
 import { flat, showKey } from "../app/commands";
+import { icons } from "../app/icons";
 import { branchOf } from "../data/repo";
 import { useBranches } from "../data/branches";
 import { Frame, Title } from "./Dialog";
@@ -70,68 +28,6 @@ interface Entry {
   behind?: number;
   run: () => unknown;
 }
-
-// The same icon stands for the same thing here and in the rest of the app.
-const icons: Record<string, LucideIcon> = {
-  settings: Settings,
-  newProject: FolderGit2,
-  create: FolderPlus,
-  add: FolderInput,
-  clone: CloudDownload,
-  find: TextSearch,
-  list: Search,
-  filter: ListFilter,
-  search: Search,
-  changes: FileDiff,
-  history: History,
-  stashes: Archive,
-  allRepositories: Layers,
-  project: FolderGit2,
-  branches: GitBranch,
-  summary: PencilLine,
-  split: Columns2,
-  quiet: Pilcrow,
-  actual: Scan,
-  larger: ZoomIn,
-  smaller: ZoomOut,
-  push: ArrowUp,
-  pushAll: ArrowUp,
-  force: ArrowUp,
-  pull: ArrowDown,
-  pullAll: ArrowDown,
-  fetch: RefreshCw,
-  discardAll: Trash2,
-  discardFile: Trash2,
-  undoLast: Undo2,
-  undoCommit: Undo2,
-  stashAll: Archive,
-  web: Globe,
-  terminal: SquareTerminal,
-  folder: Folder,
-  editor: Code,
-  openFile: Code,
-  worktrees: FolderTree,
-  rename: Pencil,
-  renameBranch: Pencil,
-  remove: Trash2,
-  deleteBranch: Trash2,
-  config: SlidersHorizontal,
-  newBranch: GitBranchPlus,
-  update: GitMerge,
-  merge: GitMerge,
-  squash: GitMerge,
-  rebase: GitCommitVertical,
-  pulls: GitPullRequest,
-  newPull: GitPullRequestCreate,
-  compare: GitCompare,
-  commit: GitCommitHorizontal,
-  commitAll: GitCommitHorizontal,
-  emptyCommit: GitCommitHorizontal,
-  amend: Pencil,
-  shortcuts: Keyboard,
-  log: ScrollText,
-  updateApp: CircleArrowUp,
-};
 
 const LIMIT = 40;
 

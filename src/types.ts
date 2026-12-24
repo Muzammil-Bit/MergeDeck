@@ -1,5 +1,6 @@
 // Shapes that several parts of the interface share. What Rust answers with is in api.ts.
 import type { ComponentType, MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import type { Act } from "./app/actions";
 import type { Branch, Commit, Decision, ErrorCode, Git, MenuEntry, Project, Question, Stash, Status, SyncAction, Undo, Work } from "./data/api";
 import type { CommandMenu } from "./app/commands";
@@ -139,6 +140,8 @@ export interface Client {
 // Menus
 export interface MenuItem {
   text: string;
+  /** Null keeps the place empty, so the names still line up. */
+  icon?: LucideIcon | null;
   off?: boolean;
   danger?: boolean;
   checked?: boolean;
