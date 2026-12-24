@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { type SyntheticEvent, useEffect, useState } from "react";
 import { Loading } from "../ui/Steady";
 import { problem } from "../data/repo";
 import { keysOf } from "../data/keys";
+import { sizeChange } from "./model";
 import type { Client } from "../types";
+import type { Patch } from "../data/generated";
 
 /** A picture in the working folder, or in the commit `at`. */
 interface Source {
@@ -60,6 +62,7 @@ function usePicture(client: Client, id: number, source: Source | false, generati
   return state;
 }
 
+type Side = "before" | "after";
 type Mode = "side" | "swipe" | "onion" | "difference";
 const modes: Record<Mode, string> = { side: "Side by side", swipe: "Swipe", onion: "Onion skin", difference: "Difference" };
 
@@ -67,39 +70,36 @@ export default function ImageDiff({
   client,
   id,
   pictures,
+  sizes,
   generation,
 }: {
   client: Client;
   id: number;
   pictures: Pictures;
+  sizes: Patch["sizes"];
   generation: number;
 }) {
   const before = usePicture(client, id, pictures.before, generation);
   const after = usePicture(client, id, pictures.after, generation);
   const [mode, setMode] = useState<Mode>("side");
   const [amount, setAmount] = useState(50);
-  const [shape, setShape] = useState<Record<string, string>>({});
+  const [shape, setShape] = useState<Partial<Record<Side, string>>>({});
   const both = before.url && after.url;
-  const show = (picture: Loaded, label: string, key: string) =>
-    picture.url ? (
+  const old = pictures.before ? (sizes?.[0] ?? before.size) : undefined;
+  const now = pictures.after ? (sizes?.[1] ?? after.size) : undefined;
+  const measure = (key: Side) => (e: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
+    setShape((s) => ({ ...s, [key]: `${width} × ${height}` }));
+  };
+  const show = (picture: Loaded, label: string, key: Side) =>
+    (picture.url || picture.error) && (
       <figure key={key}>
-        <img
-          src={picture.url}
-          alt={label}
-          decoding="sync"
-          onLoad={(e) => {
-            const { naturalWidth: width, naturalHeight: height } = e.currentTarget;
-            setShape((s) => ({ ...s, [key]: `${width} × ${height}` }));
-          }}
-        />
+        {picture.url ? <img src={picture.url} alt={label} decoding="sync" onLoad={measure(key)} /> : <p>{picture.error}</p>}
         <figcaption>
           {label} {shape[key]}
-          {!!picture.size && ` · ${Math.max(1, Math.round(picture.size / 1024)).toLocaleString()} KB`}
         </figcaption>
       </figure>
-    ) : picture.error ? (
-      <p key={key}>{picture.error}</p>
-    ) : null;
+    );
   const active = both ? mode : "side";
   const read = (picture: Loaded, source: Source | false) => !source || !client.content || picture.url || picture.error;
   if (!read(before, pictures.before) || !read(after, pictures.after)) return <Loading />;
@@ -122,10 +122,11 @@ export default function ImageDiff({
       ) : (
         <>
           <div className={"stack " + active}>
-            <img src={before.url} alt="Before" />
+            <img src={before.url} alt="Before" onLoad={measure("before")} />
             <img
               src={after.url}
               alt="After"
+              onLoad={measure("after")}
               style={
                 active === "swipe"
                   ? { clipPath: `inset(0 0 0 ${amount}%)` }
@@ -146,6 +147,14 @@ export default function ImageDiff({
           )}
         </>
       )}
+      <div className="captions">
+        {active !== "side" && shape.before && shape.after && (
+          <span>
+            {shape.before} → {shape.after}
+          </span>
+        )}
+        {(old != null || now != null) && <span>{sizeChange(old, now)}</span>}
+      </div>
     </div>
   );
 }

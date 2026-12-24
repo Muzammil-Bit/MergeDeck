@@ -2288,6 +2288,15 @@ mark {
 }
 .pictures figcaption {
   margin-top: 6px;
+}
+.captions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+}
+.pictures figcaption,
+.captions {
   color: var(--dim);
   font-size: 11px;
 }

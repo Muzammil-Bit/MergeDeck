@@ -351,6 +351,14 @@ fn shows_pictures_and_binary_sizes() {
         diff::content(&repo, Some(&first), "a.png").unwrap().len(),
         3
     );
+    // The size stays known when only the name or nothing but the bytes changed.
+    repo.write("a.png", "\0\u{1}\u{3}");
+    assert_eq!(repo.patch("a.png").sizes, Some([Some(3), Some(3)]));
+    repo.write("a.png", "\0\u{1}\u{2}");
+    repo.git(&["mv", "a.png", "b.png"]);
+    assert_eq!(repo.patch("b.png").sizes, Some([Some(3), Some(3)]));
+    repo.write("text", "a line\n");
+    assert_eq!(repo.patch("text").sizes, None);
     assert!(diff::content(&repo, None, "../x").is_err());
     assert!(diff::content(&repo, Some("--all"), "x").is_err());
 }
