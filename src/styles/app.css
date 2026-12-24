@@ -902,6 +902,10 @@ small {
   height: 28px;
   border-radius: 7px;
 }
+/* Keeps a hovered row from merging with the selected one beside it. */
+.repo + .repo {
+  margin-top: 1px;
+}
 .repo > button {
   display: flex;
   align-items: center;
@@ -929,11 +933,8 @@ small {
 .repo em {
   font-size: 12px;
 }
-.repo:hover {
-  background: var(--hover);
-}
-.repo.on b {
-  font-weight: 600;
+.repo:where(:not(.on)):hover {
+  background: var(--hover-row);
 }
 /* On screen in one of several panes. */
 .repo.shown {
