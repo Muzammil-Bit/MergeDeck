@@ -765,6 +765,38 @@ fn works_with_branches_on_the_remote() {
 }
 
 #[test]
+fn keeps_local_work_when_the_remote_fails() {
+    let (repo, remote) = with_remote();
+    repo.git(&["branch", "work"]);
+    repo.git(&["push", "-q", "origin", "work"]);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let delete = || branches::delete(&repo, "work", true, Some("origin"));
+    let tag = || history::tag(&repo, "v1", &head, "", Some("origin"));
+
+    let url = repo.git(&["remote", "get-url", "origin"]);
+    repo.git(&["remote", "set-url", "origin", "missing"]);
+    delete().unwrap_err();
+    assert_eq!(names(&repo), ["main", "work"]);
+    tag().unwrap_err();
+    assert_eq!(repo.git(&["tag"]), "");
+    repo.git(&["remote", "set-url", "origin", &url]);
+    tag().unwrap();
+    assert_eq!(remote.git(&["tag"]), "v1");
+
+    // Git keeps a branch that another folder uses, so the remote has to keep it, too.
+    let other = tempfile::tempdir().unwrap();
+    let folder = other.path().join("work");
+    let folder = folder.to_str().unwrap();
+    repo.git(&["worktree", "add", "-q", folder, "work"]);
+    assert!(delete().unwrap_err().contains("checked out in"));
+    assert!(remote.git(&["branch"]).contains("work"));
+    repo.git(&["worktree", "remove", folder]);
+    assert_eq!(delete().unwrap(), Some(head));
+    assert_eq!(names(&repo), ["main"]);
+    assert!(!remote.git(&["branch"]).contains("work"));
+}
+
+#[test]
 fn syncs_and_handles_diverged_branches() {
     let (repo, remote) = with_remote();
     let tracking = || {
