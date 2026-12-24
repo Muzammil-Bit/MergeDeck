@@ -341,9 +341,15 @@ pub fn rename(root: &Path, from: &str, to: &str) -> R {
 pub fn delete(root: &Path, branch: &str, local: bool, remote: Option<&str>) -> R<Option<String>> {
     let mut hash = None;
     if local {
-        hash = Some(commit_of(root, &format!("refs/heads/{branch}"))?);
-        run(root, &["branch", "-q", "-D", "--", branch])?;
+        let full = format!("refs/heads/{branch}");
+        hash = Some(commit_of(root, &full)?);
+        // Git refuses to delete such a branch, and the remote must not lose its copy before that.
+        let folder = run(root, &["for-each-ref", "--format=%(worktreepath)", &full])?;
+        if !folder.trim().is_empty() {
+            return Err(format!("This branch is checked out in {}.", folder.trim()));
+        }
     }
+    // The remote can fail for many reasons. Going first, it leaves the local commits alone then.
     if let Some(remote) = remote {
         check_remote(root, remote)?;
         let target = format!("refs/heads/{branch}");
@@ -356,6 +362,9 @@ pub fn delete(root: &Path, branch: &str, local: bool, remote: Option<&str>) -> R
             let note = format!("refs/remotes/{remote}/{branch}");
             run(root, &["update-ref", "-d", &note])?;
         }
+    }
+    if local {
+        run(root, &["branch", "-q", "-D", "--", branch])?;
     }
     Ok(hash)
 }

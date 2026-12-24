@@ -232,7 +232,7 @@ export function createActions(ctx: Context) {
       (e) => problem(e).code !== "cancelled" && notify(problem(e).text, true),
     );
 
-  const quietly = (work: Promise<unknown>) => work.catch((e) => notify(problem(e).text, true));
+  const quietly = <T,>(work: Promise<T>) => work.catch((e) => notify(problem(e).text, true));
 
   const act = {
     findTools,
@@ -675,7 +675,9 @@ export function createActions(ctx: Context) {
       });
     },
     async deleteBranch(repo: Repo, branch: BranchName) {
-      const { main, list } = await git("branches", { id: repo.id });
+      const found = await quietly(git("branches", { id: repo.id }));
+      if (!found) return;
+      const { main, list } = found;
       const copy = branch.remote
         ? branch
         : list.find((b) => b.remote && labelOf(b) === branch.upstream) ?? list.find((b) => b.remote && b.name === branch.name);
@@ -715,8 +717,8 @@ export function createActions(ctx: Context) {
     },
     merge: (repo: Repo, branch: Branch, how: MergeKind = "merge"): void => ctx.openView("merge", { repo, branch, how }),
     async mergeNamed(repo: Repo, { ref }: Compared) {
-      const { list } = await git("branches", { id: repo.id });
-      const branch = list.find((b) => refOf(b) === ref);
+      const found = await quietly(git("branches", { id: repo.id }));
+      const branch = found?.list.find((b) => refOf(b) === ref);
       if (branch) act.merge(repo, branch);
     },
     async updateFromMain(repo: Repo) {

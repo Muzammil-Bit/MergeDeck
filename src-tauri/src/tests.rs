@@ -765,6 +765,38 @@ fn works_with_branches_on_the_remote() {
 }
 
 #[test]
+fn keeps_local_work_when_the_remote_fails() {
+    let (repo, remote) = with_remote();
+    repo.git(&["branch", "work"]);
+    repo.git(&["push", "-q", "origin", "work"]);
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    let delete = || branches::delete(&repo, "work", true, Some("origin"));
+    let tag = || history::tag(&repo, "v1", &head, "", Some("origin"));
+
+    let url = repo.git(&["remote", "get-url", "origin"]);
+    repo.git(&["remote", "set-url", "origin", "missing"]);
+    delete().unwrap_err();
+    assert_eq!(names(&repo), ["main", "work"]);
+    tag().unwrap_err();
+    assert_eq!(repo.git(&["tag"]), "");
+    repo.git(&["remote", "set-url", "origin", &url]);
+    tag().unwrap();
+    assert_eq!(remote.git(&["tag"]), "v1");
+
+    // Git keeps a branch that another folder uses, so the remote has to keep it, too.
+    let other = tempfile::tempdir().unwrap();
+    let folder = other.path().join("work");
+    let folder = folder.to_str().unwrap();
+    repo.git(&["worktree", "add", "-q", folder, "work"]);
+    assert!(delete().unwrap_err().contains("checked out in"));
+    assert!(remote.git(&["branch"]).contains("work"));
+    repo.git(&["worktree", "remove", folder]);
+    assert_eq!(delete().unwrap(), Some(head));
+    assert_eq!(names(&repo), ["main"]);
+    assert!(!remote.git(&["branch"]).contains("work"));
+}
+
+#[test]
 fn syncs_and_handles_diverged_branches() {
     let (repo, remote) = with_remote();
     let tracking = || {
@@ -1366,16 +1398,35 @@ fn saves_the_configuration_of_a_repository() {
     };
     let one = r#"{"name":"origin","url":"https://example.invalid/a"}"#;
     let two = r#"{"name":"up.stream","url":"https://example.invalid/b"}"#;
-    setup::save_config(&repo, &config(&format!("{one},{two}"))).unwrap();
+    let opened = || {
+        let now = serde_json::to_value(setup::config(&repo).unwrap()).unwrap();
+        serde_json::from_value::<setup::NewConfig>(now).unwrap()
+    };
+    let save = |new: &setup::NewConfig| setup::save_config(&repo, &opened(), new);
+    save(&config(&format!("{one},{two}"))).unwrap();
     assert_eq!(repo.read(".gitignore"), "dist/\n");
     assert_eq!(repo.git(&["remote"]), "origin\nup.stream");
     assert_eq!(setup::remotes(&repo).unwrap().len(), 2);
-    setup::save_config(&repo, &config(&one.replace("/a", "/c"))).unwrap();
+    save(&config(&one.replace("/a", "/c"))).unwrap();
     assert_eq!(repo.git(&["remote", "-v"]).lines().count(), 2);
     assert!(repo.git(&["remote", "get-url", "origin"]).ends_with("/c"));
     let json = serde_json::to_value(setup::config(&repo).unwrap()).unwrap();
     assert_eq!(json["person"]["name"], "");
     assert_eq!(json["person"]["email"], "me@example.invalid");
+
+    // What changed elsewhere while the settings were open stays.
+    let before = opened();
+    repo.write(".gitignore", "dist/\nsecret\n");
+    repo.git(&["remote", "add", "new", "https://example.invalid/new"]);
+    repo.git(&["config", "user.name", "Somebody"]);
+    setup::save_config(&repo, &before, &before).unwrap();
+    assert_eq!(repo.read(".gitignore"), "dist/\nsecret\n");
+    assert_eq!(repo.git(&["remote"]), "new\norigin");
+    assert_eq!(repo.git(&["config", "user.name"]), "Somebody");
+    // With changes on both sides nothing is written.
+    let error = setup::save_config(&repo, &before, &config(one)).unwrap_err();
+    assert!(error.contains("The remotes changed"), "{error}");
+    assert_eq!(repo.git(&["remote"]), "new\norigin");
 }
 
 #[test]

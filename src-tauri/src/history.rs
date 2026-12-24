@@ -432,10 +432,13 @@ pub fn tag(root: &Path, name: &str, hash: &str, message: &str, remote: Option<&s
         message
     };
     run(root, &["tag", "-a", "-m", message, "--", name, hash])?;
-    match remote {
-        Some(remote) => push_tag(root, remote, Some(name)),
-        None => Ok(()),
-    }
+    let Some(remote) = remote else {
+        return Ok(());
+    };
+    push_tag(root, remote, Some(name)).inspect_err(|_| {
+        // Otherwise the next try would stop at the tag from this one.
+        let _ = run(root, &["tag", "-d", "--", name]);
+    })
 }
 
 pub fn push_tag(root: &Path, remote: &str, name: Option<&str>) -> R {

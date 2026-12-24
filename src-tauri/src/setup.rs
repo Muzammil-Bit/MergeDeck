@@ -90,7 +90,7 @@ pub struct Remote {
     pub url: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, PartialEq)]
 pub struct Person {
     pub name: String,
     pub email: String,
@@ -188,14 +188,54 @@ pub struct NewConfig {
     person: Person,
 }
 
-pub fn save_config(root: &Path, new: &NewConfig) -> R {
+/// Whether this part has to be written. What changed elsewhere since it was opened stays.
+fn edited<T: PartialEq>(what: &str, now: &T, opened: &T, new: &T) -> R<bool> {
+    if new == opened || new == now {
+        return Ok(false);
+    }
+    if now != opened {
+        return Err(format!(
+            "{what} changed in the meantime. Open the settings again to see the new version."
+        ));
+    }
+    Ok(true)
+}
+
+/// Saves what is different from `opened`, which is what the settings showed at first.
+pub fn save_config(root: &Path, opened: &NewConfig, new: &NewConfig) -> R {
     let old = remotes(root)?;
+    let path = root.join(".gitignore");
+    let ignore = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound && new.ignore != opened.ignore => {
+            return Err(format!("Cannot read {} ({e})", path.display()));
+        }
+        text => text.unwrap_or_default(),
+    };
+    // Look at every part first, so nothing is written when one of them is refused.
+    let remotes = edited("The remotes", &old, &opened.remotes, &new.remotes)?;
+    let ignored = edited("The ignored files", &ignore, &opened.ignore, &new.ignore)?;
+    let own = person(root, "--local");
+    let named = edited("The name and email", &own, &opened.person, &new.person)?;
+    if remotes {
+        save_remotes(root, &old, new)?;
+    }
+    if ignored {
+        write(path, &new.ignore)?;
+    }
+    if named {
+        save_setting(root, "--local", "user.name", &new.person.name)?;
+        save_setting(root, "--local", "user.email", &new.person.email)?;
+    }
+    Ok(())
+}
+
+fn save_remotes(root: &Path, old: &[Remote], new: &NewConfig) -> R {
     for remote in &new.remotes {
         if remote.url.trim().is_empty() || remote.name.starts_with('-') {
             return Err("Enter a name and an address for every remote.".into());
         }
     }
-    for gone in &old {
+    for gone in old {
         if !new.remotes.iter().any(|r| r.name == gone.name) {
             run(root, &["remote", "remove", &gone.name])?;
         }
@@ -208,13 +248,7 @@ pub fn save_config(root: &Path, new: &NewConfig) -> R {
             None => run(root, &["remote", "add", "--", remote.name.trim(), url])?,
         };
     }
-    let path = root.join(".gitignore");
-    let current = std::fs::read_to_string(&path).unwrap_or_default();
-    if current != new.ignore {
-        write(path, &new.ignore)?;
-    }
-    save_setting(root, "--local", "user.name", &new.person.name)?;
-    save_setting(root, "--local", "user.email", &new.person.email)
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]

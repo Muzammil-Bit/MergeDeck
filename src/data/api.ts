@@ -384,7 +384,8 @@ export interface Api {
 
   // Settings of one repository
   config(args: Id): Config;
-  saveConfig(args: Id & { config: Pick<Config, "remotes" | "ignore" | "person"> }): null;
+  /** `opened` is what the settings showed at first. Only what differs from it is saved. */
+  saveConfig(args: Id & Record<"config" | "opened", Pick<Config, "remotes" | "ignore" | "person">>): null;
   lfs(args: Id & { pattern: string }): null;
 }
 
