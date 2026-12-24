@@ -1,5 +1,5 @@
 //! The commands the web view can call, the native menu and dialogs.
-use crate::{api, diff, git::R, log, repositories::Repositories, task};
+use crate::{api, diff, git::R, log, repositories::Repositories, task, update::Updates};
 use serde::Deserialize;
 use std::{path::PathBuf, sync::Mutex};
 use tauri::{
@@ -19,6 +19,8 @@ async fn background<T: Send + 'static>(work: impl FnOnce() -> R<T> + Send + 'sta
 #[tauri::command]
 pub async fn call(app: AppHandle, key: Option<u32>, call: api::Call) -> R<Response> {
     background(move || {
+        let updates = app.state::<Updates>();
+        let _running = updates.requests.read().unwrap();
         let store = app.state::<Repositories>();
         let work = || api::dispatch(&store, call);
         let result = match key {

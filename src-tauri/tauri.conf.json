@@ -42,5 +42,11 @@
     "linux": {
       "deb": { "depends": ["git", "curl"] }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": ["https://github.com/Muzammil-Bit/MergeDeck/releases/latest/download/latest.json"]
+    }
   }
 }

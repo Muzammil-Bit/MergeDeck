@@ -705,10 +705,11 @@ assert.deepEqual(projects, savedProjects);
 assert.equal($(".project b").textContent, "Pair");
 window.close();
 
-async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, listeners = {}, platform, system = [] } = {}) {
+async function reopen(saved, repos, list, { broken = {}, status = {}, settings = null, answers = {}, native = {}, drafts, listeners = {}, platform, system = [] } = {}) {
   const heard = [];
-  const w = boot({ "relay.session.v2": saved }, async (command, params) => {
+  const w = boot({ "relay.session.v2": saved, "mergedeck.drafts": drafts }, async (command, params) => {
     if (command === "plugin:event|listen") listeners[params.event] = params.handler;
+    if (command in native) return native[command]();
     if (command !== "call") return system.push(command);
     const { cmd, args } = params.call;
     heard.push([cmd, args]);
@@ -975,6 +976,58 @@ for (const [status, title, text, asks] of [
   assert.match(sent("actOnPull")[2].step.body, /People asked for it\n\nBelongs together with:\n- .*pull\/1\d\n- .*pull\/1\d/);
   await team.until(() => /Opened 2 pull requests/.test(team.$(".notice")?.textContent));
   team.w.close();
+}
+// A new version waits for a restart. Messages survive that, and what would be lost is asked about.
+{
+  let version = null, fails = "Git is still working.", installs = 0, forgotten = 0;
+  const native = {
+    find_update: () => version,
+    forget_update: () => void forgotten++,
+    install_update: () => {
+      installs++;
+      if (fails) throw fails;
+    },
+  };
+  const files = [{ name: "a.txt", code: "M", staged: false, unstaged: true }];
+  const answers = { branches: () => ({ main: "trunk", list: [] }), discard: () => ({ before: [], after: [] }) };
+  const app = await reopen(null, ["/src/One"], [], { native, answers, status: { files } });
+  const choose = async (text) => {
+    app.press("k", { metaKey: true });
+    await app.until(() => app.$(".palette .finder input"));
+    app.type(app.$(".palette .finder input"), text);
+    await app.until(() => app.byText(".palette .option", text));
+    app.byText(".palette .option", text).click();
+  };
+  const notice = (text) => app.until(() => app.$(".notice:not(.leaving)")?.textContent.includes(text));
+  const button = () => app.byText(".topbar button", "Restart to update");
+  await app.until(() => app.$("[data-summary]"));
+  app.type(app.$("[data-summary]"), "Half a message");
+  await choose("Check for Updates");
+  await notice("up to date");
+  assert.equal(button(), undefined);
+  version = "0.2.0";
+  await choose("Check for Updates");
+  await notice("0.2.0 is ready");
+  button().click();
+  await notice("Git is still working");
+  assert.equal(installs, 1);
+  assert.ok(!button().disabled, "It can be tried again");
+  // Undoing a discard only works until the restart.
+  await choose("Discard All Changes");
+  await notice("Undo");
+  button().click();
+  await app.until(() => /no longer be undone.*One/.test(app.$('[role="dialog"]')?.textContent));
+  assert.equal(installs, 1);
+  fails = null;
+  app.byText('[role="dialog"] button', "Restart").click();
+  await app.until(() => installs === 2);
+  assert.equal(forgotten, 0);
+  const drafts = app.w.localStorage.getItem("mergedeck.drafts");
+  app.w.close();
+  const after = await reopen(null, ["/src/One"], [], { native, drafts, settings: { updates: false }, status: { files } });
+  await after.until(() => after.$("[data-summary]")?.value === "Half a message");
+  await after.until(() => forgotten === 1);
+  after.w.close();
 }
 // Cloning finds repositories by a part of their name.
 {

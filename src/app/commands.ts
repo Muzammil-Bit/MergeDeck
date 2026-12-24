@@ -46,6 +46,9 @@ interface App {
   wordless: boolean;
   act: Act;
   sample: boolean | undefined;
+  /** The version of the app that is downloaded and waits for a restart. */
+  newVersion: string | null;
+  updateApp: () => unknown;
   openView: OpenView;
   pickBranch: PickBranch;
   setMenu: (next: (menu: TopMenu | null) => TopMenu | null) => void;
@@ -93,11 +96,13 @@ export function createCommands(app: App): CommandMenu[] {
   const blocked = !several || !together.targets.length || (!all && !!repo.amend) || app.wordless || together.targets.some(isBusy);
   const zoom = (factor: number) => setSettings({ zoom: Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10)) });
   const line = null;
+  const updateApp = real(command("updateApp", app.newVersion ? "Restart to Update" : "Check for Updates…", null, app.updateApp));
   return [
     mac && {
       text: "Merge Deck",
       items: [
         { role: "about" },
+        updateApp,
         line,
         command("settings", "Settings…", "CmdOrCtrl+,", () => openView("settings")),
         line,
@@ -211,7 +216,8 @@ export function createCommands(app: App): CommandMenu[] {
       items: [
         command("shortcuts", "Keyboard Shortcuts", "CmdOrCtrl+/", () => openView("shortcuts")),
         real(command("log", "Show Log File", null, act.showLog)),
-      ],
+        !mac && updateApp,
+      ].filter((item) => item !== false),
     },
   ].filter(Boolean);
 }

@@ -50,7 +50,7 @@ Merge Deck uses the sign-in Git already has, and asks when a server needs a pass
 
 ## Privacy
 
-There is no account and no telemetry. Your code goes only to your own remotes. Pull requests and the search for repositories to clone ask Azure DevOps or GitHub directly. To show profile pictures, the history sends the email addresses of commit authors to GitHub for repositories hosted there. You can turn that off in the settings.
+There is no account and no telemetry. Your code goes only to your own remotes. Pull requests and the search for repositories to clone ask Azure DevOps or GitHub directly. To show profile pictures, the history sends the email addresses of commit authors to GitHub for repositories hosted there. Merge Deck also looks on GitHub for new versions of itself and downloads them. You can turn both off in the settings.
 
 ## Build it yourself
 

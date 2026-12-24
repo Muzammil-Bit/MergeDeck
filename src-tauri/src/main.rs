@@ -19,6 +19,7 @@ mod shell;
 mod signin;
 mod task;
 mod undo;
+mod update;
 mod watch;
 mod window;
 
@@ -71,7 +72,9 @@ fn main() {
     tauri::Builder::default()
         .manage(watch::Watches::default())
         .manage(window::MenuBar::default())
+        .manage(update::Updates::default())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             #[cfg(feature = "benchmark")]
             let path = {
@@ -109,9 +112,13 @@ fn main() {
             window::pick_folder,
             window::pick_folders,
             window::set_menu,
+            update::find_update,
+            update::forget_update,
+            update::install_update,
             watch::watch,
             watch::unwatch,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Merge Deck");
+        .build(tauri::generate_context!())
+        .expect("failed to start Merge Deck")
+        .run(|app, event| update::on_event(app, &event));
 }

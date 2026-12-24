@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowDown,
   ArrowUp,
+  CircleArrowUp,
   CloudDownload,
   Code,
   Columns2,
@@ -128,6 +129,7 @@ const icons: Record<string, LucideIcon> = {
   amend: Pencil,
   shortcuts: Keyboard,
   log: ScrollText,
+  updateApp: CircleArrowUp,
 };
 
 const LIMIT = 40;

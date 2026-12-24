@@ -122,6 +122,11 @@ export interface Client {
   on?<K extends keyof Events>(name: K, handler: (payload: Events[K]) => void): () => void;
   onDropFolders?(handler: (paths: string[]) => void, hover: (over: boolean) => void): Promise<() => void>;
   zoom?(factor: number): Promise<void>;
+  /** Downloads a newer version of the app. Answers which one is ready, or null when there is none. */
+  findUpdate?(): Promise<string | null>;
+  forgetUpdate?(): Promise<void>;
+  /** Restarts into the new version, so it only comes back when that failed. */
+  installUpdate?(): Promise<void>;
 }
 
 // Menus

@@ -24,7 +24,7 @@ import { MenuBar, drawsTitleBar } from "../topbar/TitleBar";
 import TopBar from "../topbar/TopBar";
 import { type Act, createActions } from "./actions";
 import { type MenuDescription, commandKey, createCommands, describe, flat, matches } from "./commands";
-import { assume, commitPlan, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
+import { assume, commitPlan, isBusy, nameOf, newRepo, plural, problem, tracking } from "../data/repo";
 import { elsewhere } from "../data/together";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { Presence } from "../ui/presence";
@@ -32,6 +32,7 @@ import type { Change, Page, Project, Report, Blocked } from "../data/api";
 import type {
   Ask,
   Client,
+  Draft,
   DragData,
   Drop,
   FormConfig,
@@ -62,6 +63,8 @@ import "../styles/app.css";
 const load = () => import("../dialogs/views");
 
 const storageKey = "relay.session.v2";
+const draftsKey = "mergedeck.drafts";
+const updateEvery = 4 * 60 * 60 * 1000;
 type Limits = [min: number, max: number];
 const sideLimits: Limits = [220, 460];
 
@@ -77,6 +80,12 @@ interface Session {
   together: Record<string, boolean>;
   width: number;
 }
+/** Messages of commits that nobody made yet. */
+interface Drafts {
+  /** For all repositories of a project together. */
+  shared: Record<string, Draft>;
+  repos: Record<number, Draft>;
+}
 /** Announcements only know what is dragged and what is below it. */
 type Dragging = Pick<DragMoveEvent, "active" | "over"> & Partial<DragMoveEvent>;
 /** A question Git asked. Several can wait in line. */
@@ -88,6 +97,10 @@ interface Question {
 type Edit = (repo: Repo) => Partial<Repo>;
 
 const emptyDraft: SharedDraft = { summary: "", body: "", coauthors: null, signOff: null, skipHooks: false };
+
+const textOf = ({ summary, body, coauthors }: Draft): Draft => ({ summary, body, coauthors });
+const written = <K extends string | number>(drafts: [K, Draft][]) =>
+  Object.fromEntries(drafts.filter(([, d]) => d.summary || d.body || d.coauthors).map(([key, d]) => [key, textOf(d)]));
 
 const clamp = (value: number, [min, max]: Limits) => Math.min(max, Math.max(min, value));
 
@@ -173,10 +186,10 @@ function restore(saved: Opened | null | undefined, repos: KnownRepo[], projects:
     : { project: null, repo: repos[0].id };
 }
 
-function readSession(client: Client): Partial<Session> | null {
+function read<T>(client: Client, key: string): Partial<T> | null {
   if (client.sample) return null;
   try {
-    return JSON.parse(localStorage.getItem(storageKey)!);
+    return JSON.parse(localStorage.getItem(key)!);
   } catch {
     return null; // Storage may be unavailable in a private window.
   }
@@ -185,14 +198,17 @@ function readSession(client: Client): Partial<Session> | null {
 export default function App({ client, initial, onExitSample }: { client: Client; initial: Loaded; onExitSample?: () => void }) {
   const settings = useSettings();
   const editor = useEditorName();
-  const [saved] = useState(() => readSession(client));
+  const [saved] = useState(() => read<Session>(client, storageKey));
+  const [unfinished] = useState(() => read<Drafts>(client, draftsKey));
   const named = (r: KnownRepo) => newRepo({ ...r, ...(getSettings().names[r.id] && !client.sample && { name: getSettings().names[r.id] }) });
-  const [repos, setRepos] = useState(() => initial.repos.map(named));
+  const [repos, setRepos] = useState(() => initial.repos.map((r) => ({ ...named(r), ...unfinished?.repos?.[r.id] })));
   const [projects, setProjects] = useState(initial.projects);
   const [view, setView] = useState(() => restore(saved?.view, initial.repos, initial.projects));
   const [layouts, setLayouts] = useState<Record<string, Workspace>>(() => saved?.layouts ?? {});
   const [together, setTogether] = useState<Record<string, boolean>>(() => saved?.together ?? {});
-  const [drafts, setDrafts] = useState<Record<string, SharedDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, SharedDraft>>(() =>
+    Object.fromEntries(Object.entries(unfinished?.shared ?? {}).map(([key, draft]) => [key, { ...emptyDraft, ...draft }])),
+  );
   const [width, setWidth] = useState(() => clamp(Number(saved?.width) || 272, sideLimits));
   const [menu, setMenu] = useState<TopMenu | null>(null);
   const [context, setContext] = useState<OpenedMenu | null>(null);
@@ -232,6 +248,17 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       // Keep the session in memory when storage is unavailable.
     }
   }, [view, layouts, together, width]);
+  // A message for an amended commit belongs to that commit, so the one from before it is kept instead.
+  const messages: Drafts = { shared: written(Object.entries(drafts)), repos: written(repos.map((r) => [r.id, r.amend?.draft ?? r])) };
+  const messageText = JSON.stringify(messages);
+  useEffect(() => {
+    if (client.sample) return;
+    try {
+      localStorage.setItem(draftsKey, messageText);
+    } catch {
+      // Keep them in memory when storage is unavailable.
+    }
+  }, [messageText]);
 
   const notify = useCallback<Notify>(
     (text, error = false, action) => setNotice(text ? { text, error, action } : null),
@@ -670,6 +697,61 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       clearInterval(timer);
     };
   }, [settings.fetchEvery]);
+  // New versions of the app
+  const [newVersion, setNewVersion] = useState<string | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const findUpdate = async () => {
+    const version = await client.findUpdate!();
+    setNewVersion(version);
+    return version;
+  };
+  useEffect(() => {
+    if (!client.findUpdate) return;
+    if (!settings.updates) return void client.forgetUpdate!().then(() => setNewVersion(null));
+    // Nobody asked for this, so a problem only goes to the log.
+    const look = () => void findUpdate().catch(() => {});
+    const soon = setTimeout(look, 10000);
+    const timer = setInterval(look, updateEvery);
+    return () => {
+      clearTimeout(soon);
+      clearInterval(timer);
+    };
+  }, [settings.updates]);
+  async function checkForUpdate() {
+    notify("Looking for updates…");
+    try {
+      const version = await findUpdate();
+      if (version) notify(`Merge Deck ${version} is ready.`, false, { label: "Restart to update", run: restart });
+      else notify("Merge Deck is up to date.");
+    } catch (e) {
+      notify(problem(e).text, true);
+    }
+  }
+  async function installUpdate() {
+    if (live.current.some((r) => isBusy(r) || r.switching)) throw "Git is still working. Restart when it is done.";
+    setRestarting(true);
+    try {
+      await client.installUpdate!();
+    } finally {
+      setRestarting(false);
+    }
+  }
+  function restart() {
+    const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
+    const undo = live.current.filter((r) => r.undo);
+    const amend = live.current.filter((r) => r.amend);
+    if (!undo.length && !amend.length) return void installUpdate().catch((e) => notify(problem(e).text, true));
+    ask({
+      title: "Restart to update?",
+      text: [
+        undo.length && `The last action can no longer be undone afterwards in ${names(undo)}.`,
+        amend.length && `The changed message of the commit you are amending is lost in ${names(amend)}.`,
+      ].filter(Boolean).join(" "),
+      confirm: "Restart",
+      working: "Restarting…",
+      run: installUpdate,
+    });
+  }
   // Git or SSH needs a password, a passphrase or a yes.
   useEffect(
     () =>
@@ -772,6 +854,8 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     wordless: !(all ? draft : repo).summary.trim(),
     act,
     sample: client.sample,
+    newVersion,
+    updateApp: newVersion ? restart : checkForUpdate,
     openView,
     pickBranch,
     setMenu,
@@ -1004,7 +1088,10 @@ export default function App({ client, initial, onExitSample }: { client: Client;
             openMenu,
             repoMenu,
             onExitSample,
+            newVersion,
+            restarting,
           }}
+          onRestart={restart}
           picking={moving?.type === "commit"}
           addFolder={client.sample ? null : addFolder}
           addRepository={openView}
