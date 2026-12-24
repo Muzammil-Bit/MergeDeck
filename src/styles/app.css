@@ -195,7 +195,7 @@ input[type="radio"]:checked {
   border: 4px solid var(--accent);
 }
 input:not([type="checkbox"], [type="radio"], [type="range"]),
-select,
+.select,
 textarea {
   width: 100%;
   padding: 6px 8px;
@@ -205,14 +205,27 @@ textarea {
   resize: none;
   cursor: text;
 }
-select {
-  font: inherit;
-  padding-right: 26px;
-  appearance: none;
-  background: var(--bg)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23888' stroke-width='1.75' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
-    right 7px center / 14px no-repeat;
+.select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
+}
+.select > span {
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select:hover,
+.select[data-popup-open] {
+  border-color: color-mix(in srgb, var(--dim) 55%, transparent);
+}
+.select > svg {
+  flex: none;
+  width: 14px;
+  color: var(--dim);
 }
 /* The cursor tells what a click or drag does here. :where keeps these easy to override. */
 :where(
@@ -608,6 +621,9 @@ small {
 .positioner.top {
   z-index: 6;
 }
+.popup.picker {
+  min-width: var(--anchor-width);
+}
 .floating .option {
   min-height: 27px;
   padding: 3px 9px;
@@ -702,6 +718,17 @@ small {
 }
 .option[data-disabled] {
   color: var(--dim);
+}
+/* The chosen row has the focus when the list opens. It is only lit for the pointer or the arrow keys. */
+.picker [role="option"] {
+  outline: none;
+}
+.picker .chosen {
+  display: flex;
+  margin-left: auto;
+}
+.picker[role="listbox"] > [data-highlighted]:not(:hover, :focus-visible) {
+  background: none;
 }
 /* One row at a time is lit, and never one that can't be chosen. */
 .menubar-menu .option:is(:hover, :focus-visible, [data-highlighted]) {
@@ -2797,18 +2824,8 @@ mark {
 .setting > .modes {
   margin: 0;
 }
-/* Quiet until the pointer is there. */
-.setting > select {
-  width: auto;
-  max-width: 240px;
-  margin-right: -7px;
-  border-color: transparent;
-  background-color: transparent;
-  text-align: right;
-  text-align-last: right;
-}
-.setting > select:hover {
-  background-color: var(--hover);
+.setting > .select {
+  width: 200px;
 }
 .setting.stacked {
   grid-template-columns: minmax(0, 1fr);

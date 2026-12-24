@@ -430,12 +430,19 @@ await until(() => $("#setting-signs"));
 $("#setting-signs").click();
 await until(() => $(".pane .code.signs") && settings.signs);
 $('[data-tab="tools"]').click();
-await until(() => $("#setting-editor option[value=Zed]"));
-const pick = (value) => {
-  $("#setting-editor").value = value;
-  $("#setting-editor").dispatchEvent(new window.Event("change", { bubbles: true }));
+await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
+const pick = async (text) => {
+  $("#setting-editor").click();
+  await until(() => byText(".picker[data-open] .option", text));
+  press("Escape", {}, byText(".picker[data-open] .option", text));
+  await until(() => !$(".picker[data-open]"));
+  assert.ok($(".prefs"), "Escape only closes the list");
+  $("#setting-editor").click();
+  await until(() => byText(".picker[data-open] .option", text));
+  byText(".picker[data-open] .option", text).click();
+  await until(() => !$(".picker[data-open]"));
 };
-pick("custom");
+await pick("Another app");
 await until(() => $("#setting-editor-command"));
 for (const [command, name] of [
   ["/usr/local/bin/subl --add %", "subl"],
@@ -445,7 +452,7 @@ for (const [command, name] of [
   type($("#setting-editor-command"), command);
   await until(() => menuText("editor") === "Open in " + name);
 }
-pick("");
+await pick("Automatic");
 await until(() => menuText("editor") === "Open in Zed");
 $('[data-tab="commits"]').click();
 await until(() => $("#setting-email"));

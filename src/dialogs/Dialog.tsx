@@ -3,6 +3,7 @@ import { Dialog as Base } from "@base-ui/react/dialog";
 import { problem } from "../data/repo";
 import { getSettings, setSettings } from "../data/settings";
 import { Presence, deafWhen } from "../ui/presence";
+import Select from "../ui/Select";
 import type { Work } from "../data/api";
 import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Problem } from "../types";
 
@@ -33,7 +34,7 @@ export function Frame({
   // Start in the first text field. Without one, on the button that does the thing.
   const first = () =>
     initialFocus?.() !== false &&
-    (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio]), textarea") ??
+    (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio], [aria-hidden]), textarea") ??
     box.current?.querySelector<HTMLElement>(".primary:enabled") ??
     true);
   return (
@@ -170,13 +171,7 @@ function Input({
     <Field label={label} hint={hint}>
       {(id) =>
         type === "select" ? (
-          <select id={id} value={value} onChange={(e) => set(e.target.value)}>
-            {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Select id={id} value={value} options={options} onChange={set} />
         ) : type === "long" ? (
           <textarea id={id} rows={field.rows ?? 4} placeholder={placeholder} value={value} onChange={(e) => set(e.target.value)} />
         ) : type === "folder" ? (
@@ -198,7 +193,6 @@ function Input({
             <input
               id={id}
               type={type}
-              list={field.suggestions && id + "-list"}
               placeholder={placeholder}
               spellCheck={false}
               autoComplete="off"

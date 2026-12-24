@@ -181,7 +181,6 @@ export interface FormField<V = FormValues> {
   rows?: number;
   /** Select the text when the field gets the focus. */
   select?: boolean;
-  suggestions?: string[];
   /** Finished values that show up while somebody types a part of their name. */
   picks?: FormOption[];
   when?(values: V): boolean;
