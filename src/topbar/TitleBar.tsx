@@ -194,7 +194,7 @@ function Bar({ menus, run, disabled }: BarProps) {
         >
           <Base.Trigger>{menu.text}</Base.Trigger>
           <Base.Portal>
-            <Base.Positioner className="positioner top" align="start" collisionPadding={6}>
+            <Base.Positioner className="positioner top" align="start" sideOffset={4} collisionPadding={6}>
               <Base.Popup
                 className="popup menu floating menubar-menu"
                 finalFocus={() => {
