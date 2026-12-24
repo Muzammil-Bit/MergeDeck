@@ -19,6 +19,7 @@ export interface Settings {
   switching: "bring" | "stash" | "ask";
   fetchEvery: number;
   faces: boolean;
+  updates: boolean;
   signOff: boolean;
   summaryLimit: number;
   editor: string;
@@ -54,6 +55,8 @@ export const defaults: Settings = {
   fetchEvery: 10,
   // Ask GitHub for the profile pictures of commit authors.
   faces: true,
+  // Look for new versions of the app and download them.
+  updates: true,
   signOff: false,
   // The length from which a summary gets a warning. Zero never warns.
   summaryLimit: 72,

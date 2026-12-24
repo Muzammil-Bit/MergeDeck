@@ -571,13 +571,13 @@ small {
     transform: rotate(1turn);
   }
 }
-.exit-sample {
+.topbar-link {
   flex: none;
   padding: 5px 9px;
   border-radius: 7px;
   color: var(--link);
 }
-.exit-sample:hover {
+.topbar-link:not(:disabled):hover {
   background: var(--hover);
 }
 

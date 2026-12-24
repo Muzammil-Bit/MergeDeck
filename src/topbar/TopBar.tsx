@@ -29,6 +29,10 @@ interface Props extends ProjectMenuProps {
   setMenu: (menu: TopMenu | null) => void;
   act: Act;
   onExitSample?: () => void;
+  /** The version of the app that is downloaded and waits for a restart. */
+  newVersion: string | null;
+  restarting: boolean;
+  onRestart: () => void;
   /** Commits are being dragged. */
   picking: boolean;
   openWorktree: (repo: Repo, branch: Branch) => void;
@@ -253,7 +257,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
 }
 
 export default function TopBar(props: Props) {
-  const { project, repo, group, all, menu, setMenu, onExitSample, picking } = props;
+  const { project, repo, group, all, menu, setMenu, onExitSample, newVersion, restarting, onRestart, picking } = props;
   usePreload(props.client, group);
   const close = () => setMenu(null);
   const toggle = (name: TopMenu["name"]) => (open: boolean) => setMenu(open ? { name } : null);
@@ -310,9 +314,14 @@ export default function TopBar(props: Props) {
         )}
       </Dnd>
       <span className="grow" data-tauri-drag-region="" />
+      {newVersion && (
+        <button className="topbar-link" title={`Merge Deck ${newVersion} is downloaded`} disabled={restarting} onClick={onRestart}>
+          {restarting ? "Restarting…" : "Restart to update"}
+        </button>
+      )}
       <Sync key={all ? "all" : repo.id} {...props} />
       {onExitSample && (
-        <button className="exit-sample" onClick={onExitSample}>
+        <button className="exit-sample topbar-link" onClick={onExitSample}>
           Exit sample
         </button>
       )}

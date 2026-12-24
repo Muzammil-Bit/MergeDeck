@@ -75,6 +75,12 @@ const catalog = {
   editor: { tab: "tools", label: "Editor", words: "open in app command code ide" },
   terminal: { tab: "tools", label: "Terminal", words: "open in app command shell console" },
   cloneFolder: { tab: "tools", label: "Folder", hint: "Clone and create start here", words: "new repositories directory path" },
+  updates: {
+    tab: "tools",
+    label: "Update automatically",
+    hint: "Downloads new versions from GitHub and installs them when you restart",
+    words: "updates version upgrade privacy merge deck",
+  },
   // Which actions ask first. What can be taken back with "Undo" never asks. After "ask-" comes the `remember` name of the question.
   "ask-force": { tab: "confirmations", label: "Force pushing", words: "ask before confirm" },
   "ask-reset": { tab: "confirmations", label: "Resetting pushed commits", words: "ask before confirm" },
@@ -424,6 +430,9 @@ function Tools({ client }: SectionProps) {
             </button>
           )}
         </Write>
+      </Group>
+      <Group title="Merge Deck">
+        <Switch name="updates" />
       </Group>
     </>
   );

@@ -46,6 +46,9 @@ export const client: DesktopClient = {
       started.then(() => invoke("unwatch", { key: events.id })).catch(() => {});
     };
   },
+  findUpdate: () => invoke("find_update"),
+  forgetUpdate: () => invoke("forget_update"),
+  installUpdate: () => invoke("install_update"),
   setMenu: (menus) => invoke("set_menu", { menus }),
   on(name, handler) {
     const ready = listen<Parameters<typeof handler>[0]>(name, ({ payload }) => handler(payload));
