@@ -1139,6 +1139,30 @@ join.byText(".pane .conflict button", "Use topic").click();
 await join.until(() => finishMerge() && !finishMerge().disabled);
 finishMerge().click();
 await join.until(() => join.heard.some(([cmd, args]) => cmd === "finish" && args.action === "continue"));
+// Reverting and moving commits can stop at a conflict too. That leads to it instead of staying in the history.
+for (const [cmd, item, kind] of [["revert", "Revert changes", "revert"], ["rewrite", "Move down", "rebase"]]) {
+  const now = { files: [], operation: null };
+  const commits = ["Newer work", "Older work"].map((title, i) => ({ hash: "abc" + i, parents: 1, author: "A", email: "", time: 1, tags: [], title }));
+  const past = await reopen(null, ["/src/One"], [], {
+    answers: {
+      status: () => statusOf("trunk", now.files, { upstream: null, remotes: [], operation: now.operation }),
+      history: () => ({ commits, local: ["abc0", "abc1"], more: false }),
+      details: () => ({ files: [], message: "Newer work", committer: "A", email: "", time: 1 }),
+      [cmd]() {
+        now.files = [conflicted("b.txt", 1)];
+        now.operation = { kind, name: "Newer work", branch: null, step: 0, total: 0 };
+      },
+    },
+  });
+  await past.until(() => /Everything in One/.test(past.$(".pane")?.textContent));
+  past.byText(".tabs button", "History").click();
+  await past.until(() => past.$$(".entry").length === 2);
+  past.$(".entry").dispatchEvent(new past.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await past.until(() => past.byText('[role="menuitem"]', item));
+  past.byText('[role="menuitem"]', item).click();
+  await past.until(() => past.$(".operation") && past.$(".file.on")?.textContent.includes("b.txt"));
+  past.w.close();
+}
 // When the branches can't be read, merging and deleting say so.
 let unreadable = false;
 const saved = { remotes: [], ignore: "dist/\n", person: { name: "", email: "" } };

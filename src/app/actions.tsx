@@ -487,8 +487,8 @@ export function createActions(ctx: Context) {
       };
       return start({ run });
     },
-    revert(repo: Repo, commit: Commit) {
-      return write(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), { hash: null, hashes: [] });
+    async revert(repo: Repo, commit: Commit) {
+      if (await write(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), { hash: null, hashes: [] })) showConflicts(repo.id);
     },
     reset(repo: Repo, commit: Commit) {
       const { head, branch } = repo.status!;
@@ -532,14 +532,27 @@ export function createActions(ctx: Context) {
         if (!showConflicts(repo.id) && !repoOf(repo.id).status?.operation)
           notify(`Copied ${plural(commits.length, "commit")} to ${branch?.name ?? repo.status!.branch}`);
     },
-    reorder(repo: Repo, commits: Commit[], after?: Commit) {
+    async reorder(repo: Repo, commits: Commit[], after?: Commit) {
       const rewrite = () => git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null });
       const list = repo.log!.commits;
       // Everything above the lowest place that changes gets a new hash.
       const lowest = after ? list.indexOf(after) - 1 : list.length - 1;
       const affected = list.slice(0, Math.max(lowest, ...commits.map((c) => list.indexOf(c))) + 1);
-      if (!shared(repo, affected.map((c) => c.hash))) return void write(repo.id, rewrite);
-      ask({ title: "Reorder pushed commits?", text: sharedNote(repo), confirm: "Reorder", danger: true, remember: "rewrite", run: () => perform(repo.id, rewrite) });
+      if (!shared(repo, affected.map((c) => c.hash))) {
+        if (await write(repo.id, rewrite)) showConflicts(repo.id);
+        return;
+      }
+      ask({
+        title: "Reorder pushed commits?",
+        text: sharedNote(repo),
+        confirm: "Reorder",
+        danger: true,
+        remember: "rewrite",
+        run: async () => {
+          await perform(repo.id, rewrite);
+          showConflicts(repo.id);
+        },
+      });
     },
     async squash(repo: Repo, commits: Commit[], into: Commit) {
       const all = [into, ...commits.filter((c) => c !== into).reverse()];
@@ -565,6 +578,7 @@ export function createActions(ctx: Context) {
           const moved = all.slice(1).map((c) => c.hash);
           await perform(repo.id, () => git("rewrite", { id: repo.id, moved, after: into.hash, message }));
           update(repo.id, { hash: null, hashes: [] });
+          showConflicts(repo.id);
         },
       });
     },
