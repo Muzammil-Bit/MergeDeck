@@ -634,6 +634,13 @@ const more = async (name, item) => {
   byText('[role="menuitem"]', item).click();
   await until(() => $(over));
 };
+// On macOS a clicked button leaves the focus to the dialog. Closing the menu must not move it into the search.
+$(".prefs").focus();
+$('[aria-label="More for Pair"]').click();
+await until(() => $('[role="menu"]')?.contains(window.document.activeElement));
+press("Escape", {}, window.document.activeElement);
+await until(() => !$('[role="menu"]') && window.document.activeElement !== window.document.body);
+assert.ok(window.document.activeElement === $(".prefs"), "The focus goes back to where it was");
 assert.deepEqual(rows(), ["Pair", "One", "Two"]);
 assert.equal($(".manage-row small").textContent, "2 repositories");
 assert.deepEqual($$(".manage-row .home").map((home) => home.textContent), ["Pair", "Pair"]);

@@ -50,6 +50,9 @@ export function Frame({
         <Base.Backdrop forceRender={over} className={"backdrop" + (swap ? " swap" : "") + (over ? " over" : "")} />
         <Base.Popup
           ref={box}
+          // A click on a button focuses the dialog instead on macOS. A menu or dialog on top gives the focus back when it closes.
+          // Without this it would go to the first field in here.
+          tabIndex={0}
           inert={closing}
           {...deafWhen(closing)}
           initialFocus={first}
