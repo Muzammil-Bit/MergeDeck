@@ -1132,6 +1132,9 @@ mark {
 /* Equally wide, with one highlight behind them that slides, like in .tabs. */
 .modes.sliding {
   position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: 0;
 }
 .modes.sliding::before {
@@ -1145,8 +1148,6 @@ mark {
 }
 .modes.sliding button {
   position: relative;
-  flex: 1 1 0;
-  min-width: 0;
   padding: 0 4px;
   overflow: hidden;
   background: none;
@@ -2877,6 +2878,9 @@ mark {
 }
 .setting > .modes {
   margin: 0;
+}
+.setting > .modes.sliding button {
+  padding: 0 10px;
 }
 .setting > .select {
   width: 200px;

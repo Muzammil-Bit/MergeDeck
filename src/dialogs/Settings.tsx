@@ -225,7 +225,13 @@ function Dates() {
   const row = about("dates");
   return (
     <Row {...row}>
-      <div id={row.id} className="modes" role="group" aria-label={row.label}>
+      <div
+        id={row.id}
+        className="modes sliding"
+        role="group"
+        aria-label={row.label}
+        style={{ "--count": dates.length, "--at": dates.findIndex(([date]) => date === value) }}
+      >
         {dates.map(([dates, label]) => (
           <button key={dates} type="button" aria-pressed={value === dates} onClick={() => setSettings({ dates })}>
             {label}
