@@ -45,7 +45,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE5RDMxNjBGOUMxMzk4MEUKUldRT21CT2NEeGJUR2RyL2ZXdURicEdsK0xwclNLa283V2g1cVd1NCt6SlNhSFpxMnVIY1ZkVHMK",
       "endpoints": ["https://github.com/Muzammil-Bit/MergeDeck/releases/latest/download/latest.json"]
     }
   }
