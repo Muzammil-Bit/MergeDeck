@@ -1139,5 +1139,57 @@ join.byText(".pane .conflict button", "Use topic").click();
 await join.until(() => finishMerge() && !finishMerge().disabled);
 finishMerge().click();
 await join.until(() => join.heard.some(([cmd, args]) => cmd === "finish" && args.action === "continue"));
-for (const { w } of [back, gaps, damaged, stuck, join]) w.close();
+// When the branches can't be read, merging and deleting say so.
+let unreadable = false;
+const saved = { remotes: [], ignore: "dist/\n", person: { name: "", email: "" } };
+const lost = await reopen(null, ["/src/One"], [], {
+  answers: {
+    branches() {
+      if (unreadable) throw "Cannot read the branches";
+      return { main: "trunk", list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }] };
+    },
+    compare: () => ({ hash: "", ahead: 1, behind: 2, conflicts: [] }),
+    history: () => ({ commits: [{ hash: "abc", parents: 1, author: "A", email: "", time: 1, tags: [], title: "Later work" }], local: [], more: false }),
+    details: () => ({ files: [], message: "Later work", committer: "A", email: "", time: 1 }),
+    config: () => ({ ...saved, global: saved.person, lfs: { installed: false, patterns: [] } }),
+  },
+});
+await lost.until(() => /Everything in One/.test(lost.$(".pane")?.textContent));
+const refused = () => /Cannot read the branches/.test(lost.$(".notice:not(.leaving)")?.textContent);
+const topicMenu = async (text) => {
+  lost.$(".segment.branch-name").click();
+  await lost.until(() => lost.$('[aria-label="More for topic"]'));
+  lost.$('[aria-label="More for topic"]').click();
+  await lost.until(() => lost.byText('[role="menuitem"]', text));
+  return lost.byText('[role="menuitem"]', text);
+};
+const erase = await topicMenu("Delete…");
+unreadable = true;
+erase.click();
+await lost.until(refused);
+lost.$('.notice [aria-label="Dismiss"]').click();
+await lost.until(() => !refused());
+unreadable = false;
+(await topicMenu("Compare")).click();
+await lost.until(() => lost.byText("button.primary:enabled", "Merge"));
+unreadable = true;
+lost.byText("button.primary", "Merge").click();
+await lost.until(refused);
+unreadable = false;
+// Saving settings also sends what they were at first, so changes made elsewhere stay.
+lost.press("k", { metaKey: true });
+await lost.until(() => lost.$(".palette .finder input"));
+lost.type(lost.$(".palette .finder input"), "Repository Settings");
+await lost.until(() => lost.byText(".palette .option", "Repository Settings"));
+lost.byText(".palette .option", "Repository Settings").click();
+await lost.until(() => lost.byText('[role="dialog"] [role="tab"]', "Ignored files"));
+lost.byText('[role="dialog"] [role="tab"]', "Ignored files").click();
+await lost.until(() => lost.$('[role="dialog"] textarea'));
+lost.type(lost.$('[role="dialog"] textarea'), "logs/\n");
+lost.$('[role="dialog"] .primary').click();
+const saving = () => lost.heard.find(([cmd]) => cmd === "saveConfig")?.[1];
+await lost.until(saving);
+assert.deepEqual(plain(saving().config), { ...saved, ignore: "logs/\n" });
+assert.equal(saving().opened.ignore, "dist/\n");
+for (const { w } of [back, gaps, damaged, stuck, join, lost]) w.close();
 console.log("Desktop interactions passed");
