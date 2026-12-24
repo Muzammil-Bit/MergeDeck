@@ -20,7 +20,10 @@ pub struct Change {
     /// A submodule instead of a file.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sub: bool,
-    /// Mode and content in the last commit and in the index.
+    /// Places that are still undecided in a file with conflicts. Missing when only a person can tell.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflicts: Option<usize>,
+    /// Mode and content in the last commit and in the index, or the modes of both sides of a conflict.
     #[serde(skip)]
     pub modes: [String; 2],
     #[serde(skip)]
@@ -392,6 +395,7 @@ fn read_status(root: &Path, files: &[&str]) -> R<Snapshot> {
         if kind == "u" {
             change.code = "Conflict".into();
             change.unstaged = true;
+            change.modes = [parts[3].into(), parts[4].into()];
             result.files.push(change);
             continue;
         }

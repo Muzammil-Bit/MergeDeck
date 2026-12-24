@@ -1285,7 +1285,7 @@ mark {
 }
 .commit > [role="alert"],
 .operation {
-  max-height: 210px;
+  max-height: 280px;
   padding: 10px 12px 12px;
   overflow: auto;
   border-radius: 10px;
@@ -1366,6 +1366,40 @@ mark {
 .operation p {
   margin: 2px 0 10px;
   color: var(--dim);
+}
+.operation ul {
+  max-height: 140px;
+  margin: -4px -6px 10px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.operation li {
+  display: flex;
+  align-items: center;
+  padding-right: 3px;
+  border-radius: 6px;
+}
+.operation li:hover {
+  background: var(--hover);
+}
+.operation li button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+}
+.operation li b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.operation li small {
+  flex: none;
 }
 .last,
 .stash-row {
@@ -2416,6 +2450,86 @@ mark {
   color: var(--link);
 }
 /* What was chosen should start at once. */
+.dialog.new-branch {
+  width: min(480px, calc(100vw - 40px));
+  padding: 0;
+  border-radius: 12px;
+}
+.new-branch header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 0 18px;
+  color: var(--dim);
+}
+.new-branch header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.new-branch header > svg {
+  width: 15px;
+  height: 15px;
+}
+.new-branch form {
+  gap: 0;
+}
+.new-branch form > input {
+  width: 100%;
+  padding: 12px 18px 20px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-size: 19px;
+  font-weight: 500;
+}
+.new-branch form > input::placeholder {
+  font-weight: 400;
+}
+.new-branch form > [role="alert"] {
+  margin: -8px 18px 14px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+}
+.new-branch footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px 10px 18px;
+  border-top: 1px solid var(--line);
+}
+.new-branch .from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--dim);
+}
+.new-branch .from b {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.new-branch .modes {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.new-branch .modes button {
+  flex: 0 1 auto;
+  min-width: 44px;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.new-branch .primary {
+  flex: none;
+  width: auto;
+  padding: 0 14px;
+}
 .dialog.palette[data-closed] {
   animation: none;
 }

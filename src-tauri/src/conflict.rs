@@ -1,6 +1,8 @@
 //! Merges, rebases and other operations that can stop halfway.
 use crate::diff::{content, inside, tag};
-use crate::git::{LIMIT, Login, Options, R, dirs, run, run_login, run_with, status};
+use crate::git::{
+    Change, LIMIT, Login, Options, R, dirs, run, run_files, run_login, run_with, status,
+};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -93,6 +95,78 @@ pub fn settle(root: &Path, result: R<String>) -> R {
         }
         other => other.map(drop),
     }
+}
+
+/// Count what is left to decide in each file, so one that was edited elsewhere counts as resolved.
+/// Without markers from the start, such as a picture or a deleted file, nobody can tell.
+pub fn count(root: &Path, files: &mut [Change]) {
+    let marked = |file: &Change| {
+        if file.code != "Conflict" {
+            return None;
+        }
+        let path = root.join(&file.name);
+        let found = std::fs::symlink_metadata(&path).ok()?;
+        if !found.is_file() || found.len() > 8 * LIMIT {
+            return None;
+        }
+        let raw = std::fs::read(path).ok()?;
+        if raw.contains(&0) {
+            return None;
+        }
+        let (mut starts, mut others) = (0, false);
+        for line in raw.split(|&b| b == b'\n') {
+            starts += usize::from(line.starts_with(b"<<<<<<<"));
+            others |= line.starts_with(b">>>>>>>")
+                || line.starts_with(b"|||||||")
+                || line.trim_ascii_end() == b"=======";
+        }
+        let left = starts.max(usize::from(others));
+        // Both sides have to be there, and nothing but the text can be in question.
+        let regular = file.modes[0] == file.modes[1] && file.modes[0].starts_with("100");
+        (left > 0 || regular).then_some(left)
+    };
+    for file in files.iter_mut() {
+        file.conflicts = marked(file);
+    }
+    // Git only writes markers when no attribute asks for another way to merge.
+    let clear = files.iter().filter(|f| f.conflicts == Some(0));
+    let names: Vec<_> = clear.map(|f| f.name.as_str()).collect();
+    if names.is_empty() {
+        return;
+    }
+    let input = names.join("\0");
+    let options = Options {
+        input: Some(input.as_bytes()),
+        ..Options::default()
+    };
+    let answer = run_with(root, &["check-attr", "-z", "--stdin", "merge"], options);
+    let answer = answer.unwrap_or_default();
+    let fields: Vec<_> = answer.split_terminator('\0').collect();
+    let usual = |name: &str| {
+        fields
+            .chunks_exact(3)
+            .any(|f| f[0] == name && matches!(f[2], "unspecified" | "set"))
+    };
+    for file in files.iter_mut().filter(|f| f.conflicts == Some(0)) {
+        if !usual(&file.name) {
+            file.conflicts = None;
+        }
+    }
+}
+
+/// Stage the files that were resolved in an editor. Changes nothing while any other is left.
+fn take_edited(root: &Path) -> R {
+    let mut files = status(root)?.files;
+    files.retain(|f| f.code == "Conflict");
+    if files.is_empty() {
+        return Ok(());
+    }
+    count(root, &mut files);
+    if files.iter().any(|f| f.conflicts != Some(0)) {
+        return Err("Resolve the merge conflicts first.".into());
+    }
+    let names: Vec<_> = files.into_iter().map(|f| f.name).collect();
+    run_files(root, &["add"], &names).map(drop)
 }
 
 #[derive(Deserialize, PartialEq, Clone, Copy)]
@@ -277,6 +351,9 @@ pub enum Finish {
 pub fn finish(root: &Path, action: Finish) -> R {
     let current = operation(root).ok_or("Nothing is in progress.")?;
     let kind = current.kind;
+    if action == Finish::Continue {
+        take_edited(root)?;
+    }
     let result = match (kind, action) {
         ("squash", Finish::Abort) => run_login(root, &["reset", "-q", "--merge"]),
         ("squash" | "merge", Finish::Continue) => run_login(root, &["commit", "-q", "--no-edit"]),

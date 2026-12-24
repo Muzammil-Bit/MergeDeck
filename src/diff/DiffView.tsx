@@ -1,4 +1,4 @@
-import { type MouseEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, type LucideIcon, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
 import Empty from "../ui/Empty";
 import Rows from "../ui/Rows";
@@ -305,7 +305,6 @@ export default function DiffView({
   generation = 0,
   lines,
   pictures,
-  actions,
   openMenu,
   openInside,
   launch,
@@ -324,7 +323,6 @@ export default function DiffView({
   /** Present when lines can be staged. */
   lines?: LineActions | false;
   pictures?: Pictures;
-  actions?: ReactNode;
   openMenu: OpenMenu;
   openInside?: (() => void) | null;
   launch?: (() => void) | false;
@@ -603,7 +601,6 @@ export default function DiffView({
   return (
     <>
       {searchBar}
-      {actions}
       {notes.length > 0 && (
         <div className="notes">
           {notes.map((note) => (

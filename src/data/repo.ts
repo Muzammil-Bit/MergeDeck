@@ -75,6 +75,8 @@ export const branchOf = (repo: Repo) =>
   repo.status?.branch ?? (repo.error ? "Can't read repository" : "…");
 
 export const isConflict = (file: Pick<Change, "code">) => file.code === "Conflict";
+/** Somebody still has to decide something. Without markers it was resolved in an editor. */
+export const isUndecided = (file: Pick<Change, "code" | "conflicts">) => isConflict(file) && file.conflicts !== 0;
 
 // A running change. Menus only look at this, because a refresh is over before anybody clicks.
 export const isBusy = (repo: Repo) => repo.busy || !!(repo.syncing && repo.syncing !== "fetch");

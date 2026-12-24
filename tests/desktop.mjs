@@ -722,8 +722,9 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
     if (cmd === "addRepository") throw "Choose a folder inside an existing Git repository.";
     if (cmd === "tools") return { editors: [], terminals: [] };
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
-    if (cmd === "diff") return { raw: "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
+    if (cmd === "diff") return { raw: args.file.name.endsWith(".bin") ? "" : "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
     if (cmd === "conflict") {
+      if (args.file.endsWith(".bin")) throw "This is not a text file.";
       const clash = (n) => ({ ours: `our ${n}\n`, theirs: `their ${n}\n` });
       return { tag: "c1", pieces: [clash(1), { text: "same\n".repeat(50) }, clash(2)] };
     }
@@ -1052,7 +1053,7 @@ await damaged.until(() => damaged.$('.welcome [role="alert"]'));
 assert.match(damaged.$(".welcome").textContent, /Cannot read projects/);
 // An unfinished rebase says where it is and cannot continue with conflicts.
 await stuck.until(() => stuck.$(".operation"));
-assert.match(stuck.$(".operation").textContent, /Rebasing topic onto main \(2 of 3\).*1 conflict left/);
+assert.match(stuck.$(".operation").textContent, /Rebasing topic onto main \(2 of 3\).*1 file left/);
 assert.ok(stuck.byText(".operation button", "Continue").disabled);
 assert.equal(stuck.$(".commit"), null);
 // Every conflict gets its own answer, and only then the file can be resolved.
@@ -1073,5 +1074,60 @@ const resolved = stuck.heard.find(([cmd]) => cmd === "resolveWith")[1];
 assert.deepEqual(plain(resolved), { id: 0, file: "a.txt", tag: "c1", choices: ["theirs", "both"] });
 stuck.byText(".notice button", "Undo").click();
 await stuck.until(() => stuck.heard.some(([cmd]) => cmd === "reopen"));
-for (const { w } of [back, gaps, damaged, stuck]) w.close();
+// Merging starts in the branch menu, stops at the conflicts and ends once every file is decided.
+const merging = { files: [], operation: null };
+const conflicted = (name, conflicts) => ({ name, code: "Conflict", staged: false, unstaged: true, conflicts });
+const join = await reopen(null, ["/src/One"], [], {
+  answers: {
+    branches: () => ({ main: "trunk", list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }] }),
+    compare: () => ({ hash: "", ahead: 1, behind: 2, conflicts: ["b.txt", "c.bin"] }),
+    status: () => statusOf("trunk", merging.files, { upstream: null, remotes: [], operation: merging.operation }),
+    merge() {
+      merging.files = [{ name: "a.txt", code: "M", staged: true, unstaged: false }, conflicted("b.txt", 2), conflicted("c.bin")];
+      merging.operation = { kind: "merge", name: "Merge branch 'topic' into trunk", branch: null, step: 0, total: 0 };
+    },
+    resolve: () => void merging.files.pop(),
+  },
+});
+await join.until(() => /Everything in One/.test(join.$(".pane")?.textContent));
+// The same menu creates a branch.
+join.$(".segment.branch-name").click();
+await join.until(() => join.byText(".menu-foot .option", "New branch…"));
+join.byText(".menu-foot .option", "New branch…").click();
+await join.until(() => join.$(".new-branch"));
+const naming = join.$(".new-branch input");
+const createBranch = () => join.$(".new-branch .primary");
+join.type(naming, "topic");
+await join.until(() => /topic already exists/.test(join.$(".new-branch").textContent));
+assert.ok(createBranch().disabled);
+join.type(naming, "my new idea");
+await join.until(() => naming.value === "my-new-idea" && !createBranch().disabled);
+join.$('.new-branch [aria-label="Close"]').click();
+await join.until(() => !join.$('[role="dialog"]'));
+join.$(".segment.branch-name").click();
+await join.until(() => join.byText(".menu-foot .option", "Merge a branch into trunk…"));
+join.byText(".menu-foot .option", "Merge a branch").click();
+await join.until(() => join.$$(".popup .options .option").length === 1);
+join.byText(".popup .option", "topic").click();
+await join.until(() => /2 files will have conflicts/.test(join.$('[role="dialog"]')?.textContent));
+assert.match(join.$('[role="dialog"]').textContent, /Merge topic into trunk/);
+join.$('[role="dialog"] .primary').click();
+// The first conflict is open, not the first file.
+await join.until(() => join.$(".operation") && /b\.txt/.test(join.$(".file.on")?.textContent) && join.$(".clash"));
+const waiting = () => join.$$(".operation li").map((li) => li.textContent);
+assert.deepEqual(waiting(), ["b.txt2 conflicts", "c.binChoose a side"]);
+const finishMerge = () => join.byText(".operation button", "Commit merge");
+assert.ok(finishMerge().disabled);
+// Saving the file in an editor is enough.
+merging.files[1].conflicts = 0;
+join.w.dispatchEvent(new join.w.Event("focus"));
+await join.until(() => waiting()[0] === "b.txtResolved");
+assert.ok(finishMerge().disabled);
+join.$$(".operation li button")[2].click();
+await join.until(() => join.byText(".pane .conflict button:enabled", "Use topic"));
+join.byText(".pane .conflict button", "Use topic").click();
+await join.until(() => finishMerge() && !finishMerge().disabled);
+finishMerge().click();
+await join.until(() => join.heard.some(([cmd, args]) => cmd === "finish" && args.action === "continue"));
+for (const { w } of [back, gaps, damaged, stuck, join]) w.close();
 console.log("Desktop interactions passed");

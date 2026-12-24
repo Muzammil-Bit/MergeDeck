@@ -5,9 +5,10 @@ import { labelOf, refOf } from "../app/actions";
 import type { Comparison } from "../data/api";
 import type { MergeKind, ViewArgs, ViewProps } from "../types";
 
-// Bring another branch in. It says beforehand what will happen and where it will stop.
+// Merge another branch or rebase onto it. It says beforehand what will happen and where it will stop.
 export default function Merge({
   client,
+  act,
   repo,
   branch,
   how: first,
@@ -15,7 +16,7 @@ export default function Merge({
   statusOf,
   notify,
   close,
-}: Pick<ViewProps, "client" | "perform" | "statusOf" | "notify" | "close"> & ViewArgs["merge"]) {
+}: Pick<ViewProps, "client" | "act" | "perform" | "statusOf" | "notify" | "close"> & ViewArgs["merge"]) {
   const [state, setState] = useState<Comparison | null>(null);
   const [how, setHow] = useState<MergeKind>(first);
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,7 @@ export default function Merge({
           : client.git("merge", { id: repo.id, other: ref, squash: how === "squash" }),
       );
       close();
-      if (!statusOf(repo.id)?.operation)
+      if (!act.showConflicts(repo.id) && !statusOf(repo.id)?.operation)
         notify(how === "rebase" ? `Rebased ${current} onto ${name}` : `Merged ${name} into ${current}`);
     } catch (e) {
       setError(problem(e).text);
@@ -53,7 +54,7 @@ export default function Merge({
     }
   }
   return (
-    <Frame title={`Bring ${name} into ${current}`} close={() => !busy && close()}>
+    <Frame title={how === "rebase" ? `Rebase ${current} onto ${name}` : `Merge ${name} into ${current}`} close={() => !busy && close()}>
       <form onSubmit={run}>
         <Choice
           value={how}
@@ -80,7 +81,7 @@ export default function Merge({
               {state.conflicts.length > 0 && (
                 <>
                   <p className="warn">
-                    {plural(state.conflicts.length, "file")} {how === "rebase" ? "may" : "will"} need your help:
+                    {plural(state.conflicts.length, "file")} {how === "rebase" ? "may" : "will"} have conflicts. You resolve them in the next step:
                   </p>
                   <ul className="names-list">
                     {state.conflicts.slice(0, 6).map((file) => (

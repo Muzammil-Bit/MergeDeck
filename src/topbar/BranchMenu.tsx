@@ -1,5 +1,5 @@
 import { type MouseEvent, useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, GitBranchPlus, GitMerge } from "lucide-react";
 import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
 import { useBranches } from "./branches";
@@ -32,6 +32,7 @@ export default function BranchMenu({
   act,
   openMenu,
   menu,
+  setMenu,
   close,
   openWorktree,
 }: {
@@ -43,6 +44,7 @@ export default function BranchMenu({
   act: Act;
   openMenu: OpenMenu;
   menu: Extract<TopMenu, { name: "branch" }>;
+  setMenu: (menu: TopMenu) => void;
   close: () => void;
   openWorktree: (repo: Repo, branch: Branch) => void;
 }) {
@@ -77,12 +79,15 @@ export default function BranchMenu({
   const elsewhere = !together && text && !here.has(fresh) && lists ? group.filter((r) => r !== repo && lists.has(r.id) && local(r)) : [];
   const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
   const uses: Record<Exclude<BranchMode, "switch">, [title: string, run: (branch: Branch) => unknown]> = {
-    merge: ["Bring a branch into " + current, (b) => act.merge(repo, b)],
+    merge: ["Merge a branch into " + current, (b) => act.merge(repo, b)],
     squash: [`Squash a branch into ${current}`, (b) => act.merge(repo, b, "squash")],
     rebase: [`Rebase ${current} onto a branch`, (b) => act.merge(repo, b, "rebase")],
     compare: [`Compare ${current} with a branch`, (b) => act.compare(repo, b)],
     cherryPick: [`Copy ${plural(commits.length, "commit")} to a branch`, (b) => act.cherryPick(repo, commits, b)],
   };
+  const { status } = repo;
+  const creates = switching && !all && status && !status.operation;
+  const merges = creates && !client.sample && !status.detached && !status.unborn;
   function more(e: MouseEvent<HTMLElement>, branch: Branch) {
     const isCurrent = !branch.remote && branch.name === current;
     const then = (work: () => unknown) => () => {
@@ -90,7 +95,7 @@ export default function BranchMenu({
       work();
     };
     openMenu(e, [
-      !isCurrent && { text: `Bring into ${current}…`, run: then(() => act.merge(repo, branch)) },
+      !isCurrent && { text: `Merge into ${current}…`, run: then(() => act.merge(repo, branch)) },
       !isCurrent && { text: `Rebase ${current} onto it…`, run: then(() => act.merge(repo, branch, "rebase")) },
       !isCurrent && { text: "Compare", run: then(() => act.compare(repo, branch)) },
       null,
@@ -214,6 +219,32 @@ export default function BranchMenu({
         )}
         {lists && !shown.length && (!text || !switching) && (text ? <NoMatch text={text} /> : <p>No branches yet</p>)}
       </Finder>
+      {creates && (
+        <>
+          <hr />
+          <div className="menu-foot">
+            <button
+              className="option"
+              disabled={busy}
+              onClick={() => {
+                close();
+                act.newBranch(repo);
+              }}
+            >
+              <GitBranchPlus />
+              <span className="names">New branch…</span>
+            </button>
+          </div>
+          {merges && (
+            <div className="menu-foot">
+              <button className="option" disabled={busy} onClick={() => setMenu({ name: "branch", mode: "merge" })}>
+                <GitMerge />
+                <span className="names">Merge a branch into {current}…</span>
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </>
   );
 }

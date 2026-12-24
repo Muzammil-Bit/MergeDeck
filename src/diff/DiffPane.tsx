@@ -46,18 +46,21 @@ function sidesOf({ operation, branch }: Status): [ours: string, theirs: string] 
   return [branch, operation?.kind === "merge" && other ? other : "the other side"];
 }
 
-function Conflict({ repo, file, act, marked }: { repo: Repo; file: Change; act: Act; marked: number }) {
+function Conflict({ repo, file, act }: { repo: Repo; file: Change; act: Act }) {
   const [ours, theirs] = sidesOf(repo.status!);
   const locked = isLocked(repo);
   const editor = useEditorName();
+  const marked = file.conflicts;
   const take = (side: Side) => act.resolve(repo, [file.name], side);
   return (
     <div className="conflict">
       <p>
         <strong>Both sides changed this file.</strong>{" "}
-        {marked > 0
+        {marked
           ? `${plural(marked, "place")} to decide. Edit the file, or take one side as a whole.`
-          : "No conflict markers are left in the file."}
+          : marked === 0
+            ? "No conflict markers are left in the file."
+            : "Take one side, or change the file yourself and mark it as resolved."}
       </p>
       <div className="buttons">
         <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
@@ -69,7 +72,7 @@ function Conflict({ repo, file, act, marked }: { repo: Repo; file: Change; act: 
         <button className="plain" disabled={locked} onClick={() => take("theirs")}>
           Use {theirs}
         </button>
-        <button className="plain" disabled={locked || marked > 0} onClick={() => take("done")}>
+        <button className="plain" disabled={locked || !!marked} onClick={() => take("done")}>
           Mark as resolved
         </button>
       </div>
@@ -94,7 +97,6 @@ function Working({
   const setFinding = (finding: string | null) => update(repo.id, { finding });
   const selectable = !conflict && !file.from && !file.sub && file.code !== "T" && !file.name.endsWith("/");
   const deep = file.name.endsWith("/");
-  const marked = conflict && parsed ? (parsed.raw.match(/^\+<{7}( |$)/gm)?.length ?? 0) : 0;
   const diff = (
     <DiffView
       client={client}
@@ -120,7 +122,6 @@ function Working({
         before: file.code !== "?" && file.code !== "A" && { at: "HEAD", file: file.from ?? file.name },
         after: file.code !== "D" && { at: null, file: file.name },
       }}
-      actions={conflict && <Conflict {...{ repo, file, act, marked }} />}
       openInside={file.sub && openInside ? () => openInside(repo, file.name) : null}
       launch={file.code !== "D" && (() => act.launch(repo, file.name))}
       finding={repo.finding}
@@ -155,7 +156,16 @@ function Working({
           {nameOf(file.name.slice(0, -1))} has a Git history of its own, so its files are not shown here.
         </Empty>
       ) : conflict ? (
-        <ConflictView {...{ client, repo, file, act, memory }} sides={sidesOf(repo.status!)} fallback={diff} openMenu={openMenu} />
+        <ConflictView
+          {...{ client, repo, file, act, memory, openMenu }}
+          sides={sidesOf(repo.status!)}
+          fallback={
+            <>
+              <Conflict {...{ repo, file, act }} />
+              {diff}
+            </>
+          }
+        />
       ) : (
         diff
       )}

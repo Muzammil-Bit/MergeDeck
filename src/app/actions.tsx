@@ -1,4 +1,4 @@
-import { isConflict, isNested, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
+import { isConflict, isNested, isUndecided, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
 import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
 import type { Range } from "../diff/model";
@@ -190,6 +190,19 @@ export function createActions(ctx: Context) {
   }
   const noDraft = { summary: "", body: "", coauthors: null, amend: null, skipHooks: false, hash: null, hashes: [] };
 
+  /** Goes to the first file that needs a decision, and answers whether there is one. */
+  function nextConflict(id: number) {
+    const file = repoOf(id).status?.files.find(isUndecided)?.name;
+    if (file) update(id, { tab: "changes", filter: "", file, files: [file] });
+    return !!file;
+  }
+  /** The same for an operation that just stopped. Its next steps need the repository by itself. */
+  function showConflicts(id: number) {
+    const found = nextConflict(id);
+    if (found) ctx.single(id);
+    return found;
+  }
+
   const resolved = (repo: Repo, files: string[]) =>
     notify(`Resolved ${files.length === 1 ? nameOf(files[0]) : plural(files.length, "file")}`, false, {
       label: "Undo",
@@ -223,6 +236,7 @@ export function createActions(ctx: Context) {
 
   const act = {
     findTools,
+    showConflicts,
     openEditor: (repo: Repo, file: string | null = null) => openIn(repo, file, false),
     openTerminal: (repo: Repo) => openIn(repo, null, true),
     reveal: (repo: Repo, file: string | null = null) => quietly(git("reveal", { id: repo.id, file })),
@@ -516,7 +530,7 @@ export function createActions(ctx: Context) {
       const hashes = commits.map((c) => c.hash).reverse();
       const to = branch && { branch: branch.name, base: branch.remote };
       if (await write(repo.id, () => git("cherryPick", { id: repo.id, hashes, branch: to }), { hash: null, hashes: [] }))
-        if (!repoOf(repo.id).status?.operation)
+        if (!showConflicts(repo.id) && !repoOf(repo.id).status?.operation)
           notify(`Copied ${plural(commits.length, "commit")} to ${branch?.name ?? repo.status!.branch}`);
     },
     reorder(repo: Repo, commits: Commit[], after?: Commit) {
@@ -643,35 +657,9 @@ export function createActions(ctx: Context) {
       const { branch: current, unborn } = repo.status!;
       git("branches", { id: repo.id }).then(({ main, list }) => {
         const start = list.find((b) => b.name === main && b.remote === "origin") ?? list.find((b) => b.name === main);
-        const choices = !commit && main !== current && !unborn && start;
-        ask<{ name: string; base?: string }>({
-          title: "Create a branch",
-          text: commit && `It starts at “${commit.title}”.`,
-          fields: [
-            { name: "name", label: "Name", placeholder: "feature/new-idea" },
-            ...(choices
-              ? [
-                  {
-                    name: "base" as const,
-                    type: "choice" as const,
-                    label: "Start from",
-                    value: "",
-                    options: [
-                      { value: "", label: current, hint: "The current branch" },
-                      { value: refOf(choices), label: labelOf(choices), hint: "The default branch" },
-                    ],
-                  },
-                ]
-              : []),
-          ],
-          confirm: "Create branch",
-          validate: ({ name }) => !name.trim(),
-          run: async ({ name, base }) => {
-            const branch = name.trim().replace(/\s+/g, "-");
-            const blocked = await act.switchTo([repo.id], branch, { create: true, base: commit?.hash ?? (base || null) });
-            if (blocked.length) throw blocked[0].reason;
-          },
-        });
+        const starts = [{ value: "", label: current }];
+        if (main !== current && !unborn && start) starts.push({ value: refOf(start), label: labelOf(start) });
+        ctx.openView("newBranch", { repo, commit, starts, taken: list.filter((b) => !b.remote).map((b) => b.name) });
       }, (e) => notify(problem(e).text, true));
     },
     renameBranch(repo: Repo, branch: BranchName) {
@@ -759,7 +747,11 @@ export function createActions(ctx: Context) {
       update(repo.id, { tab: "history", track: file, search: "", compare: null, log: null, hash: null, hashes: [] });
     },
     async finish(repo: Repo, action: Parameters<Api["finish"]>[0]["action"]) {
-      if (action !== "abort") return write(repo.id, () => git("finish", { id: repo.id, action }));
+      if (action !== "abort") {
+        // A rebase can stop again at its next commit.
+        if (await write(repo.id, () => git("finish", { id: repo.id, action }))) showConflicts(repo.id);
+        return;
+      }
       ask({
         title: `Stop this ${repo.status!.operation!.kind}?`,
         text: "Everything goes back to how it was before, including the conflicts you already resolved.",
@@ -772,12 +764,14 @@ export function createActions(ctx: Context) {
       if (!(await write(repo.id, () => git("resolve", { id: repo.id, files, side })))) return false;
       // Bringing back a file that was edited by hand would lose those edits.
       if (side !== "done") resolved(repo, files);
+      nextConflict(repo.id);
       return true;
     },
     // One choice for every conflict in a file.
     async resolveWith(repo: Repo, file: string, tag: string, choices: Decision[]) {
       if (!(await write(repo.id, () => git("resolveWith", { id: repo.id, file, tag, choices })))) return false;
       resolved(repo, [file]);
+      nextConflict(repo.id);
       return true;
     },
 
@@ -828,6 +822,8 @@ export function createActions(ctx: Context) {
           }
           await refresh(id);
           if (!silent) update(id, { syncing: null, progress: null, checked });
+          // With several repositories, jumping to one of them would hide the others.
+          if (["pull", "merge", "rebase"].includes(action) && targets.length === 1) showConflicts(id);
         }),
       );
       if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true);
