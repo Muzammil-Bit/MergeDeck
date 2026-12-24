@@ -70,7 +70,7 @@ export default function Config({
     await act.perform(repo.id, () => client.git("saveConfig", { id: repo.id, config: { remotes, ignore, person }, opened: opened! }));
     const { [repo.id]: old = null, ...others } = getSettings().avatars;
     if (avatar !== old) setSettings({ avatars: avatar ? { ...others, [repo.id]: avatar } : others });
-  }, close);
+  }, close, !!config);
   const setRemote = (i: number, changes: Partial<Remote>) =>
     setConfig((c) => c && { ...c, remotes: c.remotes.map((r, k) => (k === i ? { ...r, ...changes } : r)) });
   async function setUpLfs() {
@@ -86,7 +86,7 @@ export default function Config({
     }
   }
   return (
-    <Frame title={"Settings of " + repo.name} close={() => !busy && close()} wide>
+    <Frame title={"Settings of " + repo.name} close={() => !busy && close()} wide initialFocus={() => "dialog"}>
       <form onSubmit={submit}>
         <Tabs
           label="Settings"
@@ -214,7 +214,8 @@ export default function Config({
           <button type="button" className="plain" disabled={busy} onClick={() => close()}>
             Cancel
           </button>
-          <button className="primary" disabled={busy || !config} aria-busy={busy}>
+          {/* Loading takes a moment. Turning grey for it would make the button flicker, so until then it only does nothing. */}
+          <button className="primary" disabled={busy || !!failed} aria-busy={busy}>
             <span>{busy ? "Saving…" : "Save"}</span>
           </button>
         </div>

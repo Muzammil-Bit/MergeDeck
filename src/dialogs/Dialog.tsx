@@ -10,7 +10,7 @@ import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Proble
 // The frame around every dialog.
 // With a `look` of its own a dialog also places its title.
 export const Title = Base.Title;
-// `initialFocus` can answer false when something inside takes the focus itself.
+// `initialFocus` can answer false when something inside takes the focus itself, or "dialog" to light nothing up.
 // `finalFocus` can answer false when what comes next takes the focus itself.
 export function Frame({
   title,
@@ -25,18 +25,23 @@ export function Frame({
   close: () => void;
   wide?: boolean;
   look?: string;
-  initialFocus?: () => boolean;
+  initialFocus?: () => boolean | "dialog";
   finalFocus?: () => boolean;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const { closing, gone, swap, over } = useContext(Presence);
   // Start in the first text field. Without one, on the button that does the thing.
-  const first = () =>
-    initialFocus?.() !== false &&
-    (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio], [aria-hidden]), textarea") ??
-    box.current?.querySelector<HTMLElement>(".primary:enabled") ??
-    true);
+  const first = () => {
+    const wish = initialFocus?.() ?? true;
+    if (wish === "dialog") return box.current;
+    return (
+      wish &&
+      (box.current?.querySelector<HTMLElement>("input:not([type=checkbox], [type=radio], [aria-hidden]), textarea") ??
+        box.current?.querySelector<HTMLElement>(".primary:enabled") ??
+        true)
+    );
+  };
   return (
     <Base.Root
       open={!closing}

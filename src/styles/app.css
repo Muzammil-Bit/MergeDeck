@@ -2347,7 +2347,7 @@ mark {
 .dialog {
   position: fixed;
   top: 12vh;
-  left: 50%;
+  inset-inline: 0;
   z-index: 5;
   display: flex;
   flex-direction: column;
@@ -2359,7 +2359,7 @@ mark {
   border-radius: 9px;
   background: var(--bg);
   box-shadow: var(--shadow);
-  transform: translateX(-50%);
+  margin-inline: auto;
 }
 .dialog > * {
   flex: none;
@@ -3418,13 +3418,13 @@ input[type="checkbox"].switch:checked {
   from {
     opacity: 0;
     scale: 0.97;
-    translate: 0 6px;
   }
 }
-@keyframes dialog-out {
-  to {
-    opacity: 0;
-    scale: 0.98;
+/* While a dialog grows, WebKit takes it for smaller than it is and lifts its sticky buttons, which then jump at the end.
+   They get room for what is missing: 3% of a dialog, which is never taller than 80vh. */
+@keyframes dialog-buttons {
+  from {
+    bottom: calc(-18px - 3vh);
   }
 }
 @keyframes drop-in {
@@ -3448,6 +3448,9 @@ input[type="checkbox"].switch:checked {
 .dialog {
   animation: dialog-in 0.18s var(--ease);
 }
+.dialog .buttons {
+  animation: dialog-buttons 0.18s var(--ease);
+}
 .popup {
   animation: drop-in 0.12s var(--ease);
 }
@@ -3461,7 +3464,7 @@ input[type="checkbox"].switch:checked {
   pointer-events: none;
 }
 .dialog[data-closed] {
-  animation: dialog-out 0.12s ease-out forwards;
+  animation: leave 0.12s ease-out forwards;
   pointer-events: none;
 }
 .prefs-page {
