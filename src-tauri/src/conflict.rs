@@ -379,6 +379,12 @@ pub enum Finish {
     Abort,
 }
 
+/// Nothing is staged and no conflict is left.
+fn unchanged(root: &Path) -> R<bool> {
+    let files = status(root)?.files;
+    Ok(!files.iter().any(|f| f.staged || f.code == "Conflict"))
+}
+
 pub fn finish(root: &Path, action: Finish) -> R {
     let current = operation(root).ok_or("Nothing is in progress.")?;
     let kind = current.kind;
@@ -389,6 +395,8 @@ pub fn finish(root: &Path, action: Finish) -> R {
     use OperationKind::{Merge, Squash};
     let result = match (kind, action) {
         (Squash, Finish::Abort) => run_login(root, &["reset", "-q", "--merge"]),
+        // A squash leaves no trace when every conflict kept what was there, and Git refuses an empty commit.
+        (Squash, Finish::Continue) if unchanged(root)? => run_login(root, &["reset", "-q"]),
         (Squash | Merge, Finish::Continue) => run_login(root, &["commit", "-q", "--no-edit"]),
         (Squash | Merge, Finish::Skip) => return Err("There is nothing to skip.".into()),
         (_, Finish::Abort) => run_login(root, &[command, "--abort"]),
