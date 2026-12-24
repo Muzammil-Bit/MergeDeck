@@ -1046,6 +1046,20 @@ fn squashes_a_branch_into_one_commit() {
     assert!(operation(&repo).is_none());
     assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "3");
     assert_eq!(repo.read("base"), "both\n");
+    // Keeping our side everywhere leaves nothing to commit, which ends it as well.
+    branches::merge(&repo, "refs/heads/topic", true).unwrap();
+    repo.write("own", "mine\n");
+    assert!(conflict::finish(&repo, Finish::Continue).is_err());
+    assert_eq!(operation(&repo).unwrap().kind, OperationKind::Squash);
+    conflict::resolve(&repo, &strings(&["base"]), Side::Ours).unwrap();
+    conflict::finish(&repo, Finish::Continue).unwrap();
+    assert!(operation(&repo).is_none());
+    assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]), "3");
+    assert_eq!(
+        (repo.read("base"), repo.read("own")),
+        ("both\n".into(), "mine\n".into())
+    );
+    fs::remove_file(repo.join("own")).unwrap();
     go(&repo, "clean", true).unwrap();
     repo.commit("extra", "x\n", "extra");
     go(&repo, "main", false).unwrap();
