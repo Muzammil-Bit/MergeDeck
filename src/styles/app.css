@@ -1285,7 +1285,7 @@ mark {
 }
 .commit > [role="alert"],
 .operation {
-  max-height: 210px;
+  max-height: 280px;
   padding: 10px 12px 12px;
   overflow: auto;
   border-radius: 10px;
@@ -1366,6 +1366,40 @@ mark {
 .operation p {
   margin: 2px 0 10px;
   color: var(--dim);
+}
+.operation ul {
+  max-height: 140px;
+  margin: -4px -6px 10px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.operation li {
+  display: flex;
+  align-items: center;
+  padding-right: 3px;
+  border-radius: 6px;
+}
+.operation li:hover {
+  background: var(--hover);
+}
+.operation li button:first-child {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+}
+.operation li b {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 400;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.operation li small {
+  flex: none;
 }
 .last,
 .stash-row {

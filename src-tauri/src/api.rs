@@ -384,7 +384,8 @@ fn overview(root: &std::path::Path) -> R<Overview> {
     std::thread::scope(|s| {
         let remotes = s.spawn(|| setup::remotes(root));
         let last = s.spawn(|| history::last_local(root));
-        let snapshot = git::status(root)?;
+        let mut snapshot = git::status(root)?;
+        conflict::count(root, &mut snapshot.files);
         let stashes = std::fs::read(git::dirs(root).1.join("logs/refs/stash"));
         Ok(Overview {
             snapshot,

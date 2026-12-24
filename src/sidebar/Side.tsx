@@ -1,13 +1,13 @@
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { Archive, Ellipsis, Layers, Search, SquareArrowRight, SquareDot, SquareMinus, SquarePlus, TriangleAlert, UserPlus, X } from "lucide-react";
+import { Archive, Ellipsis, Layers, Search, SquareArrowRight, SquareDot, SquareMinus, SquarePen, SquarePlus, TriangleAlert, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
 import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
-import { branchOf, commitPlan, isBusy, isConflict, isLocked, kindOf, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, kindOf, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, showKey } from "../app/commands";
-import { editorName, showDate, fullDate, useSettings } from "../data/settings";
+import { editorName, showDate, fullDate, useEditorName, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
   Act,
@@ -557,11 +557,13 @@ const doing: Record<OperationKind, string> = {
   revert: "Reverting",
 };
 
-function Operation({ repo, act }: Pick<Props, "repo" | "act">) {
+function Operation({ repo, act, update }: Pick<Props, "repo" | "act" | "update">) {
   const { operation, files } = statusOf(repo);
   const { kind, name, branch, step, total } = operation!;
-  const left = files.filter(isConflict).length;
+  const conflicts = files.filter(isConflict);
+  const left = conflicts.filter(isUndecided).length;
   const locked = isLocked(repo);
+  const editor = useEditorName();
   return (
     <div className="operation" role="status">
       {repo.failure && <div role="alert">{repo.failure.text}</div>}
@@ -569,7 +571,24 @@ function Operation({ repo, act }: Pick<Props, "repo" | "act">) {
         {kind === "rebase" ? `Rebasing ${branch ?? "commits"} onto ${name}` : name || doing[kind]}
         {total > 1 && ` (${step} of ${total})`}
       </strong>
-      <p>{left ? plural(left, "conflict") + " left to resolve" : "All conflicts are resolved."}</p>
+      <p>{left ? plural(left, "file") + " left to resolve" : "All conflicts are resolved."}</p>
+      {conflicts.length > 0 && (
+        <ul>
+          {conflicts.map(({ name, conflicts: places }) => (
+            <li key={name}>
+              <button title={name} onClick={() => update(repo.id, { filter: "", file: name, files: [name] })}>
+                <b>{nameOf(name)}</b>
+                <small className={places === 0 ? "plus" : undefined}>
+                  {places === 0 ? "Resolved" : places ? plural(places, "conflict") : "Choose a side"}
+                </small>
+              </button>
+              <button className="icon" aria-label={`Open ${name} in ${editor}`} title={`Open in ${editor}`} onClick={() => act.openEditor(repo, name)}>
+                <SquarePen />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="buttons">
         <button className="plain" disabled={locked} onClick={() => act.finish(repo, "abort")}>
           Stop
@@ -1199,7 +1218,7 @@ function History({
         <div className="commit">
           <button className="primary" disabled={locked} onClick={() => act.mergeNamed(repo, compare)}>
             <span>
-              Bring into {status?.branch}…
+              Merge into {status?.branch}…
             </span>
           </button>
         </div>
@@ -1365,7 +1384,7 @@ export default function Side(props: Props) {
               {repo.amend && status && !all && <CommitForm {...props} files={[]} hidden={0} />}
             </>
           )}
-          {!all && status?.operation && <Operation repo={repo} act={act} />}
+          {!all && status?.operation && <Operation {...{ repo, act, update }} />}
           {!all && !!status?.stashes && (
             <button className="stash-row" onClick={() => update(repo.id, { tab: "stash", stash: null })}>
               <Archive />

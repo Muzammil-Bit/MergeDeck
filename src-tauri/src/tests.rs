@@ -925,6 +925,64 @@ fn resolves_each_conflict_on_its_own() {
 }
 
 #[test]
+fn takes_conflicts_that_were_resolved_in_an_editor() {
+    let repo = repo();
+    repo.commit(".gitattributes", "*.lock -merge\n", "attributes");
+    let both = |side: &str| {
+        for name in ["text", "own.lock", "gone"] {
+            repo.write(name, &format!("{side}\n"));
+        }
+        repo.write("picture", &format!("\0{side}"));
+    };
+    both("start");
+    repo.commit("x", "x\n", "start");
+    go(&repo, "topic", true).unwrap();
+    both("theirs");
+    repo.commit("x", "y\n", "theirs");
+    go(&repo, "main", false).unwrap();
+    both("ours");
+    fs::remove_file(repo.join("gone")).unwrap();
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-qm", "ours"]);
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+    let left = || {
+        let mut files = repo.status().files;
+        conflict::count(&repo, &mut files);
+        files.retain(|f| f.code == "Conflict");
+        let left = files.into_iter().map(|f| (f.name, f.conflicts));
+        left.collect::<Vec<_>>()
+    };
+    let expected = |text| {
+        [
+            ("gone", None),
+            ("own.lock", None),
+            ("picture", None),
+            ("text", text),
+        ]
+        .map(|(name, left)| (name.to_owned(), left))
+    };
+    assert_eq!(left(), expected(Some(1)));
+    // Half of the markers are still markers.
+    repo.write("text", "ours\n=======\r\ntheirs\n");
+    assert_eq!(left(), expected(Some(1)));
+    // Keeping one side in the editor is an answer, too.
+    repo.write("text", "ours\n");
+    assert_eq!(left(), expected(Some(0)));
+
+    // The others never had markers, so they wait for a choice and nothing is staged before it.
+    assert!(conflict::finish(&repo, Finish::Continue).is_err());
+    assert_eq!(repo.file("text").code, "Conflict");
+    let others = strings(&["gone", "own.lock", "picture"]);
+    conflict::resolve(&repo, &others, Side::Theirs).unwrap();
+    conflict::finish(&repo, Finish::Continue).unwrap();
+    assert!(operation(&repo).is_none() && repo.status().files.is_empty());
+    assert_eq!(
+        (repo.read("text"), repo.read("own.lock")),
+        ("ours\n".into(), "theirs\n".into())
+    );
+}
+
+#[test]
 fn never_guesses_where_a_conflict_ends() {
     let ok = "<<<<<<< a\n1\n||||||| base\n0\n=======\n2\n>>>>>>> b\n";
     let clash = Piece::Clash {

@@ -40,7 +40,8 @@ The same change in several repositories is one entry. Search, compare branches, 
 
 - **Pull requests** on Azure DevOps and GitHub: open one per repository in a single step, then review and merge them in the app.
 - **Undo** for commits, discards and resets.
-- **Merge conflicts** resolved one at a time.
+- **Merge a branch** from the branch menu. It says beforehand which files will conflict.
+- **Merge conflicts** resolved one at a time in the app, or in your own editor.
 - **Keyboard first:** <kbd>⌘K</kbd> finds any action or setting.
 - **Your own Git,** with your hooks, credentials and settings.
 

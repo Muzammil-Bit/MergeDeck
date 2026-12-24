@@ -17,6 +17,8 @@ export interface Change {
   unstaged: boolean;
   /** A submodule instead of a file. */
   sub?: boolean;
+  /** Places that are still undecided in a file with conflicts. Missing when only a person can tell. */
+  conflicts?: number;
 }
 
 export type OperationKind = "merge" | "squash" | "rebase" | "cherry-pick" | "revert";
