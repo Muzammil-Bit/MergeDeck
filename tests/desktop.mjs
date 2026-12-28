@@ -811,13 +811,13 @@ for (const [status, title, text, asks] of [
   [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
   [{ stashes: 2 }, "Up to date", "Fetch", "fetch"],
 ]) {
-  const waiting = Array.from({ length: status.behind ?? status.ahead ?? 0 }, (_, i) => ({ hash: hashOf(i), title: "Waiting " + i, time: 1700000000, author: "Sam", email: "", parents: 1, tags: [] }));
+  const waiting = Array.from({ length: status.behind ?? status.ahead ?? 5 }, (_, i) => ({ hash: hashOf(i), title: "Waiting " + i, time: 1700000000, author: "Sam", email: "", parents: 1, tags: [] }));
   const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status }, answers: { history: () => ({ commits: waiting, local: [], more: false }) } });
   await calm.until(() => calm.$(".now h2")?.textContent === title);
   assert.equal(calm.$(".now button").textContent, text);
   // It names the commits, unless both sides have some.
-  if (waiting.length && !(status.ahead && status.behind)) {
-    await calm.until(() => calm.$$(".waiting li").length === waiting.length);
+  if ((status.ahead ?? 0) !== (status.behind ?? 0) && !(status.ahead && status.behind)) {
+    await calm.until(() => calm.$$(".waiting li").filter((li) => /Waiting/.test(li.textContent)).length === waiting.length);
     const { tip, without } = calm.heard.find(([cmd]) => cmd === "history")[1];
     assert.deepEqual([tip, without], status.behind ? ["refs/remotes/origin/trunk", "HEAD"] : ["HEAD", "refs/remotes/origin/trunk"]);
   }
@@ -828,12 +828,16 @@ for (const [status, title, text, asks] of [
   else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
   if (asks === "fetch") {
     // The answer stays, and asking again has to wait.
-    await calm.until(() => /No new commits on origin\/trunk\. Checked just now/.test(calm.$(".now").textContent));
+    await calm.until(() => /Checked just now/.test(calm.$(".now").textContent));
     assert.equal(calm.$(".now button"), null);
     assert.equal(calm.$(".sync b").textContent, "Up to date");
   }
   if (status.stashes) {
-    calm.byText(".stash-row", "2 stashes").click();
+    // With nothing waiting it shows the latest commits, and asks for them once.
+    await calm.until(() => calm.$$(".waiting li").map((li) => li.querySelector("span:not(.person)")?.textContent).join() === "Waiting 0,Waiting 1,Waiting 2");
+    assert.equal(calm.heard.filter(([cmd]) => cmd === "history").length, 1);
+    assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
+    calm.$('.tiles [aria-label="Show stashes"]').click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();

@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
 import { mac, windows } from "../data/platform";
 import { isBusy, onGitHub, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
 import { useFresh } from "../ui/fresh";
 import { Person } from "../ui/Avatar";
-import type { Act, Client, Commit, Repo } from "../types";
+import type { Act, Client, Commit, Repo, Update } from "../types";
 
 const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
 const hosts: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "dev.azure.com": "Azure" };
@@ -49,47 +49,67 @@ function describe(repo: Repo, act: Act, fresh: boolean): Now {
       text: `${repo.unchecked}${status.fetched ? ` Last checked ${showDate(status.fetched)}.` : ""}`,
       button: { text: "Try again", run: () => act.sync([repo], "fetch") },
     };
-  const checked = !t.remote ? "" : fresh ? " Checked just now." : status.fetched ? ` Checked ${showDate(status.fetched)}.` : " Never checked.";
+  const checked = !t.remote ? "" : fresh ? "Checked just now" : status.fetched ? "Checked " + showDate(status.fetched) : "Never checked";
   return {
     icon: Check,
     calm: true,
     title: t.published ? "Up to date" : "Nothing to commit",
-    text: (!t.published ? `Everything in ${repo.name} is committed.` : fresh ? `No new commits on ${t.target}.` : "Everything is committed and pushed.") + checked,
+    text: t.published ? checked : `Everything in ${repo.name} is committed. ${checked}`.trim(),
     // Asking again right away would find the same.
     button: t.remote && !fresh ? { text: "Fetch", run: () => act.sync([repo], "fetch") } : undefined,
   };
 }
 
 const MOST = 4;
+const RECENT = 3;
+// Going back to a repository that did not change shows its commits at once, without asking Git.
+const kept = new Map<number, { key: string; commits: Commit[] }>();
 
-/** The commits a pull would bring or a push would send. */
-function useWaiting(client: Client, repo: Repo) {
+/** The commits a pull would bring or a push would send. When nothing waits, the latest ones. */
+function useCommits(client: Client, repo: Repo, calm?: boolean) {
   const { ahead, behind, target } = tracking(repo);
   const remote = "refs/remotes/" + target;
-  const range = client.sample || !ahead === !behind ? null : behind ? { tip: remote, without: "HEAD" } : { tip: "HEAD", without: remote };
-  const [found, setFound] = useState<{ key: string; commits: Commit[] } | null>(null);
-  const key = range && [repo.id, range.tip, range.without, ahead, behind].join();
+  const waits = !!(ahead || behind);
+  const range = waits
+    ? client.sample || (ahead && behind)
+      ? null
+      : behind
+        ? { tip: remote, without: "HEAD" }
+        : { tip: "HEAD", without: remote }
+    : calm
+      ? { tip: "HEAD", without: null }
+      : null;
+  const [found, setFound] = useState<{ key: string; commits: Commit[] }>();
+  const key = range && [repo.id, range.tip, waits, ahead, behind, repo.status!.head].join();
+  const known = [found, kept.get(repo.id)].find((one) => one?.key === key);
   useEffect(() => {
-    if (!range || !key) return;
+    if (!range || !key || (!waits && known)) return;
     let active = true;
     client.git("history", { id: repo.id, ...range, skip: 0, only: { search: null, file: null } }).then(
-      ({ commits }) => active && setFound({ key, commits }),
-      // The count above still says what matters.
-      () => {},
+      ({ commits }) => {
+        const next = { key, commits: commits.slice(0, waits ? MOST : RECENT) };
+        kept.set(repo.id, next);
+        if (active) setFound(next);
+      },
+      // The words above still say what matters.
+      () => active && setFound((old) => (old?.key === key ? old : { key, commits: [] })),
     );
     return () => {
       active = false;
     };
-  }, [key, repo.seen]);
-  return found && found.key === key ? found.commits : [];
+    // The latest commits only change with the key. Waiting ones can also change on the remote.
+  }, [key, waits && repo.seen]);
+  if (!range) return [];
+  // Empty rows hold the place, so nothing moves when the commits arrive.
+  return known?.commits ?? Array.from({ length: waits ? Math.min(ahead + behind, MOST) : RECENT }, () => null);
 }
 
 /** With nothing to commit, the next step is usually to sync, or to go and work on the files. */
-export default function Clean({ client, repo, act, sample }: { client: Client; repo: Repo; act: Act; sample?: boolean }) {
-  const waiting = useWaiting(client, repo);
+export default function Clean({ client, repo, act, update, sample }: { client: Client; repo: Repo; act: Act; update: Update; sample?: boolean }) {
   const editor = useEditorName("Editor");
   const now = describe(repo, act, useFresh(repo.checked));
   const { calm, button } = now;
+  const commits = useCommits(client, repo, calm);
   const { syncing } = repo;
   const t = tracking(repo);
   const { remote, published } = t;
@@ -98,16 +118,25 @@ export default function Clean({ client, repo, act, sample }: { client: Client; r
   const text = syncing ? (repo.progress ?? (syncing === "fetch" ? `Looking for new commits on ${remote}.` : now.text)) : now.text;
   const status = repo.status!;
   const web = webAddress(repo);
-  const host = web && (hosts[new URL(web).hostname] ?? "the web");
-  const tile = (Symbol: LucideIcon, label: string, key: string, run: () => unknown) => (
+  const host = web && (hosts[new URL(web).hostname] ?? "Website");
+  const more = Math.max(t.ahead, t.behind) - MOST;
+  const tile = (Symbol: LucideIcon, colour: string, name: string, label: string, key: string, run: () => unknown) => (
     <button aria-label={label} title={`${label} (${showKey(key)})`} onClick={run}>
-      <Symbol />
+      <span className={"sign " + colour}>
+        <Symbol />
+      </span>
+      <b>{name}</b>
+      <span className="caps" aria-hidden="true">
+        {(mac ? [...showKey(key)] : showKey(key).split("+")).map((cap) => (
+          <kbd key={cap}>{cap}</kbd>
+        ))}
+      </span>
     </button>
   );
   return (
     <div className="empty clean">
       <div className="now">
-        <span className={"sign" + (calm ? " calm" : "")}>
+        <span className={"sign " + (calm ? "green" : "blue")}>
           <Icon className={syncing ? "spin" : undefined} />
         </span>
         <div role="status">
@@ -119,28 +148,34 @@ export default function Clean({ client, repo, act, sample }: { client: Client; r
             <span>{button.text}</span>
           </button>
         )}
-        {waiting.length > 0 && (
-          <ul className="waiting">
-            {waiting.slice(0, MOST).map((commit) => (
-              <li key={commit.hash} title={commit.title}>
-                <Person name={commit.author} email={commit.email} known={onGitHub(repo)} />
-                <span>{commit.title}</span>
-                <small>{showDate(commit.time)}</small>
-              </li>
-            ))}
-            {waiting.length > MOST && <li>and {plural(Math.max(t.ahead, t.behind) - MOST, "more commit")}</li>}
+        {commits.length > 0 && (
+          <ul className="waiting" aria-label={calm ? "Latest commits" : "Waiting commits"}>
+            {commits.map((commit, i) =>
+              commit ? (
+                <li key={commit.hash} title={commit.title}>
+                  <Person name={commit.author} email={commit.email} known={onGitHub(repo)} />
+                  <span>{commit.title}</span>
+                  <small>{showDate(commit.time)}</small>
+                </li>
+              ) : (
+                <li key={i} aria-hidden="true" />
+              ),
+            )}
+            {more > 0 && <li className="rest">and {plural(more, "more commit")}</li>}
           </ul>
         )}
       </div>
       <div className="tiles">
         {!sample && (
           <>
-            {tile(Code, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
-            {tile(Folder, "Show in " + folders, keys.folder, () => act.reveal(repo))}
-            {tile(SquareTerminal, "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
-            {host && tile(Globe, "View on " + host, keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
+            {tile(Code, "blue", editor, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
+            {tile(Folder, "purple", folders, "Show in " + folders, keys.folder, () => act.reveal(repo))}
+            {tile(SquareTerminal, "slate", "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
+            {host && tile(Globe, "green", host, host === "Website" ? "View on the web" : "View on " + host, keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
           </>
         )}
+        {status.stashes > 0 &&
+          tile(Archive, "amber", status.stashes === 1 ? "1 stash" : `${status.stashes.toLocaleString()} stashes`, "Show stashes", keys.stashes, () => update(repo.id, { tab: "stash", stash: null }))}
       </div>
     </div>
   );
