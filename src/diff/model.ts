@@ -293,16 +293,6 @@ export function arrange(
   };
 }
 
-/** The new line numbers from a fold to the next one. */
-export function reach({ news, count }: Parsed, { folds }: Arranged, fold: Fold) {
-  const next = folds[folds.indexOf(fold) + 1];
-  let row = count - 1;
-  if (!next) while (row > 0 && !news[row]) row--;
-  const from = fold.to + 1;
-  const to = next ? next.from - 1 : news[row];
-  return to > from ? `Lines ${from}–${to}` : "Line " + from;
-}
-
 // Git takes the closest line that is not indented, and an import says nothing about the lines below it.
 const hollow = /^(import|from|use|using|package|#include|require)\b/;
 export const placeOf = (title: string) => (hollow.test(title) ? "" : title);

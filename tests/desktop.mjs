@@ -311,7 +311,7 @@ $('[aria-label="Include all files"]').click();
 await until(() => !check("file-1").checked && hunk()?.checked === false && idle());
 hunk().click();
 await until(() => check("file-1").checked && hunk()?.checked && idle());
-assert.match($(".commit .primary").textContent, /Commit 1 file /);
+assert.match($(".commit .primary").textContent, /Commit 1 file$/);
 hunk().click();
 await until(() => !check("file-1").checked && hunk()?.checked === false && idle());
 assert.equal(count("stage") + count("stageAll") + count("stageLines"), 0);
@@ -342,7 +342,7 @@ assert.equal(count("commit"), 0);
 $('[aria-label="Clear search"]').click();
 await until(() => check("file-1") && !$("[data-filter]").value);
 assert.equal($(".hidden-files"), null);
-assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
+assert.match($(".commit .primary").textContent, /Commit 1 file$/);
 
 // A failing hook keeps the draft and offers a way around.
 hook = true;
@@ -402,13 +402,13 @@ $$(".tabs button")[0].click();
 assert.equal(count("sync"), 0);
 ahead = 2;
 events[0].onmessage();
-await until(() => $(".sync b").textContent === "Push 2 commits");
+await until(() => $(".sync b").textContent === "Push 2");
 assert.match($(".sync button").title, /2 commits to push to origin/);
 refuse = "rejected by remote";
 $(".sync button").click();
 await until(() => $('.notice[role="alert"]')?.textContent.includes("One: rejected by remote"));
 refuse = null;
-await until(() => $(".sync b").textContent === "Push 2 commits");
+await until(() => $(".sync b").textContent === "Push 2");
 $(".sync button").click();
 await until(() => $(".sync b").textContent === "Fetch");
 assert.equal(last("sync").action, "push");
@@ -603,7 +603,7 @@ press("b", { metaKey: true });
 // The menu starts with the repository on screen, and says what a switch of all of them moves.
 await until(() => byText(".scope [aria-selected='true']", "One"));
 byText(".scope button", "All repositories").click();
-await until(() => /Switches all 2/.test(byText(".popup .option", "topic/search")?.textContent));
+await until(() => byText(".popup .option", "topic/search")?.querySelectorAll(".which .avatar").length === 2);
 byText(".popup .option", "topic/search").click();
 await until(() => $('.notice[role="alert"]'));
 assert.match($(".notice").textContent, /No branches were switched.\s*Two: Uncommitted/);
@@ -797,7 +797,7 @@ await back.until(() => /Everything in Second is committed/.test(back.$(".pane").
 await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
 // With nothing to commit there is still somewhere to go, but nothing that needs a remote.
-assert.deepEqual(gaps.$$(".tiles button span").map((label) => label.textContent).slice(2), ["Open in Terminal"]);
+assert.deepEqual(gaps.$$(".tiles button").map((button) => button.ariaLabel).slice(2), ["Open in Terminal"]);
 assert.equal(gaps.$(".now button"), null);
 gaps.$$(".tiles button")[1].click();
 await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
@@ -820,7 +820,7 @@ for (const [status, title, text, asks] of [
     const { tip, without } = calm.heard.find(([cmd]) => cmd === "history")[1];
     assert.deepEqual([tip, without], status.behind ? ["refs/remotes/origin/trunk", "HEAD"] : ["HEAD", "refs/remotes/origin/trunk"]);
   }
-  assert.ok(calm.byText(".tiles button span", "View on GitHub"));
+  assert.ok(calm.$('.tiles [aria-label="View on GitHub"]'));
   const before = calm.heard.length;
   calm.$(".now button").click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
@@ -972,7 +972,7 @@ for (const [status, title, text, asks] of [
     },
   });
   const sent = (cmd) => plain(team.heard.filter(([name]) => name === cmd).map(([, args]) => args));
-  await team.until(() => team.$$("[data-repo]").length === 3 && team.$(".sync b")?.textContent === "Push 1 commit");
+  await team.until(() => team.$$("[data-repo]").length === 3 && team.$(".sync b")?.textContent === "Push 1");
   const open = () => team.press("r", { metaKey: true, altKey: true, code: "KeyR" });
   open();
   await team.until(() => team.$$(".pulls .option").length === 2 && team.byText(".pulls p", "needs a sign-in"));

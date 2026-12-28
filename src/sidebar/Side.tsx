@@ -133,11 +133,6 @@ function RepoList({
                       </small>
                     )}
                   </span>
-                  {visible.length > 1 && visible.includes(repo.id) && repo.id !== current && (
-                    <small className="beside" title="Open in another pane">
-                      also open
-                    </small>
-                  )}
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
                   <Meta changes={repo.status?.files.length} {...(!operation && { ahead, behind })} />
                   {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
@@ -301,7 +296,7 @@ function Message({
         // Grows with the text. Counting its lines helps where the style for that is not known.
         rows={body ? Math.min(8, Math.max(2, body.split("\n").length)) : 1}
         aria-label={name + " description"}
-        placeholder="Description (optional)"
+        placeholder="Description"
         value={body}
         onChange={(e) => change({ body: e.target.value })}
       />
@@ -359,7 +354,7 @@ function Failure({ repo, name, update, disabled, skip }: Pick<Props, "repo" | "u
 /** The repositories a commit goes to, by their icons. */
 const Targets = ({ repos }: { repos: Repo[] }) =>
   // More of them would leave no room for the words.
-  repos.length > 0 && repos.length < 4 && (
+  repos.length > 0 && repos.length < 6 && (
     <span className="targets" aria-hidden="true">
       {repos.map((r) => (
         <Avatar key={r.id} repo={r} size={17} />
@@ -392,7 +387,7 @@ function CommitForm({
     await act.commit(repo, hidden, options);
     setRunning(false);
   }
-  const where = repos.length > 1 ? repo.name : status.branch;
+  const where = repos.length > 1 ? `${status.branch} in ${repo.name}` : status.branch;
   return (
     <form
       className="commit"
@@ -420,7 +415,7 @@ function CommitForm({
         ]}
         notes={[signed && "signed off", repo.skipHooks && "commit hooks skipped"]}
       >
-        <button className="primary" disabled={!ready || running} aria-busy={running}>
+        <button className="primary" title={staged.length ? "To " + where : undefined} disabled={!ready || running} aria-busy={running}>
           {repos.length > 1 && !running && !conflict && <Targets repos={staged.length ? [repo] : []} />}
           <span>
             {running
@@ -432,7 +427,7 @@ function CommitForm({
                     ? `Amend last commit with ${plural(staged.length, "file")}`
                     : "Amend last commit"
                   : staged.length
-                    ? `Commit ${plural(staged.length, "file")} to ${where}`
+                    ? `Commit ${plural(staged.length, "file")}`
                     : repo.summary.trim()
                       ? "Commit without changes"
                       : "Tick files to commit"}
@@ -460,7 +455,7 @@ function CommitAll({ repo, repos, draft, setDraft, commitAll, update, openMenu, 
     await commitAll(targets, skipHooks);
     setRunning(false);
   }
-  const where = plan.targets.length === 1 ? "to " + plan.targets[0].name : `in ${plan.targets.length} repositories`;
+  const where = plan.targets.map((r) => `To ${branchOf(r)} in ${r.name}`).join("\n");
   return (
     <form
       className="commit"
@@ -491,9 +486,9 @@ function CommitAll({ repo, repos, draft, setDraft, commitAll, update, openMenu, 
         ]}
         notes={[signed && "signed off", draft.skipHooks && "commit hooks skipped"]}
       >
-        <button className="primary" disabled={!ready} aria-busy={running}>
+        <button className="primary" title={where} disabled={!ready} aria-busy={running}>
           {!running && <Targets repos={plan.targets} />}
-          <span>{running ? "Committing…" : plan.files ? `Commit ${plural(plan.files, "file")} ${where}` : "Tick files to commit"}</span>
+          <span>{running ? "Committing…" : plan.files ? `Commit ${plural(plan.files, "file")}` : "Tick files to commit"}</span>
         </button>
       </Message>
     </form>
@@ -722,7 +717,7 @@ function Changes(props: Props & { selected?: Change }) {
       <Find
         data-filter=""
         label="Filter files"
-        placeholder={"Filter " + plural(total, "changed file")}
+        placeholder="Filter files"
         note={`${shown.length.toLocaleString()} of ${total.toLocaleString()}`}
         value={repo.filter}
         change={(filter) => {

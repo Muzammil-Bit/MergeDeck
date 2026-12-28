@@ -6,7 +6,7 @@ import { Finder, Option } from "../ui/Finder";
 import { useBranches } from "../data/branches";
 import { isBusy, plural, webAddress } from "../data/repo";
 import { labelOf, refOf } from "../app/actions";
-import { showDate, useSettings } from "../data/settings";
+import { showDate } from "../data/settings";
 import type { Switch } from "../data/api";
 import type { Act, Branch, BranchMode, Client, OpenMenu, Repo, TopMenu } from "../types";
 
@@ -26,18 +26,13 @@ function union(group: Repo[], lists: NonNullable<ReturnType<typeof useBranches>>
 
 const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
 
-/** What choosing a branch does to every repository. */
-function effect(group: Repo[], having: Repo[], moves: Repo[]) {
-  const there = having.length - moves.length;
-  const stay = group.length - having.length;
-  if (!moves.length) return stay ? `Current in ${there} of ${group.length}` : "Current in all";
-  if (moves.length === group.length) return `Switches all ${group.length}`;
-  return [
-    "Switches " + (moves.length < 3 ? names(moves) : moves.length),
-    there > 0 && there + " already there",
-    stay > 0 && `${stay} ${stay > 1 ? "stay" : "stays"}`,
-  ].filter(Boolean).join(" · ");
-}
+const Icons = ({ repos }: { repos: Repo[] }) => (
+  <span className="which" aria-hidden="true">
+    {repos.map((r) => (
+      <Avatar key={r.id} repo={r} size={16} />
+    ))}
+  </span>
+);
 
 // Pick a branch to switch to, or for the action the menu was opened for.
 export default function BranchMenu({
@@ -68,7 +63,6 @@ export default function BranchMenu({
   const { mode = "switch", commits = [] } = menu;
   const switching = mode === "switch";
   const [wide, setWide] = useState(all);
-  const keep = useSettings().switching;
   const repos = switching ? group : [repo];
   const lists = useBranches(client, repos);
   const busy = group.some(isBusy);
@@ -124,7 +118,6 @@ export default function BranchMenu({
       { text: "Delete…", danger: true, run: then(() => act.deleteBranch(repo, branch)) },
     ]);
   }
-  const dirty = (together ? group : [repo]).some((r) => r.status?.files.length);
   return (
     <>
       {!switching && <h3>{uses[mode][0]}</h3>}
@@ -134,7 +127,7 @@ export default function BranchMenu({
             All repositories
           </button>
           <button role="tab" aria-selected={!together} onClick={() => setWide(false)}>
-            Only {repo.name}
+            {repo.name}
           </button>
         </div>
       )}
@@ -164,28 +157,19 @@ export default function BranchMenu({
                 key={branch.name}
                 icon={<span className="mark">{current && <Check aria-label="Current" />}</span>}
                 name={label}
-                note={effect(group, having, moves)}
+                title={[showDate(branch.time), ...group.map((r) => `${r.name}: ${!having.includes(r) ? "does not have it" : moves.includes(r) ? "switches" : "is on it"}`)].join("\n")}
                 current={current}
                 disabled={busy}
                 onClick={() => (current ? close() : run(having, branch.name))}
               >
-                <span className="which" title={group.map((r) => `${r.name}: ${!having.includes(r) ? "does not have it" : moves.includes(r) ? "switches" : "is on it"}`).join("\n")}>
-                  <span aria-hidden="true">
-                    {having.map((r) => (
-                      <Avatar key={r.id} repo={r} size={16} />
-                    ))}
-                  </span>
-                  <small>{showDate(branch.time)}</small>
-                </span>
+                <Icons repos={having} />
               </Option>
             );
           }
-          const others = having.filter((r) => r !== repo);
           const isCurrent = branch.name === current;
           const notes = [
             branch.remote && "On " + branch.remote,
             branch.folder && !isCurrent && "Checked out elsewhere",
-            others.length > 0 && "Also in " + names(others),
           ].filter(Boolean);
           return (
             <div key={key} className="line-option" onContextMenu={(e) => more(e, branch)}>
@@ -213,14 +197,13 @@ export default function BranchMenu({
               <>
                 <Option
                   name={"Create " + fresh}
-                  note={(group.length > 1 ? `In ${repo.name}, from ` : "From ") + current}
+                  note={"From " + current}
                   disabled={busy}
                   onClick={() => run([repo], fresh, { create: true })}
                 />
                 {main && main !== current && here.has(main) && (
                   <Option
                     name={`Create ${fresh} from ${main}`}
-                    note={group.length > 1 && "In " + repo.name}
                     disabled={busy}
                     onClick={() => run([repo], fresh, { create: true, base: "refs/heads/" + main })}
                   />
@@ -230,28 +213,24 @@ export default function BranchMenu({
             {group.length > 1 && (
               <Option
                 name={`Create ${fresh} in all ${group.length}`}
-                note={names(group)}
                 disabled={busy}
                 onClick={() => run(group, fresh, { create: true })}
-              />
+              >
+                <Icons repos={group} />
+              </Option>
             )}
           </>
         )}
         {switching && elsewhere.length > 0 && (
           <Option
             name={"Create " + fresh}
-            note={`In ${repo.name}. Already in ${names(elsewhere)}`}
+            note={`Already in ${names(elsewhere)}`}
             disabled={busy}
             onClick={() => run([repo], fresh, { create: true })}
           />
         )}
         {lists && !shown.length && (!text || !switching) && (text ? <NoMatch text={text} /> : <p>No branches yet</p>)}
       </Finder>
-      {switching && dirty && (
-        <p className="keeps">
-          {keep === "bring" ? "Uncommitted changes come along. If one is in the way, nothing switches." : keep === "stash" ? "Uncommitted changes are stashed first." : "You decide what happens to uncommitted changes."}
-        </p>
-      )}
       {creates && (
         <>
           <hr />

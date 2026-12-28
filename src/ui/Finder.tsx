@@ -44,6 +44,7 @@ export function Option({
   icon,
   name,
   note,
+  title,
   current,
   disabled,
   onClick,
@@ -52,6 +53,7 @@ export function Option({
   icon?: ReactNode;
   name: string;
   note?: ReactNode;
+  title?: string;
   current?: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -61,13 +63,14 @@ export function Option({
     <button
       data-item=""
       className={"option" + (current ? " current" : "")}
+      title={title}
       aria-current={current ? "true" : undefined}
       disabled={disabled}
       onClick={onClick}
     >
       {icon}
       <span className="names">
-        <b title={name}>{name}</b>
+        <b title={title ? undefined : name}>{name}</b>
         {note && <small>{note}</small>}
       </span>
       {children}

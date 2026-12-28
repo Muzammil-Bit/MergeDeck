@@ -119,13 +119,8 @@ assert.equal($(".commit input").value, "Mobile draft");
 $$(".pane")[0].dispatchEvent(new w.MouseEvent("pointerdown", { bubbles: true }));
 await until(() => active() === "Admin panel");
 assert.match($(".branch-name").title, /Admin panel/);
-// What is ticked in the other pane is not in this commit, and says so.
-await until(() => /The commit to Admin panel leaves out \d+ files? ticked here/.test($$(".pane")[1].querySelector(".behind")?.textContent));
-$(".behind button").click();
-await until(() => $(".every.on") && !$(".behind"));
-assert.equal(panes().length, 2);
-pick("Admin panel");
-await until(() => !$(".every.on") && active() === "Admin panel" && $(".behind"));
+// What is ticked in the other pane is not in this commit.
+await until(() => $$(".pane")[1].matches(".apart") && !$$(".pane")[0].matches(".apart"));
 shift("Landing page");
 await until(() => panes().length === 3);
 button("Close Landing page").click();
@@ -326,7 +321,7 @@ w.close();
   press("Escape", {}, $("[data-filter]"));
   await until(() => !$("[data-filter]").value && $$(".file:not(.heading)").length === 6);
   // Everything is ticked until somebody chooses, except in the repository where something is staged already.
-  assert.ok(byText(".commit button", "Commit 5 files in 2 repositories"));
+  assert.ok(byText(".commit button", "Commit 5 files"));
   const mobile = $$('.file:not(.heading) input').filter((box) => box.checked).map((box) => box.getAttribute("aria-label"));
   assert.equal(mobile.length, 4);
   for (const label of mobile.filter((label) => !label.endsWith("pubspec.yaml"))) {
@@ -334,10 +329,10 @@ w.close();
     $(`input[aria-label="${label}"]`).click();
     await until(() => !$(`input[aria-label="${label}"]`).checked);
   }
-  await until(() => byText(".commit button", "Commit 2 files in 2 repositories"));
+  await until(() => byText(".commit button", "Commit 2 files"));
   type($("[data-summary]"), "Add scan history");
-  await until(() => !byText(".commit button", "in 2 repositories").disabled);
-  byText(".commit button", "in 2 repositories").click();
+  await until(() => !byText(".commit button", "Commit 2 files").disabled);
+  byText(".commit button", "Commit 2 files").click();
   await until(() => /Committed in 2 repositories/.test($(".notice")?.textContent));
   assert.deepEqual([meta("Admin panel"), meta("Mobile app"), $("[data-summary]").value], ["↑22", "↑13", ""]);
   // Both commits are one change in the history of the project, and each knows about the other.
@@ -433,7 +428,7 @@ w.close();
   press("0", { metaKey: true, altKey: true });
   await until(() => $(".every.on") && !$(".sync button").disabled);
   $(".sync button").click();
-  await until(() => /^Pull \d+ commits? in Landing page$/.test($(".sync b").textContent));
+  await until(() => /^Pull \d+$/.test($(".sync b").textContent));
   $(".sync button").click();
   await until(() => $(".sync b").textContent === "Up to date");
   press("0", { metaKey: true, altKey: true });

@@ -23,7 +23,6 @@ import {
   placeOf,
   pointerSizes,
   rangesOf,
-  reach,
   search,
   sizeChange,
   textOf,
@@ -45,8 +44,6 @@ interface Source {
 /** What can be done with single lines. */
 interface LineActions {
   locked: boolean;
-  /** The commit form is for another repository. */
-  apart: boolean;
   /** Answers whether it worked. */
   stage: (lines: Range[], every: boolean, tag: string, view: View) => Promise<boolean>;
   discard: ((what: string, lines: Range[], tag: string, view: View) => void) | null;
@@ -585,9 +582,7 @@ export default function DiffView({
               </button>
             ))}
         </i>
-        {fold.hunk >= 0 && <span className="reach">{reach(parsed, rows, fold)}</span>}
         <span>{placeOf(fold.title)}</span>
-        {block.length > 0 && (!on || (lines && lines.apart)) && <small className="chip">{some && !(lines && lines.apart) ? "Partly in this commit" : "Not in this commit"}</small>}
       </div>
     );
   };

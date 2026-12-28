@@ -45,14 +45,14 @@ const shots = [
     theme: "dark",
     together: true,
     steps: ({ press }) => press("b"),
-    ready: () => /Switches 3/.test(document.querySelector(".popup")?.textContent),
+    ready: () => document.querySelector(".popup .which"),
   },
   {
     name: "history",
     theme: "dark",
     together: true,
     steps: ({ history }) => history("Show elevation"),
-    ready: () => /One change in 3/.test(document.querySelector(".about")?.textContent) && /RuleMark/.test(document.body.textContent),
+    ready: () => document.querySelector(".also") && /RuleMark/.test(document.body.textContent),
   },
   {
     name: "next-step",

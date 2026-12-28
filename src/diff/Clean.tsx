@@ -100,10 +100,8 @@ export default function Clean({ client, repo, act, sample }: { client: Client; r
   const web = webAddress(repo);
   const host = web && (hosts[new URL(web).hostname] ?? "the web");
   const tile = (Symbol: LucideIcon, label: string, key: string, run: () => unknown) => (
-    <button onClick={run}>
+    <button aria-label={label} title={`${label} (${showKey(key)})`} onClick={run}>
       <Symbol />
-      <span>{label}</span>
-      <kbd aria-hidden="true">{showKey(key)}</kbd>
     </button>
   );
   return (

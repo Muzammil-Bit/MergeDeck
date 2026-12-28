@@ -91,8 +91,7 @@ function Working({
   openMenu,
   openInside,
   memory,
-  apart,
-}: Shared & { file: Change; openInside: OpenInside; apart: boolean }) {
+}: Shared & { file: Change; openInside: OpenInside }) {
   const [parsed, setParsed] = useState<Parsed>();
   const [whole, setWhole] = useState(false);
   const conflict = isConflict(file);
@@ -113,7 +112,6 @@ function Working({
       lines={
         selectable && {
           locked: isLocked(repo),
-          apart,
           stage: (lines, every, tag, view) => act.stageLines(repo, file, lines, every, tag, view),
           discard:
             file.code === "M"
@@ -367,7 +365,6 @@ function About({ repo, commit, details, act, others, jump }: { repo: Repo; commi
       </small>
       {others.length > 0 && (
         <div className="also" role="group" aria-label="Repositories with this change">
-          <small>One change in {others.length + 1} repositories</small>
           <span className="chosen">
             <Avatar repo={repo} size={14} />
             {repo.name}
@@ -409,8 +406,6 @@ export default function DiffPane({
   others,
   jump,
   active,
-  target,
-  together,
   focus,
   close,
   act,
@@ -430,10 +425,6 @@ export default function DiffPane({
   others: (commit: Commit) => Part[];
   jump: (part: Part) => void;
   active: boolean;
-  /** The repository the commit form is for. */
-  target: Repo;
-  /** Shows all repositories, which share one commit. */
-  together: () => void;
   focus: () => void;
   close: () => void;
   openInside: OpenInside;
@@ -479,7 +470,7 @@ export default function DiffPane({
   let place = `${repo.id}:${repo.tab}:${picked.why ?? ""}`;
   if (file && repo.tab === "changes") {
     place = `${repo.id}:file:${file.name}`;
-    content = <Working key={place} {...{ file, openInside, apart }} {...shared} />;
+    content = <Working key={place} {...{ file, openInside }} {...shared} />;
   } else if (commit) {
     const from = commits.length > 1 ? commits.at(-1)!.hash : null;
     const to = commits[0].hash;
@@ -543,7 +534,6 @@ export default function DiffPane({
         )}
       </>
     );
-  const ticked = apart && repo.tab === "changes" ? (repo.status?.files.filter((f) => f.staged).length ?? 0) : 0;
   return (
     <section
       className={"pane" + (active ? " active" : "") + (apart ? " apart" : "")}
@@ -552,16 +542,6 @@ export default function DiffPane({
       onFocus={focus}
     >
       <Steady id={place}>{content}</Steady>
-      {ticked > 0 && target.tab === "changes" && (
-        <footer className="behind">
-          <span>
-            The commit to {target.name} leaves out {plural(ticked, "file")} ticked here
-          </span>
-          <button className="plain" title="Show all repositories, with one commit message for them" onClick={together}>
-            Commit together…
-          </button>
-        </footer>
-      )}
     </section>
   );
 }
