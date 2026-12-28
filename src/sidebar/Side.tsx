@@ -986,7 +986,7 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
   }
   return (
     <>
-      <CommitSearch key="all" search={search} find={(search) => updateShown({ search, hash: null, hashes: [] })} />
+      <CommitSearch search={search} find={(search) => updateShown({ search, hash: null, hashes: [] })} />
       {entries.length ? (
         <Rows
           key={"all" + search}
