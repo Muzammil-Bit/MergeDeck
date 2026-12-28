@@ -12,6 +12,18 @@
 
 One feature often touches the app, the API and the website. Merge Deck puts those repositories into one project, so you see every branch, change and unpushed commit together and can act on all of them at once.
 
+## Install
+
+Merge Deck is an early alpha, developed on macOS. Expect rough edges on Windows and Linux. You need [Git](https://git-scm.com).
+
+Get the file for your system from the [latest release](https://github.com/Muzammil-Bit/MergeDeck/releases/latest). The app is not signed by a registered developer, so macOS and Windows warn you the first time.
+
+- **macOS:** open the `.dmg` and drag Merge Deck to Applications. If macOS blocks it, choose **Open Anyway** in **System Settings > Privacy & Security**.
+- **Windows:** run the `.exe`. If Windows blocks it, choose **More info**, then **Run anyway**.
+- **Linux:** install the `.deb`, or make the `.AppImage` executable and run it. You need Ubuntu 24.04 or a system about as new.
+
+To look around first, choose **Try a sample project**. It never touches your files.
+
 ## What it does
 
 ### One feature, one commit message
