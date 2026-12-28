@@ -3297,22 +3297,60 @@ input[type="checkbox"].switch:checked {
   color: var(--text);
   white-space: pre-wrap;
 }
-.pulls header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 24px;
-}
-.pulls h3 {
-  margin: 0;
-  color: var(--dim);
-  font-size: 12px;
-  font-weight: 600;
+.settings.pulls {
+  min-height: 200px;
 }
 .pulls .option {
+  width: calc(100% + 16px);
   margin-inline: -8px;
 }
 .pulls .names {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+}
+.pulls .names small {
+  flex: 1 1 0;
+  min-width: 40px;
+}
+.pulls .in {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 70px;
+}
+.pulls .in > span {
+  position: relative;
+}
+/* How each part is doing. */
+.pulls .in > :not([class=""])::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--state);
+  box-shadow: 0 0 0 1.5px var(--bg);
+}
+.pulls .in > .good {
+  --state: var(--green);
+}
+.pulls .in > .bad {
+  --state: var(--red);
+}
+.pulls .in > .wait {
+  --state: var(--amber);
+}
+.pulls .sign-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pulls .sign-in > span {
   flex: 1;
 }
 .pulls .state {
@@ -3364,6 +3402,63 @@ input[type="checkbox"].switch:checked {
 }
 .toggle input {
   transform: translateY(2px);
+}
+.segments {
+  display: grid;
+  gap: 10px;
+}
+.segments > div {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+.segments label {
+  flex: 1;
+  padding: 4px 11px;
+  border-radius: 6px;
+  color: var(--dim);
+  text-align: center;
+}
+.segments label:has(:checked) {
+  background: var(--thumb);
+  box-shadow: 0 1px 2px #0002;
+  color: var(--text);
+}
+.segments label:has(:focus-visible),
+.repo-chips label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.segments input,
+.repo-chips input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.repo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.repo-chips label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border-radius: 7px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--dim);
+}
+.repo-chips label:has(:checked) {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+.repo-chips label:not(:has(:checked)) .avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 .choice {
   display: grid;

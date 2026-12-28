@@ -140,6 +140,8 @@ export interface Client {
 // Menus
 export interface MenuItem {
   text: string;
+  /** Quiet words behind the text. */
+  hint?: string;
   /** Null keeps the place empty, so the names still line up. */
   icon?: LucideIcon | null;
   off?: boolean;
@@ -165,13 +167,14 @@ export interface FormOption {
   value: string;
   label: string;
   hint?: string;
+  repo?: Repo;
 }
 
 // The functions in here are written as methods on purpose. That lets a form which knows the names
 // of its values stand wherever any form is accepted.
 export interface FormField<V = FormValues> {
   name: keyof V & string;
-  type?: "text" | "password" | "check" | "choice" | "select" | "long" | "folder";
+  type?: "text" | "password" | "check" | "choice" | "segments" | "repos" | "select" | "long" | "folder";
   label?: string;
   hint?: string;
   title?: string;

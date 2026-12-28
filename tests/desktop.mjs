@@ -989,7 +989,7 @@ for (const [status, title, text, asks] of [
   team.type(team.$('.dialog input[type="password"]'), "secret");
   await team.until(() => !team.$(".dialog .primary").disabled);
   team.$(".dialog .primary").click();
-  await team.until(() => team.byText(".pulls p", "Nothing is open"));
+  await team.until(() => team.$(".pulls") && !team.byText(".pulls p", "needs a sign-in"));
   // Merging says what is missing and only merges what was on screen.
   await team.until(() => rows().length === 2);
   team.$$(".pulls .option")[1].click();
@@ -1003,8 +1003,10 @@ for (const [status, title, text, asks] of [
   await team.until(() => team.byText(".dialog .primary", "New pull request…"));
   team.byText(".dialog .primary", "New pull request…").click();
   await team.until(() => team.byText(".dialog-title", "New pull requests for topic"));
-  assert.match(team.$(".dialog-text").textContent, /pushed first.*Three: topic is the default branch/s);
-  assert.deepEqual([team.$(".dialog input").value, team.$(".dialog textarea").value], ["Add search", "People asked for it"]);
+  assert.match(team.$(".dialog-text").textContent, /Three: topic is the default branch/);
+  assert.deepEqual(team.$$(".repo-chips label").map((chip) => chip.textContent), ["One", "Two"]);
+  assert.equal(team.$(".dialog .primary").textContent, "Push and open");
+  assert.deepEqual([team.$('.dialog input:not([type="checkbox"])').value, team.$(".dialog textarea").value], ["Add search", "People asked for it"]);
   team.$(".dialog .primary").click();
   await team.until(() => /Opened 1 pull request\s*Two: Try later/.test(team.$(".notice")?.textContent));
   assert.deepEqual(sent("sync").map((s) => s.action), ["push", "push"]);
