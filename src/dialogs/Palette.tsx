@@ -20,6 +20,8 @@ interface Entry {
   keys?: string | null;
   /** More words that find it. */
   also?: string;
+  /** Words that only find it from their start, because there are many. */
+  about?: string;
   /** In the open project. */
   near?: boolean;
   /** What is open already. */
@@ -35,13 +37,14 @@ const LIMIT = 40;
 const draw = (Icon?: LucideIcon) => Icon && <Icon />;
 
 // Every typed word has to start a word of the name or appear in it. Zero means no match.
-export function score(name: string, words: string[]) {
+export function score(name: string, words: string[], about = "") {
   const text = name.toLowerCase();
+  const starts = (text: string, word: string) => text.split(/[^\p{L}\p{N}]+/u).some((part) => part.startsWith(word));
   let total = 1;
   for (const word of words) {
     const at = text.indexOf(word);
-    if (at < 0) return 0;
-    total += at === 0 ? 4 : text.split(/[^\p{L}\p{N}]+/u).some((part) => part.startsWith(word)) ? 2 : 0.5;
+    if (at < 0 && !(word.length > 2 && starts(about.toLowerCase(), word))) return 0;
+    total += at === 0 ? 4 : starts(text, word) ? 2 : 0.5;
   }
   // Of two equal matches the shorter name is meant more often.
   return total - text.length / 1000;
@@ -103,9 +106,9 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
     .map(({ name, label, page, icon, also }) => ({
       key: "setting:" + name,
       name: label,
-      note: "Settings · " + page,
+      note: page,
       icon: draw(icon),
-      also,
+      about: also,
       behind: 2.5,
       run: () => act.openView("settings", { setting: name }),
     }));
@@ -113,7 +116,7 @@ export default function Palette({ client, act, close, commands, manage }: Pick<V
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = words.length
     ? [...actions, ...places, ...switches, ...settings]
-        .map((item) => ({ item, rank: score(item.also ? `${item.name} ${item.also}` : item.name, words) }))
+        .map((item) => ({ item, rank: score(item.also ? `${item.name} ${item.also}` : item.name, words, item.about) }))
         .filter(({ rank }) => rank > 0)
         .sort((a, b) => b.rank - (b.item.behind ?? 0) - (a.rank - (a.item.behind ?? 0)))
         .map(({ item }) => item)

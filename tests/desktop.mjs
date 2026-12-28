@@ -512,7 +512,7 @@ await until(() => $$(".palette .option").length > 20);
 assert.deepEqual($$(".palette .option").filter((row) => !row.querySelector(".row-icon > *")).map((row) => row.textContent), [], "Every row has an icon");
 type($(".palette input"), "editor");
 await until(() => $(".palette .option b").textContent === "Open in Zed");
-assert.ok(byText(".palette .option", "Settings · Apps and folders"));
+assert.ok(byText(".palette .option", "Apps and folders"));
 press("Escape", {}, $(".palette input"));
 await until(() => !$(".palette"));
 for (const [text, name, id] of [["tab size", "Tab size", "setting-tabSize"], ["email", "Email", "setting-email"]]) {
@@ -649,14 +649,16 @@ press("Escape", {}, window.document.activeElement);
 await until(() => !$('[role="menu"]') && window.document.activeElement !== window.document.body);
 assert.ok(window.document.activeElement === $(".prefs"), "The focus goes back to where it was");
 assert.deepEqual(rows(), ["Pair", "One", "Two"]);
-assert.equal($(".manage-row small").textContent, "2 repositories");
-assert.deepEqual($$(".manage-row .home").map((home) => home.textContent), ["Pair", "Pair"]);
+assert.equal($(".manage-row .pile").children.length, 2);
+const homes = () => $$(".manage-row .home").map((home) => home.textContent);
+assert.deepEqual(homes(), [], "With everything in one project, its name is not repeated");
 byText(".prefs button", "Add repository").click();
 await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();
 await until(() => $(".adding"));
 await find("/src/three", "Three");
 await until(() => rows().includes("Three") && !$(over));
+assert.deepEqual(homes(), ["Pair", "Pair"]);
 assert.deepEqual(projects, savedProjects, "A new repository joins no project by itself");
 assert.equal($$("[data-repo]").length, 2);
 
@@ -1081,7 +1083,7 @@ for (const [status, title, text, asks] of [
   const finder = await reopen(null, ["/src/One"], [], { answers: { cloneable: () => picks } });
   await finder.until(() => finder.$(".pane"));
   finder.press("o", { metaKey: true, shiftKey: true });
-  await finder.until(() => /in your accounts/.test(finder.$(".dialog")?.textContent));
+  await finder.until(() => /part of a name/.test(finder.$(".dialog input")?.placeholder));
   assert.equal(finder.$(".dialog .option"), null);
   finder.type(finder.$(".dialog input"), "filo ap");
   await finder.until(() => finder.$$(".dialog .option").length === 1);
