@@ -933,7 +933,10 @@ small {
   background: var(--hover);
 }
 .pick .names {
+  display: flex;
   flex: 1;
+  align-items: baseline;
+  gap: 8px;
 }
 .pick b {
   font-weight: 500;
@@ -1509,6 +1512,7 @@ mark {
 }
 .commit [role="alert"] p {
   margin: 4px 0 8px;
+  color: var(--text);
   white-space: pre-wrap;
 }
 .commit [role="alert"] p:last-child {
@@ -2357,6 +2361,9 @@ ul.waiting {
 .clash-side > small span {
   flex: 1;
   overflow-wrap: anywhere;
+}
+.clash-side:not(.kept, :hover, :focus-visible) em {
+  opacity: 0.6;
 }
 .clash-side em {
   display: flex;
@@ -3649,6 +3656,13 @@ input[type="checkbox"].switch:checked {
   border-radius: 5px;
   text-align: center;
 }
+.sample-buttons {
+  display: flex;
+  gap: 8px;
+}
+.sample-buttons > button {
+  width: 116px;
+}
 .sample:hover,
 .sample-button:hover {
   background: var(--hover);
@@ -3732,8 +3746,9 @@ input[type="checkbox"].switch:checked {
   width: 68%;
   height: 68%;
 }
-.primary:disabled .targets {
-  opacity: 0.6;
+.primary:disabled .targets .avatar:not(:has(img)) {
+  background: none;
+  color: var(--dim);
 }
 .avatar-picker {
   display: grid;

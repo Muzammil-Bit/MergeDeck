@@ -170,11 +170,7 @@ export default function ProjectView({
           <small>
             {!picked.length
               ? "Choose at least one repository"
-              : !name.trim()
-                ? "Give the project a name"
-                : picked.length === 1
-                  ? "1 repository"
-                  : picked.length + " repositories"}
+              : !name.trim() && "Give the project a name"}
           </small>
           {project && (
             <button type="button" className="plain" onClick={() => close(projectRemoval(manage, project))}>
@@ -185,7 +181,7 @@ export default function ProjectView({
             Cancel
           </button>
           <button className="primary" disabled={!ready}>
-            <span>{project ? "Save project" : "Create project"}</span>
+            <span>{project ? "Save" : "Create"}</span>
           </button>
         </div>
       </form>

@@ -6,6 +6,7 @@ import Avatar from "../ui/Avatar";
 import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
 import { branchOf } from "../data/repo";
+import { sharedBranch } from "../data/together";
 import { setSettings, useSettings } from "../data/settings";
 import type { SettingsTab } from "../dialogs/Settings";
 import type { Manage, MenuItems, OpenMenu, Project, Repo } from "../types";
@@ -99,7 +100,7 @@ export default function ProjectMenu({
   const projectRow = (p: Project, folded: boolean, children?: ReactNode) => (
     <Option
       name={p.name}
-      note={members(p).length === 1 ? "1 repository" : members(p).length + " repositories"}
+      note={folded && (members(p).length === 1 ? "1 repository" : members(p).length + " repositories")}
       current={p === project && (all || folded)}
       onClick={then(() => openAll(p.id))}
     >
@@ -109,13 +110,15 @@ export default function ProjectMenu({
     </Option>
   );
   const repoRow = (r: Repo, p?: Project) => {
+    // Only a branch that differs from the others says something.
+    const branch = p && sharedBranch(members(p))?.name === branchOf(r) ? "" : branchOf(r);
     const current = p === project && !all && r === repo;
     return (
       <div key={(p?.id ?? "") + ":" + r.id} onContextMenu={(e) => openMenu(e, repoMenu(r))}>
         <Option
           icon={<Avatar repo={r} />}
           name={r.name}
-          note={(p && text ? p.name + " · " : "") + branchOf(r)}
+          note={[p && text && p.name, branch].filter(Boolean).join(" · ")}
           current={current}
           onClick={then(() => open(p?.id ?? null, r.id))}
         >

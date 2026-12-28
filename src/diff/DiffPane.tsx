@@ -497,7 +497,8 @@ export default function DiffPane({
       <Files
         key={id}
         id={id}
-        title={stash.title}
+        // Git puts the branch in front of the message.
+        title={stash.title.replace(/^On [^:]+: /, "")}
         load={async () => ({
           files: await client.git("stashFiles", { id: repo.id, base: stash.base, hash: stash.hash, new: stash.new }),
         })}

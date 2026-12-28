@@ -223,8 +223,8 @@ assert.deepEqual(panes(), ["Dotfiles"]);
 press("p", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "landing");
-await until(() => byText(".options .option", "Halal Scanner · feature/new-idea"));
-byText(".options .option", "Halal Scanner · feature/new-idea").click();
+await until(() => byText(".options .option", "Halal Scanner"));
+byText(".options .option", "Halal Scanner").click();
 await until(() => active() === "Landing page");
 // The split is still there after the detour.
 assert.equal(panes().length, 3);
