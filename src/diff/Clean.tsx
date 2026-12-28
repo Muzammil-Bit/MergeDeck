@@ -5,7 +5,7 @@ import { mac, windows } from "../data/platform";
 import { isBusy, onGitHub, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
 import { useFresh } from "../ui/fresh";
-import { Person } from "../ui/Avatar";
+import { Person, tones } from "../ui/Avatar";
 import type { Act, Client, Commit, Repo, Update } from "../types";
 
 const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
@@ -120,25 +120,22 @@ export default function Clean({ client, repo, act, update, sample }: { client: C
   const web = webAddress(repo);
   const host = web && (hosts[new URL(web).hostname] ?? "Website");
   const more = Math.max(t.ahead, t.behind) - MOST;
-  const tile = (Symbol: LucideIcon, colour: string, name: string, label: string, key: string, run: () => unknown) => (
+  const icon = (Symbol: LucideIcon, tone: string, size: number, spin?: boolean) => (
+    <span className="avatar" aria-hidden="true" style={{ "--tone": tones[tone][1], "--size": size + "px" }}>
+      <Symbol className={spin ? "spin" : undefined} />
+    </span>
+  );
+  const tile = (Symbol: LucideIcon, tone: string, name: string, label: string, key: string, run: () => unknown) => (
     <button aria-label={label} title={`${label} (${showKey(key)})`} onClick={run}>
-      <span className={"sign " + colour}>
-        <Symbol />
-      </span>
+      {icon(Symbol, tone, 26)}
       <b>{name}</b>
-      <span className="caps" aria-hidden="true">
-        {(mac ? [...showKey(key)] : showKey(key).split("+")).map((cap) => (
-          <kbd key={cap}>{cap}</kbd>
-        ))}
-      </span>
+      <kbd aria-hidden="true">{showKey(key)}</kbd>
     </button>
   );
   return (
     <div className="empty clean">
       <div className="now">
-        <span className={"sign " + (calm ? "green" : "blue")}>
-          <Icon className={syncing ? "spin" : undefined} />
-        </span>
+        {icon(Icon, calm ? "green" : "blue", 36, !!syncing)}
         <div role="status">
           <h2>{title}</h2>
           <p>{text}</p>
@@ -170,12 +167,12 @@ export default function Clean({ client, repo, act, update, sample }: { client: C
           <>
             {tile(Code, "blue", editor, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
             {tile(Folder, "purple", folders, "Show in " + folders, keys.folder, () => act.reveal(repo))}
-            {tile(SquareTerminal, "slate", "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
+            {tile(SquareTerminal, "graphite", "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
             {host && tile(Globe, "green", host, host === "Website" ? "View on the web" : "View on " + host, keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
           </>
         )}
         {status.stashes > 0 &&
-          tile(Archive, "amber", status.stashes === 1 ? "1 stash" : `${status.stashes.toLocaleString()} stashes`, "Show stashes", keys.stashes, () => update(repo.id, { tab: "stash", stash: null }))}
+          tile(Archive, "yellow", status.stashes === 1 ? "1 stash" : `${status.stashes.toLocaleString()} stashes`, "Show stashes", keys.stashes, () => update(repo.id, { tab: "stash", stash: null }))}
       </div>
     </div>
   );
