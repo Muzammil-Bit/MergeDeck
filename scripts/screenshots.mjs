@@ -43,16 +43,16 @@ const shots = [
   {
     name: "branches",
     theme: "dark",
+    together: true,
     steps: ({ press }) => press("b"),
-    ready: () => /Switch both/.test(document.querySelector(".popup")?.textContent),
+    ready: () => /Switches 3/.test(document.querySelector(".popup")?.textContent),
   },
   {
     name: "history",
     theme: "dark",
     together: true,
-    width: 370,
     steps: ({ history }) => history("Show elevation"),
-    ready: () => /Also in/.test(document.querySelector(".about")?.textContent) && /RuleMark/.test(document.body.textContent),
+    ready: () => /One change in 3/.test(document.querySelector(".about")?.textContent) && /RuleMark/.test(document.body.textContent),
   },
   {
     name: "next-step",
@@ -98,8 +98,8 @@ function backend({ project, repos, theme, session, other = {} }) {
       const staged = Array.isArray(found.staged) ? found.staged : file.staged ? [[0, total(found)]] : [];
       return { raw: found.raw, tag: found.name, staged };
     },
-    history: ({ id }) => ({
-      commits: repos[id].commits.map(({ message, files, ...commit }) => commit),
+    history: ({ id, tip }) => ({
+      commits: (tip === "HEAD" ? repos[id].commits : repos[id].incoming).map(({ message, files, ...commit }) => commit),
       local: repos[id].commits.slice(0, repos[id].ahead).map((commit) => commit.hash),
       more: false,
     }),
@@ -202,7 +202,7 @@ try {
     await run(`(${String(steps).replace("SUMMARY", summary).replace("BODY", body)})(tools)`);
     await until(name, () => run(`!!(${ready})()`));
     // Nothing is focused, and everything that moves has arrived.
-    await run(`${name !== "branches"} && document.activeElement.blur(); Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))).then(() => new Promise((done) => setTimeout(done, 300)))`);
+    await run(`${name !== "branches"} && document.activeElement.blur(); Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline).map((a) => a.finished.catch(() => {}))).then(() => new Promise((done) => setTimeout(done, 300)))`);
     const { data } = await send("Page.captureScreenshot");
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     await size(picture);
