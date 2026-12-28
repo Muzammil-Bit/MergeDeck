@@ -340,7 +340,7 @@ function Failure({ repo, name, update, disabled, skip }: Pick<Props, "repo" | "u
       <button type="button" className="icon" aria-label="Dismiss" onClick={() => update(repo.id, { failure: null })}>
         <X />
       </button>
-      {(name || hook) && <strong>{hook ? `A commit hook stopped this commit${name ? " in " + name : ""}` : `Could not commit in ${name}`}</strong>}
+      <strong>{[name, hook ? "Stopped by a commit hook" : "Not committed"].filter(Boolean).join(": ")}</strong>
       <p>{text}</p>
       {hook && (
         <button type="button" className="plain" disabled={disabled} onClick={skip}>
@@ -514,7 +514,7 @@ function Operation({ repo, act, update }: Pick<Props, "repo" | "act" | "update">
     <div className="operation" role="status">
       {repo.failure && <div role="alert">{repo.failure.text}</div>}
       <strong>
-        {kind === "rebase" ? `Rebasing ${branch ?? "commits"} onto ${name}` : name || doing[kind]}
+        {kind === "rebase" ? `Rebasing ${branch ?? "commits"} onto ${name}` : /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(name)?.[1].replace(/^/, "Merging ") || name || doing[kind]}
         {total > 1 && ` (${step} of ${total})`}
       </strong>
       <p>{left ? plural(left, "file") + " left to resolve" : "All conflicts are resolved."}</p>
