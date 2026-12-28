@@ -44,13 +44,16 @@ function Layer({ pending, settled, children }: { pending: boolean; settled: () =
 /** Keeps the content of the last `id` on screen until the content of a new one is ready, so nothing flashes in between. */
 export function Steady({ id, children }: { id: string; children: ReactNode }) {
   const [shown, setShown] = useState(id);
-  const last = useRef(children);
+  const last = useRef({ id, children });
   const newest = useRef(id);
   // Set here, because a layer can be ready before the effects below run.
   newest.current = id;
-  const waiting = shown !== id;
+  // Something can become ready just as the user goes back. What is on screen then is still the right one.
+  const back = shown !== id && last.current.id === id;
+  if (back) setShown(id);
+  const waiting = shown !== id && !back;
   useLayoutEffect(() => {
-    if (!waiting) last.current = children;
+    if (!waiting) last.current = { id, children };
   });
   useEffect(() => {
     if (!waiting) return;
@@ -58,13 +61,13 @@ export function Steady({ id, children }: { id: string; children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [id, waiting]);
   const layer = (key: string, content: ReactNode) => (
-    <Layer key={key} pending={key !== shown} settled={() => key === newest.current && setShown(key)}>
+    <Layer key={key} pending={waiting && key === id} settled={() => key === newest.current && setShown(key)}>
       {content}
     </Layer>
   );
   return (
     <>
-      {waiting && layer(shown, last.current)}
+      {waiting && layer(last.current.id, last.current.children)}
       {layer(id, children)}
     </>
   );
