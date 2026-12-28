@@ -16,6 +16,11 @@ let refuse = null;
 // Holds a switch back until the test lets it finish.
 let hold = null;
 let hook = false;
+// Holds a clone back so its progress can be looked at.
+let cloning = null;
+// Tells the app what Git says about the clone.
+let says;
+let progressHandler;
 const branches = {};
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const statusOf = (branch, files = [], more = {}) => ({
@@ -150,6 +155,11 @@ const { window } = boot(null, async (command, params) => {
   const [cmd, args] = command === "call" ? [params.call.cmd, params.call.args] : [command, params];
   calls.push([cmd, args]);
   if (cmd === "switch" && hold) await hold;
+  if (command === "plugin:event|listen" && params.event === "progress") progressHandler = params.handler;
+  if (cmd === "clone" && cloning) {
+    says = (line) => window.callbacks[progressHandler]({ event: "progress", id: 1, payload: [params.key, line] });
+    await cloning;
+  }
   if (command !== "call") return 1;
   // Rust answers with JSON, so nothing is shared between both sides.
   return plain(answer(cmd, args));
@@ -703,11 +713,24 @@ press("Escape", {}, byText(".dialog-title", "Create a repository").closest(".dia
 await until(() => !byText(".dialog-title", "Create a repository"));
 byText(over + " button", "Clone").click();
 await until(() => byText(".dialog-title", "Clone a repository"));
-const cloning = byText(".dialog-title", "Clone a repository").closest(".dialog");
-type(cloning.querySelectorAll("input")[0], "owner/five");
-type(cloning.querySelectorAll("input")[1], "/src/Five");
-await until(() => !cloning.querySelector(".primary").disabled);
-cloning.querySelector(".primary").click();
+const cloneForm = byText(".dialog-title", "Clone a repository").closest(".dialog");
+type(cloneForm.querySelectorAll("input")[0], "owner/five");
+type(cloneForm.querySelectorAll("input")[1], "/src/Five");
+await until(() => !cloneForm.querySelector(".primary").disabled);
+let finish;
+cloning = new Promise((resolve) => (finish = resolve));
+cloneForm.querySelector(".primary").click();
+await until(() => says && cloneForm.textContent.includes("Connecting to github.com"));
+assert.deepEqual(plain(last("clone")), { url: "https://github.com/owner/five.git", path: "/src/Five" });
+says("remote: Counting objects:  20% (4/20)");
+await until(() => cloneForm.textContent.includes("Waiting for the server to prepare the files20%"));
+says("Receiving objects:  45% (898/1995), 4.16 MiB | 8.22 MiB/s");
+await until(() => cloneForm.textContent.includes("Downloading4.16 MiB at 8.22 MiB/s45%"));
+assert.equal(cloneForm.querySelector('[role="progressbar"]').getAttribute("aria-valuenow"), "45");
+says("Updating files:  50% (1000/2000)");
+await until(() => cloneForm.textContent.includes("Writing files1,000 of 2,00050%"));
+finish();
+cloning = null;
 await until(() => picks()[0] === "Five+" && !byText(".dialog-title", "Clone a repository"));
 assert.deepEqual(projects[1].repos, [2], "Nothing is saved before the button is pressed");
 $(over + " .primary").click();

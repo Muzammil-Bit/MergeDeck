@@ -55,7 +55,6 @@ pub enum Call {
     Clone {
         url: String,
         path: PathBuf,
-        branch: String,
     },
     Identity {},
     SaveIdentity {
@@ -431,9 +430,7 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         }
         Call::Relocate { id, path } => json(store.relocate(id, &path)?),
         Call::CreateRepository { new } => json(store.add(&setup::create(&new)?)?),
-        Call::Clone { url, path, branch } => {
-            json(store.add_root(setup::clone(&url, &path, &branch)?)?)
-        }
+        Call::Clone { url, path } => json(store.add_root(setup::clone(&url, &path)?)?),
         Call::Identity {} => json(setup::identity()),
         Call::SaveIdentity { identity } => json(setup::save_identity(&identity)?),
         Call::Tools {} => json(shell::tools()),

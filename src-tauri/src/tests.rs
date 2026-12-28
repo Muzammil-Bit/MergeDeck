@@ -1399,17 +1399,13 @@ fn creates_and_clones_repositories() {
     let source = repo();
     let copy = home.path().join("copy");
     let from = source.to_str().unwrap();
-    let place = setup::clone(from, &copy, "").unwrap();
+    let place = setup::clone(from, &copy).unwrap();
     // Git for Windows may convert the line endings.
     let text = fs::read_to_string(place.join("base")).unwrap();
     assert_eq!(text.replace("\r\n", "\n"), "base\n");
-    assert!(
-        setup::clone(from, &copy, "")
-            .unwrap_err()
-            .contains("not empty")
-    );
-    assert!(setup::clone("--upload-pack=x", &home.path().join("x"), "").is_err());
-    assert!(setup::clone(from, Path::new("relative"), "").is_err());
+    assert!(setup::clone(from, &copy).unwrap_err().contains("not empty"));
+    assert!(setup::clone("--upload-pack=x", &home.path().join("x")).is_err());
+    assert!(setup::clone(from, Path::new("relative")).is_err());
 }
 
 #[test]
