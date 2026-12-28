@@ -3507,6 +3507,38 @@ input[type="checkbox"].switch:checked {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.clone-progress {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.clone-step {
+  display: flex;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.clone-step b {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.clone-percent {
+  margin-left: auto;
+}
+.clone-bar {
+  overflow: hidden;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.clone-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.15s;
+}
 .remote {
   display: grid;
   grid-template-columns: 110px minmax(0, 1fr) 22px;

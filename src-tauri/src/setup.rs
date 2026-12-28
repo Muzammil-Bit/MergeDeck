@@ -1,5 +1,5 @@
 //! Creating and cloning repositories, and their configuration.
-use crate::git::{Options, R, dirs, run, run_login, run_with};
+use crate::git::{Login, Options, R, dirs, run, run_login, run_with};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -64,7 +64,7 @@ pub fn create(new: &New) -> R<PathBuf> {
     Ok(path.clone())
 }
 
-pub fn clone(url: &str, path: &Path, branch: &str) -> R<PathBuf> {
+pub fn clone(url: &str, path: &Path) -> R<PathBuf> {
     if url.trim().is_empty() || url.starts_with('-') {
         return Err("Enter the address of a repository.".into());
     }
@@ -77,12 +77,21 @@ pub fn clone(url: &str, path: &Path, branch: &str) -> R<PathBuf> {
     let parent = path.parent().ok_or("Choose a folder for the repository.")?;
     std::fs::create_dir_all(parent).map_err(|e| format!("Cannot create the folder ({e})"))?;
     let place = path.to_string_lossy();
-    let mut args = vec!["clone", "--progress", "--recurse-submodules"];
-    if !branch.is_empty() {
-        args.extend(["--branch", branch]);
-    }
-    args.extend(["--", url.trim(), &place]);
-    run_login(parent, &args)?;
+    let args = [
+        "clone",
+        "--progress",
+        "--recurse-submodules",
+        "--",
+        url.trim(),
+        &place,
+    ];
+    let options = Options {
+        // Git otherwise says nothing about the first two seconds of a step.
+        env: vec![("GIT_PROGRESS_DELAY", "0".into())],
+        login: Login::Ask,
+        ..Options::default()
+    };
+    run_with(parent, &args, options)?;
     crate::git::root(path)
 }
 

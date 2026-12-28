@@ -207,7 +207,7 @@ export interface FormConfig<V = FormValues> {
   remember?: string;
   /** True or a reason keeps the form from being sent. */
   validate?(values: V): boolean | string;
-  run?(values: V, progress: (text: string) => void): Work<Next>;
+  run?(values: V, progress: (shown: ReactNode) => void): Work<Next>;
   dismissed?(): void;
   help?(problem: Problem): ReactNode;
 }

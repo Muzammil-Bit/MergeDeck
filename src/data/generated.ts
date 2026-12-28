@@ -29,7 +29,7 @@ export type Call = { "cmd": "load", "args": Record<symbol, never> }
   | { "cmd": "removeRepository", "args": { id: number, trash: boolean, } }
   | { "cmd": "relocate", "args": { id: number, path: string, } }
   | { "cmd": "createRepository", "args": { new: NewRepository, } }
-  | { "cmd": "clone", "args": { url: string, path: string, branch: string, } }
+  | { "cmd": "clone", "args": { url: string, path: string, } }
   | { "cmd": "identity", "args": Record<symbol, never> }
   | { "cmd": "saveIdentity", "args": { identity: Identity, } }
   | { "cmd": "tools", "args": Record<symbol, never> }

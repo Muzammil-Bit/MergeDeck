@@ -270,7 +270,7 @@ export function Form({ config, close, client }: { config: FormConfig; close: (ne
   const [values, setValues] = useState<Record<string, FormValue>>(() => Object.fromEntries(fields.map((f) => [f.name, f.value ?? ""])));
   const [silent, setSilent] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState("");
+  const [progress, setProgress] = useState<ReactNode>(null);
   const [error, setError] = useState<Problem | null>(null);
   const running = useRef<Work<Next> | null>(null);
   const invalid = config.validate?.(values);
@@ -290,7 +290,7 @@ export function Form({ config, close, client }: { config: FormConfig; close: (ne
       if (found.code === "cancelled") return close();
       setError(found);
       setBusy(false);
-      setProgress("");
+      setProgress(null);
     }
   }
   const dismiss = () => {
