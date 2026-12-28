@@ -172,8 +172,7 @@ await until(() => $(".exit-sample"));
 await until(() => $(".line"));
 // The sample can't compare branches, so it doesn't offer to.
 byText(".tabs button", "History").click();
-await until(() => $(".compare"));
-assert.ok($(".compare").disabled);
+await until(() => $(".entry"));
 $(".segment.branch-name").click();
 const another = () => $$(".line-option").find((line) => !line.querySelector(".current"))?.querySelector(".more");
 await until(another);

@@ -1190,12 +1190,6 @@ mark {
   padding: 0;
   text-decoration: underline;
 }
-.compare {
-  width: 100%;
-}
-.compare:hover {
-  background: var(--hover);
-}
 .comparing .all {
   color: var(--text);
 }

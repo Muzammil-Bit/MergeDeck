@@ -902,7 +902,7 @@ function CommitRow({
   );
 }
 
-function Compare({ repo, act, update, pickBranch, client }: Pick<Props, "repo" | "act" | "update" | "pickBranch" | "client">) {
+function Compare({ repo, act, update, client }: Pick<Props, "repo" | "act" | "update" | "client">) {
   const { compare } = repo;
   const [counts, setCounts] = useState<Comparison | null>(null);
   const ref = compare?.ref;
@@ -918,12 +918,7 @@ function Compare({ repo, act, update, pickBranch, client }: Pick<Props, "repo" |
       active = false;
     };
   }, [repo.id, ref, repo.seen]);
-  if (!compare)
-    return (
-      <button className="all compare" disabled={client.sample || !repo.status || repo.status.unborn} onClick={() => pickBranch("compare")}>
-        Compare with a branch…
-      </button>
-    );
+  if (!compare) return null;
   const side = (key: Compared["side"], label: string) => (
     <button
       role="tab"
@@ -1148,7 +1143,7 @@ function History({
       ) : (
         <>
           {!status?.unborn && <CommitSearch key={id} search={search} find={(search) => update(id, { search, hash: null, hashes: [] })} />}
-          <Compare {...{ repo, act, update, pickBranch, client }} />
+          <Compare {...{ repo, act, update, client }} />
         </>
       )}
       {commits.length ? (
