@@ -4,6 +4,9 @@ import type { Memory } from "../types";
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onScroll"> {
   count: number;
   height: number;
+  /** Rows with extra space above them, in order, and how much. The row draws what is in it. */
+  gaps?: number[];
+  gap?: number;
   /** Where the scroll position is kept, and under which name. */
   memory?: Memory;
   place: string;
@@ -19,6 +22,8 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "children" | "onScr
 export default function Rows({
   count,
   height,
+  gaps = [],
+  gap = 0,
   className,
   memory,
   place,
@@ -31,6 +36,7 @@ export default function Rows({
 }: Props) {
   const own = useRef<HTMLDivElement>(null);
   const ref = boxRef ?? own;
+  const topOf = (row: number) => row * height + gaps.filter((at) => at < row).length * gap;
   const [top, setTop] = useState(() => memory?.scroll.get(place) ?? 0);
   const [size, setSize] = useState(600);
   useLayoutEffect(() => {
@@ -46,12 +52,13 @@ export default function Rows({
   useEffect(() => {
     if (reveal === undefined || !(reveal >= 0)) return;
     const box = ref.current!;
-    const y = reveal * height;
+    const y = topOf(reveal);
+    const end = topOf(reveal + 1);
     if (y < box.scrollTop) box.scrollTop = y;
-    else if (y + height > box.scrollTop + box.clientHeight && box.clientHeight)
-      box.scrollTop = y + height - box.clientHeight;
+    else if (end > box.scrollTop + box.clientHeight && box.clientHeight)
+      box.scrollTop = end - box.clientHeight;
   }, [reveal, height]);
-  const start = Math.max(0, Math.min(Math.floor(top / height), count) - 8);
+  const start = Math.max(0, Math.min(Math.floor((top - gaps.length * gap) / height), count) - 8);
   const end = Math.min(count, Math.ceil((top + size) / height) + 8);
   // Ask for more well before the last row comes into view.
   const near = onEnd && end + 30 >= count;
@@ -72,8 +79,8 @@ export default function Rows({
       }}
     >
       {before}
-      <div className="rows" style={{ height: count * height }}>
-        <div style={{ transform: `translateY(${start * height}px)` }}>{rows}</div>
+      <div className="rows" style={{ height: topOf(count) }}>
+        <div style={{ transform: `translateY(${topOf(start)}px)` }}>{rows}</div>
       </div>
     </div>
   );

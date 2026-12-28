@@ -70,7 +70,7 @@ export const defaults: Settings = {
   codeFont: "",
   colours: true,
   zoom: 1,
-  signs: false,
+  signs: true,
   underline: false,
   motion: true,
 };
@@ -87,7 +87,6 @@ function applyLook(s: Settings) {
   root.style.setProperty("--zoom", String(s.zoom));
   root.style.setProperty("--code-size", s.codeSize + "px");
   root.style.setProperty("--code-row", rowHeight(s) + "px");
-  root.style.setProperty("--gutter", 46 + (s.codeSize - 12) * 4 + "px");
   const font = s.codeFont.replace(/["\\;{}]/g, "").trim();
   if (font) root.style.setProperty("--code-font", `"${font}"`);
   else root.style.removeProperty("--code-font");

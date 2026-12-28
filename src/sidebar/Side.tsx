@@ -1,8 +1,9 @@
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Archive, Ellipsis, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
+import { Archive, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import { FileName, Kind, mark } from "../ui/File";
+import Check from "../ui/Check";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
 import { type Selection, useSelection } from "../data/selection";
@@ -10,6 +11,7 @@ import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, showKey } from "../app/commands";
+import { headings, whenIn } from "./days";
 import { editorName, showDate, fullDate, useEditorName, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
@@ -63,36 +65,7 @@ interface Props {
 // Parts of the side column that are only there once the repository was read.
 const statusOf = (repo: Repo): Status => repo.status!;
 
-export function Check({
-  label,
-  checked,
-  mixed,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  mixed?: boolean;
-  disabled?: boolean;
-  onChange: () => void;
-}) {
-  return (
-    <input
-      type="checkbox"
-      aria-label={label}
-      tabIndex={-1}
-      ref={(el) => {
-        if (el) el.indeterminate = !!mixed;
-      }}
-      checked={!!checked}
-      // Fading the box on every refresh would flicker, so only its behaviour changes.
-      aria-disabled={disabled || undefined}
-      onChange={() => !disabled && onChange()}
-    />
-  );
-}
-
-export function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number; ahead?: number; behind?: number }) {
+function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number; ahead?: number; behind?: number }) {
   return (
     <span className="meta">
       {behind > 0 && <span title={plural(behind, "commit") + " to pull"}>↓{behind}</span>}
@@ -114,6 +87,7 @@ function RepoList({
   repoMenu,
 }: Pick<Props, "repos" | "visible" | "open" | "beside" | "all" | "setAll" | "openMenu" | "repoMenu"> & { current: number }) {
   const shared = sharedBranch(repos)?.name;
+  const sum = (of: (repo: Repo) => number) => repos.reduce((n, r) => n + of(r), 0);
   return (
     <div className="repos" role="group" aria-label="Repositories">
       <div className={"repo every" + (all ? " on" : "")}>
@@ -121,7 +95,7 @@ function RepoList({
           <Layers />
           <b>All repositories</b>
           <span className="grow" />
-          <Meta changes={repos.reduce((n, r) => n + (r.status?.files.length ?? 0), 0)} />
+          <Meta changes={sum((r) => r.status?.files.length ?? 0)} ahead={sum((r) => tracking(r).ahead)} behind={sum((r) => tracking(r).behind)} />
         </button>
       </div>
       {repos.map((repo, i) => {
@@ -148,10 +122,22 @@ function RepoList({
                   title={repo.path + "\n" + branch}
                   onClick={(e) => (e.shiftKey ? beside : open)(repo.id)}
                 >
-                  <Avatar repo={repo} size={16} />
+                  <Avatar repo={repo} size={20} />
                   <b>{repo.name}</b>
                   {/* The branch most of them are on is in the bar above. */}
-                  <small className="branch">{branch !== shared && branch}</small>
+                  <span className="branch">
+                    {branch !== shared && (
+                      <small className="chip">
+                        <GitBranch />
+                        <span>{branch}</span>
+                      </small>
+                    )}
+                  </span>
+                  {visible.length > 1 && visible.includes(repo.id) && repo.id !== current && (
+                    <small className="beside" title="Open in another pane">
+                      also open
+                    </small>
+                  )}
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
                   <Meta changes={repo.status?.files.length} {...(!operation && { ahead, behind })} />
                   {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
@@ -312,7 +298,8 @@ function Message({
         </button>
       </div>
       <textarea
-        rows={3}
+        // Grows with the text. Counting its lines helps where the style for that is not known.
+        rows={body ? Math.min(8, Math.max(2, body.split("\n").length)) : 1}
         aria-label={name + " description"}
         placeholder="Description (optional)"
         value={body}
@@ -369,6 +356,17 @@ function Failure({ repo, name, update, disabled, skip }: Pick<Props, "repo" | "u
   );
 }
 
+/** The repositories a commit goes to, by their icons. */
+const Targets = ({ repos }: { repos: Repo[] }) =>
+  // More of them would leave no room for the words.
+  repos.length > 0 && repos.length < 4 && (
+    <span className="targets" aria-hidden="true">
+      {repos.map((r) => (
+        <Avatar key={r.id} repo={r} size={17} />
+      ))}
+    </span>
+  );
+
 const sends = (e: KeyboardEvent) => e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.altKey;
 
 function CommitForm({
@@ -423,6 +421,7 @@ function CommitForm({
         notes={[signed && "signed off", repo.skipHooks && "commit hooks skipped"]}
       >
         <button className="primary" disabled={!ready || running} aria-busy={running}>
+          {repos.length > 1 && !running && !conflict && <Targets repos={staged.length ? [repo] : []} />}
           <span>
             {running
               ? repo.progress || "Committing…"
@@ -493,6 +492,7 @@ function CommitAll({ repo, repos, draft, setDraft, commitAll, update, openMenu, 
         notes={[signed && "signed off", draft.skipHooks && "commit hooks skipped"]}
       >
         <button className="primary" disabled={!ready} aria-busy={running}>
+          {!running && <Targets repos={plan.targets} />}
           <span>{running ? "Committing…" : plan.files ? `Commit ${plural(plan.files, "file")} ${where}` : "Tick files to commit"}</span>
         </button>
       </Message>
@@ -577,8 +577,13 @@ function Find({
   value,
   change,
   clear,
+  note,
+  children,
   ...kind
 }: {
+  /** What was found. */
+  note?: string;
+  children?: ReactNode;
   label: string;
   placeholder: string;
   value: string;
@@ -588,6 +593,8 @@ function Find({
   "data-search"?: string;
 }) {
   return (
+    <div className="filter-row">
+    {children}
     <label className="filter">
       <Search />
       <input
@@ -610,6 +617,7 @@ function Find({
           }
         }}
       />
+      {value && note && <small>{note}</small>}
       {value ? (
         <button type="button" className="icon" aria-label="Clear search" title="Clear search" onClick={clear}>
           <X />
@@ -618,6 +626,7 @@ function Find({
         <kbd aria-hidden="true">{showKey(listKey)}</kbd>
       )}
     </label>
+    </div>
   );
 }
 
@@ -713,7 +722,8 @@ function Changes(props: Props & { selected?: Change }) {
       <Find
         data-filter=""
         label="Filter files"
-        placeholder="Filter files"
+        placeholder={"Filter " + plural(total, "changed file")}
+        note={`${shown.length.toLocaleString()} of ${total.toLocaleString()}`}
         value={repo.filter}
         change={(filter) => {
           updateShown({ filter });
@@ -722,24 +732,25 @@ function Changes(props: Props & { selected?: Change }) {
           if (match && match !== repo) show(match.id);
         }}
         clear={clear}
-      />
-      <div className="all count">
-        <label className={free.length ? undefined : "blocked"}>
+      >
+        <span className={"tick" + (free.length ? "" : " blocked")}>
           <Check
             label="Include all files"
             {...ticks(shown)}
             disabled={!free.length}
+            title="Include all files"
             onChange={() => stageMany(free, !ticks(free.flatMap((r) => lists.get(r)!)).checked)}
           />
-          {text ? `${shown.length.toLocaleString()} of ${plural(total, "changed file")}` : plural(total, "changed file")}
-        </label>
-      </div>
+        </span>
+      </Find>
       {!rows.length && <div className="empty">No changed file matches</div>}
       <Rows
         key={all ? "all" : repo.id}
         count={rows.length}
         height={28}
-        className="list"
+        gaps={rows.flatMap((row, i) => (row.file || !i ? [] : [i]))}
+        gap={8}
+        className={"list" + (all ? " grouped" : "")}
         memory={memory}
         place={(all ? "all:" + repos[0].id : repo.id) + ":files"}
         reveal={at}
@@ -779,7 +790,7 @@ function Changes(props: Props & { selected?: Change }) {
           const { repo: r, file } = rows[i];
           if (!file)
             return (
-              <div key={r.id} className="file heading" role="presentation">
+              <div key={r.id} className={"file heading" + (i ? " apart" : "")} role="presentation">
                 <span className={"tick" + (blocks(r) && !isLocked(r) ? " blocked" : "")}>
                   <Check
                     label={"Include everything in " + r.name}
@@ -789,7 +800,7 @@ function Changes(props: Props & { selected?: Change }) {
                   />
                 </span>
                 <button title={"Show only " + r.name} onClick={() => open(r.id)}>
-                  <Avatar repo={r} size={16} />
+                  <Avatar repo={r} size={20} />
                   <b>{r.name}</b>
                 </button>
               </div>
@@ -828,6 +839,12 @@ function Changes(props: Props & { selected?: Change }) {
   );
 }
 
+const Day = ({ children }: { children: ReactNode }) => (
+  <p className="day" role="presentation">
+    {children}
+  </p>
+);
+
 const zoneOf = (hint: Drop | null, hash: string) => (hint?.commit === hash ? " drop-" + hint.zone : "");
 
 function CommitRow({
@@ -839,7 +856,12 @@ function CommitRow({
   onMenu,
   chosen,
   movable,
+  waits,
+  day,
 }: Pick<Props, "repo" | "hint"> & {
+  /** It stands under a heading that says it is not pushed. */
+  waits: boolean;
+  day: string;
   item: Commit;
   on: boolean;
   onSelect: (e: MouseEvent<HTMLElement>) => void;
@@ -847,7 +869,7 @@ function CommitRow({
   chosen: string[];
   movable: boolean;
 }) {
-  const unpushed = !!repo.status?.remotes.length && !!repo.log?.local.has(item.hash);
+  const unpushed = !waits && !!repo.status?.remotes.length && !!repo.log?.local.has(item.hash);
   useSettings();
   const data: DragData = { type: "commit", id: repo.id, hash: item.hash, hashes: chosen };
   return (
@@ -870,7 +892,7 @@ function CommitRow({
           <span className="names">
             <span>{mark(item.title, repo.search.trim())}</span>
             <small>
-              {mark(item.author, repo.search.trim())} · {showDate(item.time)}
+              {mark(item.author, repo.search.trim())} · {whenIn(day, item.time)}
             </small>
           </span>
           {item.tags.map((tag) => (
@@ -965,6 +987,8 @@ function CommitSearch({ search, find }: { search: string; find: (search: string)
 function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, openMenu, readMore, memory }: Props & { picked: Selection }) {
   const { search } = repo;
   const { entries, next, loading } = useMemo(() => timeline(repos), [repos]);
+  const local = (parts: Part[]) => parts.some((p) => p.repo.status?.remotes.length && p.repo.log?.local.has(p.commit.hash));
+  const { marks, waiting, dayAt } = useMemo(() => headings(entries.map((parts) => parts[0].commit), (i) => local(entries[i])), [entries]);
   const at = entries.findIndex((parts) => parts.some((p) => p.repo === repo && p.commit === picked.commit));
   function choose(parts: Part[]) {
     for (const { repo: r, commit } of parts) update(r.id, { hash: commit.hash, hashes: [commit.hash] });
@@ -977,7 +1001,9 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
         <Rows
           key={"all" + search}
           count={entries.length}
-          height={46}
+          height={44}
+          gaps={[...marks.keys()]}
+          gap={26}
           className="list"
           memory={memory}
           place={`all:${repos[0].id}:history:${search}`}
@@ -998,8 +1024,9 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
             const { commit } = parts[0];
             const names = parts.map((p) => p.repo.name).join(", ");
             return (
+              <Fragment key={parts[0].repo.id + commit.hash}>
+              {marks.has(i) && <Day>{marks.get(i)}</Day>}
               <div
-                key={parts[0].repo.id + commit.hash}
                 role="option"
                 aria-selected={i === at}
                 className={"entry" + (i === at ? " on" : "")}
@@ -1020,17 +1047,20 @@ function Timeline({ repo, repos, picked, act, update, updateShown, open, focus, 
                 <Person name={commit.author} email={commit.email} known={parts.some((p) => onGitHub(p.repo))} />
                 <span className="names">
                   <span>{mark(commit.title, search.trim())}</span>
-                  <small>
-                    {mark(commit.author, search.trim())} · {showDate(commit.time)}
-                  </small>
+                  <span className="second">
+                    <small>
+                      {mark(commit.author, search.trim())} · {whenIn(dayAt(i), commit.time)}
+                    </small>
+                    <span className="places" aria-label={"In " + names}>
+                      {parts.map((p) => (
+                        <Avatar key={p.repo.id} repo={p.repo} size={14} />
+                      ))}
+                    </span>
+                  </span>
                 </span>
-                {parts.some((p) => p.repo.status?.remotes.length && p.repo.log?.local.has(p.commit.hash)) && <small className="unpushed">Not pushed</small>}
-                <span className="places" aria-label={"In " + names}>
-                  {parts.map((p) => (
-                    <Avatar key={p.repo.id} repo={p.repo} size={14} />
-                  ))}
-                </span>
+                {i >= waiting && local(parts) && <small className="unpushed">Not pushed</small>}
               </div>
+              </Fragment>
             );
           }}
         </Rows>
@@ -1058,6 +1088,7 @@ function History({
   const { id, log, compare, status, search, track } = repo;
   const commits = log?.commits ?? [];
   const hashes = useMemo(() => commits.map((c) => c.hash), [commits]);
+  const { marks, waiting, dayAt } = useMemo(() => headings(commits, (i) => !!status?.remotes.length && !!log?.local.has(commits[i].hash)), [log, !!status?.remotes.length]);
   const chosen = new Set(picked.commits?.map((c) => c.hash));
   const focus = picked.commit?.hash;
   const locked = isBusy(repo) || !!status?.operation;
@@ -1129,7 +1160,9 @@ function History({
         <Rows
           key={id + (compare?.ref ?? "") + (compare?.side ?? "") + search + track}
           count={commits.length}
-          height={46}
+          height={44}
+          gaps={[...marks.keys()]}
+          gap={26}
           className="list"
           memory={memory}
           place={id + ":history:" + (compare ? compare.ref + compare.side : "") + search + (track ?? "")}
@@ -1146,14 +1179,18 @@ function History({
           {(i) => {
             const item = commits[i];
             return (
+              <Fragment key={item.hash}>
+              {marks.has(i) && <Day>{marks.get(i)}</Day>}
               <CommitRow
-                key={item.hash}
                 {...{ repo, item, hint, movable }}
+                waits={i < waiting}
+                day={dayAt(i)}
                 on={chosen.has(item.hash)}
                 chosen={chosen.has(item.hash) ? [...chosen] : [item.hash]}
                 onSelect={(e) => choose(item.hash, e)}
                 onMenu={(e) => menu(e, item)}
               />
+              </Fragment>
             );
           }}
         </Rows>
@@ -1200,7 +1237,7 @@ function Stashes({
       </div>
       <Rows
         count={stashes.length}
-        height={46}
+        height={44}
         className="list"
         memory={memory}
         place={id + ":stashes"}

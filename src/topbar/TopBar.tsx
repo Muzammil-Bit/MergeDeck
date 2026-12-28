@@ -100,6 +100,14 @@ interface Main {
   run?: () => unknown;
 }
 
+// Says how much moves and where. A branch that is not published yet has no count.
+function scope(what: "pull" | "push", list: Repo[]) {
+  const counts = list.map((r) => tracking(r)[what === "pull" ? "behind" : "ahead"]);
+  const where = list.length === 1 ? list[0].name : list.length + " repositories";
+  const verb = what === "pull" ? "Pull" : "Push";
+  return counts.every(Boolean) ? `${verb} ${plural(counts.reduce((a, b) => a + b), "commit")} in ${where}` : `${verb} ${where}`;
+}
+
 function Sync({ repo, group, all, act, setRemote }: Props) {
   const { sync } = act;
   const bar = useRef<HTMLDivElement>(null);
@@ -107,7 +115,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   const plan = syncPlan(group);
   const several = group.length > 1;
   const everything = (what: "pull" | "push", list: Repo[]) => ({
-    label: `${what === "pull" ? "Pull" : "Push"} ${list.length === 1 ? list[0].name : list.length + " repositories"}`,
+    label: scope(what, list),
     title: list.map((r) => `${r.name}: ${branchOf(r)}`).join("\n"),
     run: () => act.syncAll(group, what),
   });
@@ -126,6 +134,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   const missed = unchecked.map((r) => `${r.name}: ${r.unchecked}`).join("\n");
   const again = { icon: RefreshCw, label: "Fetch" };
   const done = { icon: Check, label: "Up to date" };
+  const pulls = all && !busy && plan.push.length && plan.pull.length ? everything("pull", plan.pull) : null;
   let main: Main;
   if (busy) main = { icon: RefreshCw, label: working[busy], title: syncing!.name, note: syncing!.progress };
   else if (all) {
@@ -135,8 +144,8 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
     else if (reachable.length) main = { ...(fresh && !plan.stuck.length ? done : again), title: `Fetch ${reachable.map((r) => r.name).join(", ")}`, run: fetchAll };
     else main = { icon: RefreshCw, label: "No remote", title: "Nothing to sync with" };
   } else if (t.behind)
-    main = { icon: ArrowDown, label: "Pull " + t.behind.toLocaleString(), title: counts, ...(t.ahead ? { run: () => act.integrate(repo) } : { action: "pull" }) };
-  else if (t.ahead) main = { icon: ArrowUp, label: "Push " + t.ahead.toLocaleString(), title: counts, action: "push" };
+    main = { icon: ArrowDown, label: "Pull " + plural(t.behind, "commit"), title: counts, ...(t.ahead ? { run: () => act.integrate(repo) } : { action: "pull" }) };
+  else if (t.ahead) main = { icon: ArrowUp, label: "Push " + plural(t.ahead, "commit"), title: counts, action: "push" };
   else if (t.canSync && !t.published)
     main = { icon: CloudUpload, label: "Publish branch", title: `${repo.status!.branch} is not on ${t.remote} yet`, action: "publish" };
   else if (t.remote && missed) main = { icon: CloudAlert, label: "Fetch failed", title: missed, action: "fetch" };
@@ -157,6 +166,12 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
         <b>{main.label}</b>
         {main.note && <small>{main.note}</small>}
       </button>
+      {pulls && (
+        <button className="segment also-pull" title={pulls.title} onClick={pulls.run}>
+          <ArrowDown />
+          <b>Pull {plan.pull.reduce((n, r) => n + tracking(r).behind, 0).toLocaleString()}</b>
+        </button>
+      )}
       <Menu.Root>
         <Menu.Trigger
           className="segment more"
@@ -303,7 +318,7 @@ export default function TopBar(props: Props) {
               label={branchTitle}
               busy={!!switching}
               value={picking ? "Drop to copy to a branch" : label}
-              note={shared && !switching && shared.count < group.length ? `${shared.count} of ${group.length}` : undefined}
+              note={shared && !switching && shared.count < group.length ? `in ${shared.count} of ${group.length} repositories` : undefined}
               title={`${branchTitle}: ${label} (${showKey("CmdOrCtrl+B")})`}
               open={menu?.name === "branch"}
               setOpen={toggle("branch")}

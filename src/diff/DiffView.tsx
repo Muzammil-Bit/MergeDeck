@@ -1,5 +1,6 @@
 import { type MouseEvent, type PointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, type LucideIcon, SlidersHorizontal, UnfoldVertical, X } from "lucide-react";
+import Check from "../ui/Check";
 import Empty from "../ui/Empty";
 import Rows from "../ui/Rows";
 import { Loading } from "../ui/Steady";
@@ -19,8 +20,10 @@ import {
   linesOf,
   marksOf,
   parse,
+  placeOf,
   pointerSizes,
   rangesOf,
+  reach,
   search,
   sizeChange,
   textOf,
@@ -42,6 +45,8 @@ interface Source {
 /** What can be done with single lines. */
 interface LineActions {
   locked: boolean;
+  /** The commit form is for another repository. */
+  apart: boolean;
   /** Answers whether it worked. */
   stage: (lines: Range[], every: boolean, tag: string, view: View) => Promise<boolean>;
   discard: ((what: string, lines: Range[], tag: string, view: View) => void) | null;
@@ -516,12 +521,18 @@ export default function DiffView({
 
   // Lines that stay behind only need to look it next to others that are included.
   const partial = selectable && marks.includes(1) && marks.includes(0);
-  const gutter = (row: number, side: "old" | "new") => {
+  // The last line with a number has the widest one.
+  let end = parsed.count - 1;
+  while (end > 0 && !parsed.olds[end] && !parsed.news[end]) end--;
+  const widest = String(Math.max(parsed.olds[end], parsed.news[end], 10)).length;
+  const gutter = (row: number, ...sides: ("old" | "new")[]) => {
     const kind = parsed.kinds[row];
     const line = (kind === ADD || kind === DEL) && selectable ? parsed.order[row] : undefined;
     return (
-      <i key={side} data-line={line}>
-        {side === "old" ? kind !== ADD && parsed.olds[row] : kind !== DEL && parsed.news[row]}
+      <i data-line={line}>
+        {sides.map((side) => (
+          <span key={side}>{side === "old" ? kind !== ADD && parsed.olds[row] : kind !== DEL && parsed.news[row]}</span>
+        ))}
       </i>
     );
   };
@@ -547,9 +558,26 @@ export default function DiffView({
     }
     const block = selectable && fold.hunk >= 0 ? linesOf(parsed, rows, fold) : [];
     const on = block.length > 0 && block.every((k) => marks[k]);
+    const some = !on && block.some((k) => marks[k]);
     return (
       <div key={i} className={"line hunk" + (on ? " staged" : "")}>
         <i className="expand">
+          {block.length > 0 && (
+            <Check
+              className="hunk-stage"
+              label="Include this section"
+              title={on ? "Leave this section out of the commit" : "Include this section in the commit"}
+              checked={on}
+              mixed={some}
+              disabled={lines && lines.locked}
+              focusable
+              onChange={() => {
+                const next = marks.slice();
+                for (const k of block) next[k] = on ? 0 : 1;
+                stage(next);
+              }}
+            />
+          )}
           {!data.raw.startsWith("diff --cc") &&
             buttons.map(([Icon, label, run]) => (
               <button key={label} aria-label={label} title={label} onClick={run}>
@@ -557,20 +585,9 @@ export default function DiffView({
               </button>
             ))}
         </i>
-        <span>{fold.title || (hidden > 0 && hidden !== Infinity ? `${hidden} hidden lines` : "")}</span>
-        {block.length > 0 && (
-          <button
-            className="hunk-stage"
-            aria-disabled={(lines && lines.locked) || undefined}
-            onClick={() => {
-              const next = marks.slice();
-              for (const k of block) next[k] = on ? 0 : 1;
-              stage(next);
-            }}
-          >
-            {on ? "Leave out" : "Include all"}
-          </button>
-        )}
+        {fold.hunk >= 0 && <span className="reach">{reach(parsed, rows, fold)}</span>}
+        <span>{placeOf(fold.title)}</span>
+        {block.length > 0 && (!on || (lines && lines.apart)) && <small className="chip">{some && !(lines && lines.apart) ? "Partly in this commit" : "Not in this commit"}</small>}
       </div>
     );
   };
@@ -598,7 +615,7 @@ export default function DiffView({
         boxRef={box}
         count={rows.length}
         className={"code" + (split ? " split" : "") + (selectable ? " selectable" : "") + (partial ? " partial" : "") + (settings.signs ? " signs" : "")}
-        style={{ "--tab": settings.tabSize }}
+        style={{ "--tab": settings.tabSize, "--digits": widest, "--columns": split ? 1 : 2 }}
         height={rowHeight(settings)}
         memory={memory}
         place={id + ":" + source.key + (split ? ":split" : "") + ":" + settings.codeSize}
@@ -629,7 +646,7 @@ export default function DiffView({
             );
           return (
             <div key={i} className={"line" + looks(row)} data-order={orderOf(row)}>
-              {parsed.kinds[row] !== NOTE && gutter(row, parsed.kinds[row] === DEL ? "old" : "new")}
+              {parsed.kinds[row] !== NOTE && gutter(row, "old", "new")}
               {words(row)}
             </div>
           );

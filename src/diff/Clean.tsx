@@ -1,10 +1,12 @@
-import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, GitPullRequest, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Check, CloudAlert, Code, Folder, GitCommitHorizontal, Globe, type LucideIcon, Plus, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
 import { mac, windows } from "../data/platform";
-import { hostOf, isBusy, plural, tracking, webAddress, working } from "../data/repo";
+import { isBusy, onGitHub, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
 import { useFresh } from "../ui/fresh";
-import type { Act, Repo, Update } from "../types";
+import { Person } from "../ui/Avatar";
+import type { Act, Client, Commit, Repo } from "../types";
 
 const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
 const hosts: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "dev.azure.com": "Azure" };
@@ -58,24 +60,49 @@ function describe(repo: Repo, act: Act, fresh: boolean): Now {
   };
 }
 
+const MOST = 4;
+
+/** The commits a pull would bring or a push would send. */
+function useWaiting(client: Client, repo: Repo) {
+  const { ahead, behind, target } = tracking(repo);
+  const remote = "refs/remotes/" + target;
+  const range = client.sample || !ahead === !behind ? null : behind ? { tip: remote, without: "HEAD" } : { tip: "HEAD", without: remote };
+  const [found, setFound] = useState<{ key: string; commits: Commit[] } | null>(null);
+  const key = range && [repo.id, range.tip, range.without, ahead, behind].join();
+  useEffect(() => {
+    if (!range || !key) return;
+    let active = true;
+    client.git("history", { id: repo.id, ...range, skip: 0, only: { search: null, file: null } }).then(
+      ({ commits }) => active && setFound({ key, commits }),
+      // The count above still says what matters.
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [key, repo.seen]);
+  return found && found.key === key ? found.commits : [];
+}
+
 /** With nothing to commit, the next step is usually to sync, or to go and work on the files. */
-export default function Clean({ repo, act, update, sample }: { repo: Repo; act: Act; update: Update; sample?: boolean }) {
+export default function Clean({ client, repo, act, sample }: { client: Client; repo: Repo; act: Act; sample?: boolean }) {
+  const waiting = useWaiting(client, repo);
   const editor = useEditorName("Editor");
   const now = describe(repo, act, useFresh(repo.checked));
   const { calm, button } = now;
   const { syncing } = repo;
-  const { remote } = tracking(repo);
+  const t = tracking(repo);
+  const { remote, published } = t;
   const Icon = syncing ? RefreshCw : now.icon;
   const title = syncing ? working[syncing] : now.title;
   const text = syncing ? (repo.progress ?? (syncing === "fetch" ? `Looking for new commits on ${remote}.` : now.text)) : now.text;
   const status = repo.status!;
   const web = webAddress(repo);
-  const host = web && (hosts[new URL(web).hostname] ?? "Website");
-  const { published } = tracking(repo);
-  const tile = (Symbol: LucideIcon, name: string, label: string, key: string, run: () => unknown) => (
-    <button aria-label={label} title={label} onClick={run}>
+  const host = web && (hosts[new URL(web).hostname] ?? "the web");
+  const tile = (Symbol: LucideIcon, label: string, key: string, run: () => unknown) => (
+    <button onClick={run}>
       <Symbol />
-      <span>{name}</span>
+      <span>{label}</span>
       <kbd aria-hidden="true">{showKey(key)}</kbd>
     </button>
   );
@@ -94,19 +121,28 @@ export default function Clean({ repo, act, update, sample }: { repo: Repo; act: 
             <span>{button.text}</span>
           </button>
         )}
+        {waiting.length > 0 && (
+          <ul className="waiting">
+            {waiting.slice(0, MOST).map((commit) => (
+              <li key={commit.hash} title={commit.title}>
+                <Person name={commit.author} email={commit.email} known={onGitHub(repo)} />
+                <span>{commit.title}</span>
+                <small>{showDate(commit.time)}</small>
+              </li>
+            ))}
+            {waiting.length > MOST && <li>and {plural(Math.max(t.ahead, t.behind) - MOST, "more commit")}</li>}
+          </ul>
+        )}
       </div>
       <div className="tiles">
         {!sample && (
           <>
-            {tile(Code, editor, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
-            {tile(Folder, folders, "Show in " + folders, keys.folder, () => act.reveal(repo))}
-            {tile(SquareTerminal, "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
-            {hostOf(repo) && tile(GitPullRequest, "Pull requests", "Show pull requests", keys.pulls, () => act.openView("pulls"))}
-            {host && tile(Globe, host, "View on the web", keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
+            {tile(Code, "Open in " + editor, keys.editor, () => act.openEditor(repo))}
+            {tile(Folder, "Show in " + folders, keys.folder, () => act.reveal(repo))}
+            {tile(SquareTerminal, "Open in Terminal", keys.terminal, () => act.openTerminal(repo))}
+            {host && tile(Globe, "View on " + host, keys.web, () => act.browse(repo, published ? { branch: status.branch } : {}))}
           </>
         )}
-        {status.stashes > 0 &&
-          tile(Archive, status.stashes === 1 ? "1 stash" : `${status.stashes.toLocaleString()} stashes`, "Show stashes", keys.stashes, () => update(repo.id, { tab: "stash", stash: null }))}
       </div>
     </div>
   );

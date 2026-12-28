@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { SquareArrowRight, SquareDot, SquareMinus, SquarePlus, TriangleAlert } from "lucide-react";
 import { kindOf } from "../data/repo";
 
 export function Path({ name }: { name: string }) {
@@ -28,29 +27,30 @@ export function mark(text: string, find: string): ReactNode {
 /** In a list the name comes first, because that is what people look for. */
 export function FileName({ name, find = "" }: { name: string; find?: string }) {
   const cut = name.lastIndexOf("/", name.length - 2) + 1;
+  const last = cut > 1 ? name.lastIndexOf("/", cut - 2) + 1 : 0;
   return (
     <span className="path first">
       <span>{mark(name.slice(cut), find)}</span>
-      {cut > 0 && <i>{mark(name.slice(0, cut - 1), find)}</i>}
+      {cut > 0 && (
+        <i>
+          {/* The last folder tells files apart, so the ones above it are left out first. One that does not fit is left out as well. */}
+          {last > 0 && <span className="above">{mark(name.slice(0, last), find)}</span>}
+          {last > 0 && <span className="cut">…/</span>}
+          <span>{mark(name.slice(last, cut - 1), find)}</span>
+        </i>
+      )}
     </span>
   );
 }
 
-const symbols = {
-  Modified: SquareDot,
-  New: SquarePlus,
-  Deleted: SquareMinus,
-  Renamed: SquareArrowRight,
-  Conflict: TriangleAlert,
-};
+const letters = { Modified: "M", New: "A", Deleted: "D", Renamed: "R", Conflict: "!" };
 
-/** What happened to a file. The shapes differ too, so nobody has to tell the colours apart. */
+/** What happened to a file, in the letters Git uses. */
 export function Kind({ code }: { code: string }) {
   const kind = kindOf(code);
-  const Symbol = symbols[kind];
   return (
     <em className={kind.toLowerCase()} role="img" aria-label={kind} title={kind}>
-      <Symbol />
+      {letters[kind]}
     </em>
   );
 }

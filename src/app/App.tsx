@@ -624,6 +624,8 @@ export default function App({ client, initial, onExitSample }: { client: Client;
                 focusRepo(r.id);
               }}
               active={slot === layout.focus}
+              target={repo}
+              together={() => setAll(true)}
               focus={() =>
                 slot !== layout.focus &&
                 changeLayout({ ...layout, focus: slot })

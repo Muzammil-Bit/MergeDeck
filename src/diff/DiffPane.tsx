@@ -91,7 +91,8 @@ function Working({
   openMenu,
   openInside,
   memory,
-}: Shared & { file: Change; openInside: OpenInside }) {
+  apart,
+}: Shared & { file: Change; openInside: OpenInside; apart: boolean }) {
   const [parsed, setParsed] = useState<Parsed>();
   const [whole, setWhole] = useState(false);
   const conflict = isConflict(file);
@@ -112,6 +113,7 @@ function Working({
       lines={
         selectable && {
           locked: isLocked(repo),
+          apart,
           stage: (lines, every, tag, view) => act.stageLines(repo, file, lines, every, tag, view),
           discard:
             file.code === "M"
@@ -249,6 +251,7 @@ function Files({
   const [name, setName] = useState(() => focus ?? memory.files.get(id));
   const [whole, setWhole] = useState(false);
   const files = value?.files ?? [];
+  const few = files.length <= FEW;
   const at = Math.max(0, files.findIndex((f) => f.name === name));
   const file: Touched | undefined = files[at];
   const setFinding = (finding: string | null) => update(repo.id, { finding });
@@ -282,7 +285,7 @@ function Files({
         ) : !value ? (
           <Loading />
         ) : (
-          <div className="files-body">
+          <div className={"files-body" + (few ? " few" : "")}>
             <Rows
               count={files.length}
               height={26}
@@ -320,6 +323,7 @@ function Files({
                     }
                   >
                     <FileName name={f.name} />
+                    {few && f.adds != null && <Counts adds={f.adds} dels={f.dels ?? 0} />}
                     <Kind code={f.code} />
                   </div>
                 );
@@ -337,7 +341,10 @@ function Files({
   );
 }
 
-function About({ commit, details, act, others, jump }: { commit: Commit; details: Details; act: Act; others: Part[]; jump: (part: Part) => void }) {
+/** Up to this many files stand above their diff, which then has the full width. */
+const FEW = 4;
+
+function About({ repo, commit, details, act, others, jump }: { repo: Repo; commit: Commit; details: Details; act: Act; others: Part[]; jump: (part: Part) => void }) {
   const body = details.message.split("\n").slice(1).join("\n").trim();
   return (
     <div className="about">
@@ -357,18 +364,22 @@ function About({ commit, details, act, others, jump }: { commit: Commit; details
             {tag}
           </span>
         ))}
-        {others.length > 0 && (
-          <span className="also">
-            Also in
-            {others.map((part) => (
-              <button key={part.repo.id} onClick={() => jump(part)}>
-                <Avatar repo={part.repo} size={14} />
-                {part.repo.name}
-              </button>
-            ))}
-          </span>
-        )}
       </small>
+      {others.length > 0 && (
+        <div className="also" role="group" aria-label="Repositories with this change">
+          <small>One change in {others.length + 1} repositories</small>
+          <span className="chosen">
+            <Avatar repo={repo} size={14} />
+            {repo.name}
+          </span>
+          {others.map((part) => (
+            <button key={part.repo.id} title={"Show the part in " + part.repo.name} onClick={() => jump(part)}>
+              <Avatar repo={part.repo} size={14} />
+              {part.repo.name}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -398,6 +409,8 @@ export default function DiffPane({
   others,
   jump,
   active,
+  target,
+  together,
   focus,
   close,
   act,
@@ -417,6 +430,10 @@ export default function DiffPane({
   others: (commit: Commit) => Part[];
   jump: (part: Part) => void;
   active: boolean;
+  /** The repository the commit form is for. */
+  target: Repo;
+  /** Shows all repositories, which share one commit. */
+  together: () => void;
   focus: () => void;
   close: () => void;
   openInside: OpenInside;
@@ -430,7 +447,7 @@ export default function DiffPane({
     >
       {({ ref, listeners }) => (
         <header className={"head" + (split ? " movable" : "")} ref={ref} {...listeners}>
-          {(split || all) && <Avatar repo={repo} size={16} />}
+          {(split || all) && <Avatar repo={repo} size={22} />}
           {(split || all) && <strong>{repo.name}</strong>}
           {content}
           {options}
@@ -453,6 +470,8 @@ export default function DiffPane({
       )}
     </Dnd>
   );
+  // With one repository chosen, what is ticked in the other panes stays behind.
+  const apart = split && !active && !all;
   const shared = { client, repo, head, act, update, openMenu, memory };
   const { file, commit, commits = [], stash } = picked;
   let content: ReactNode;
@@ -460,7 +479,7 @@ export default function DiffPane({
   let place = `${repo.id}:${repo.tab}:${picked.why ?? ""}`;
   if (file && repo.tab === "changes") {
     place = `${repo.id}:file:${file.name}`;
-    content = <Working key={place} file={file} openInside={openInside} {...shared} />;
+    content = <Working key={place} {...{ file, openInside, apart }} {...shared} />;
   } else if (commit) {
     const from = commits.length > 1 ? commits.at(-1)!.hash : null;
     const to = commits[0].hash;
@@ -474,7 +493,7 @@ export default function DiffPane({
         title={from ? plural(commits.length, "commit") : commit.title}
         load={() => client.git("details", { id: repo.id, from, to })}
         about={(details) =>
-          from ? <Range commits={commits} all={repo.log!.commits} /> : <About {...{ commit, act, jump }} others={others(commit)} details={details as Details} />
+          from ? <Range commits={commits} all={repo.log!.commits} /> : <About {...{ repo, commit, act, jump }} others={others(commit)} details={details as Details} />
         }
         {...shared}
       />
@@ -510,22 +529,39 @@ export default function DiffPane({
   } else
     content = (
       <>
-        {head(<span className="path" />)}
+        {head(
+          <>
+            {!split && !all && <Avatar repo={repo} size={22} />}
+            {!split && !all && <strong>{repo.name}</strong>}
+            <span className="path" />
+          </>,
+        )}
         {picked.why ? (
-          <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
+          <Vacant {...{ client, repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
         ) : (
           <Loading />
         )}
       </>
     );
+  const ticked = apart && repo.tab === "changes" ? (repo.status?.files.filter((f) => f.staged).length ?? 0) : 0;
   return (
     <section
-      className={"pane" + (active ? " active" : "")}
+      className={"pane" + (active ? " active" : "") + (apart ? " apart" : "")}
       aria-label={repo.name}
       onPointerDown={focus}
       onFocus={focus}
     >
       <Steady id={place}>{content}</Steady>
+      {ticked > 0 && target.tab === "changes" && (
+        <footer className="behind">
+          <span>
+            The commit to {target.name} leaves out {plural(ticked, "file")} ticked here
+          </span>
+          <button className="plain" title="Show all repositories, with one commit message for them" onClick={together}>
+            Commit together…
+          </button>
+        </footer>
+      )}
     </section>
   );
 }
