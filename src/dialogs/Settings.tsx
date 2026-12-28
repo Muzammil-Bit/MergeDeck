@@ -47,18 +47,18 @@ const catalog = {
   faces: {
     tab: "appearance",
     label: "Profile pictures",
-    hint: "Asks GitHub for them with the emails of commit authors. Only in repositories on GitHub.",
+    hint: "Sends the emails of commit authors to GitHub, for repositories there",
     words: "avatars faces privacy",
   },
   projects: { tab: "projects", label: "Projects", words: "new create edit remove group" },
   repositories: { tab: "projects", label: "Repositories", words: "add clone create locate rename remove folder" },
   codeSize: { tab: "diffs", label: "Size", words: "code text font bigger smaller px" },
-  codeFont: { tab: "diffs", label: "Font", hint: "Any fixed-width font on this computer", words: "code typeface monospace" },
+  codeFont: { tab: "diffs", label: "Font", words: "code typeface monospace fixed-width" },
   tabSize: { tab: "diffs", label: "Tab size", words: "spaces indent width" },
   colours: { tab: "diffs", label: "Colour the code", words: "color syntax highlighting" },
-  split: { tab: "diffs", label: "Side by side", hint: "The old version on the left, the new one on the right", words: "split columns" },
-  quiet: { tab: "diffs", label: "Hide whitespace changes", hint: "Single lines cannot be included while this is on", words: "spaces ignore" },
-  signs: { tab: "diffs", label: "Show + and −", hint: "Tells added and removed lines apart without colour", words: "plus minus - signs color" },
+  split: { tab: "diffs", label: "Side by side", words: "split columns" },
+  quiet: { tab: "diffs", label: "Hide whitespace changes", hint: "Turns off choosing single lines", words: "spaces ignore" },
+  signs: { tab: "diffs", label: "Show + and −", words: "plus minus - signs color" },
   name: { tab: "commits", label: "Name", words: "you author identity user", git: true },
   email: { tab: "commits", label: "Email", words: "you author identity address", git: true },
   summaryLimit: { tab: "commits", label: "Warn about long summaries", words: "message length limit characters 50 72" },
@@ -72,7 +72,6 @@ const catalog = {
   fetchEvery: {
     tab: "branches",
     label: "Look for new commits",
-    hint: "In all repositories of the open project",
     words: "fetch automatic sync syncing remote minutes",
   },
   defaultBranch: { tab: "branches", label: "First branch", words: "new repositories default main master init", git: true },
@@ -82,7 +81,7 @@ const catalog = {
   updates: {
     tab: "tools",
     label: "Update automatically",
-    hint: "Downloads new versions from GitHub and installs them when you restart",
+    hint: "From GitHub, when you restart",
     words: "updates version upgrade privacy merge deck",
   },
   // Which actions ask first. What can be taken back with "Undo" never asks. After "ask-" comes the `remember` name of the question.
@@ -689,7 +688,8 @@ export default function Settings({
       </nav>
       <div className="prefs-main">
         <header>
-          <h2>{title}</h2>
+          {/* That page has a heading for each of its lists. */}
+          <h2 className={tab === "projects" ? "hidden-label" : undefined}>{title}</h2>
           <button className="icon" aria-label="Close settings" disabled={busy} aria-busy={busy} onClick={finish}>
             <X />
           </button>

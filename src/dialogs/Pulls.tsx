@@ -1,5 +1,6 @@
 import { type MouseEvent, useEffect, useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
+import { Check, Ellipsis } from "lucide-react";
+import Avatar from "../ui/Avatar";
 import { Form, Frame } from "./Dialog";
 import { splitMessage } from "../app/actions";
 import { hostOf, plural, problem, short, tracking } from "../data/repo";
@@ -14,9 +15,9 @@ const signedIn: Record<string, string> = {
   git: "Signed in with what Git uses",
 };
 const wayNames: Record<PullWay, [label: string, hint: string]> = {
-  merge: ["Merge", "Keep every commit and add a merge commit."],
-  squash: ["Squash", "Turn everything into one commit."],
-  rebase: ["Rebase", "Put the commits on top, without a merge commit."],
+  merge: ["Merge", "Keeps every commit and adds a merge commit."],
+  squash: ["Squash", "Turns everything into one commit."],
+  rebase: ["Rebase", "Puts the commits on top, without a merge commit."],
 };
 
 /** The one thing worth knowing about a pull request, and how it looks. */
@@ -34,10 +35,31 @@ export function stateOf(pull: Pull): [text: string, look: "" | "good" | "bad" | 
   return ["Not reviewed yet", ""];
 }
 
+/** One pull request of a repository. */
+interface Part {
+  repo: Repo;
+  found: Found;
+  pull: Pull;
+}
+
+// The same branch in several repositories is one piece of work, so it is one row.
+function together(parts: Part[]) {
+  const rows = new Map<string, Part[]>();
+  for (const part of parts) {
+    const key = part.pull.fork ? `${part.repo.id}#${part.pull.number}` : part.pull.source;
+    rows.set(key, [...(rows.get(key) ?? []), part]);
+  }
+  return [...rows.values()];
+}
+
+const urgency = { bad: 3, wait: 2, "": 1, good: 0 };
+/** The state of the part that needs the most. */
+const worst = (parts: Part[]) => parts.map((p) => stateOf(p.pull)).reduce((a, b) => (urgency[b[1]] > urgency[a[1]] ? b : a));
+
 const checkWords = { ok: "passed", waiting: "waiting", failed: "failed" };
-const describe = (pull: Pull) =>
+const describe = ({ repo, pull }: Part) =>
   [
-    pull.title,
+    `${repo.name} #${pull.number}: ${stateOf(pull)[0]}`,
     `${pull.source} into ${pull.target}`,
     ...pull.checks.map((c) => `${c.name}: ${checkWords[c.state]}${c.optional ? " (optional)" : ""}`),
   ].join("\n");
@@ -86,7 +108,7 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
       (e) => notify(problem(e).text, true),
     );
 
-  const menu = (e: MouseEvent<HTMLElement>, repo: Repo, found: Found, pull: Pull) => {
+  const itemsFor = ({ repo, found, pull }: Part): MenuItems => {
     const { site } = found;
     const { remote } = tracking(repo);
     const step = (step: PullStep) => client.git("actOnPull", { id: repo.id, remote: remote!, number: pull.number, head: pull.head, step });
@@ -98,7 +120,7 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
         },
         (e) => notify(problem(e).text, true),
       );
-    const items: MenuItems = [
+    return [
       { text: `Open on ${site}`, run: () => client.git("browse", { url: pull.url }).catch((e) => notify(problem(e).text, true)) },
       { text: "Copy link", run: () => act.copy(pull.url, "the link") },
       {
@@ -132,8 +154,20 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
       null,
       { text: "Close without merging", danger: true, run: () => now({ do: "close" }, `Closed “${pull.title}”`, { do: "reopen" }) },
     ];
-    openMenu(e, items);
   };
+  const menu = (e: MouseEvent<HTMLElement>, parts: Part[]) =>
+    openMenu(
+      e,
+      parts.length > 1
+        ? parts.map((part) => ({ text: part.repo.name, hint: stateOf(part.pull)[0], items: itemsFor(part).filter((item) => item !== false) }))
+        : itemsFor(parts[0]),
+    );
+  const signInItems = (repo: Repo, { from }: Found): MenuItems => [
+    { text: from ? signedIn[from] : "Signed in", off: true },
+    null,
+    { text: "Use another token…", run: () => signIn(repo) },
+    ...(from === "saved" ? [{ text: "Forget the token", run: () => forget(repo) }] : []),
+  ];
 
   const merging = (repo: Repo, found: Found, pull: Pull, step: (step: PullStep) => Promise<boolean>): FormConfig<{ way: PullWay; tidy: boolean; wait: boolean }> => {
     const open = pull.checks.filter((c) => c.state !== "ok" && !c.optional);
@@ -143,12 +177,12 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
       fields: [
         {
           name: "way",
-          type: "choice",
+          type: "segments",
           value: found.ways[0],
           options: found.ways.map((value) => ({ value, label: wayNames[value][0], hint: wayNames[value][1] })),
         },
-        ...(pull.fork ? [] : [{ name: "tidy" as const, type: "check" as const, label: `Delete ${pull.source} on ${found.site} afterwards`, value: true }]),
-        ...(found.canWait && open.length ? [{ name: "wait" as const, type: "check" as const, label: "Merge by itself once everything needed is done", value: true }] : []),
+        ...(pull.fork ? [] : [{ name: "tidy" as const, type: "check" as const, label: "Delete the branch afterwards", value: true }]),
+        ...(found.canWait && open.length ? [{ name: "wait" as const, type: "check" as const, label: "Wait for the checks and reviews first", value: true }] : []),
       ],
       confirm: "Merge",
       working: "Merging…",
@@ -161,73 +195,77 @@ export function Pulls({ client, act, ask, notify, openMenu, manage, close }: Vie
     };
   };
 
+  const read = repos.flatMap((repo) => {
+    const found = answers[repo.id]?.found;
+    return found ? [{ repo, found }] : [];
+  });
+  const own = ({ repo, pull }: Part) => pull.source === repo.status?.branch && !pull.fork;
+  const rows = together(read.flatMap(({ repo, found }) => found.list.map((pull) => ({ repo, found, pull })))).sort((a, b) => Number(b.some(own)) - Number(a.some(own)));
+  const older = [...new Set(read.filter((r) => r.found.more).map((r) => r.found.site))];
   return (
     <Frame title="Pull requests" close={close} wide>
       <div className="settings pulls">
-        {repos.map((repo) => {
-          const { found, error } = answers[repo.id] ?? {};
-          const own = (pull: Pull) => pull.source === repo.status?.branch && !pull.fork;
-          return (
-            <section key={repo.id}>
-              <header>
-                <h3>{repo.name}</h3>
-                {found && (
-                  <button
-                    className="icon"
-                    aria-label={"Sign-in for " + repo.name}
-                    title={found.from ? signedIn[found.from] : "Sign-in"}
-                    onClick={(e) =>
-                      openMenu(e, [
-                        { text: found.from ? signedIn[found.from] : "Signed in", off: true },
-                        null,
-                        { text: "Use another token…", run: () => signIn(repo) },
-                        found.from === "saved" && { text: "Forget the token", run: () => forget(repo) },
-                      ])
-                    }
-                  >
-                    <Ellipsis />
-                  </button>
-                )}
-              </header>
-              {!found && !error && <span className="late">Loading…</span>}
-              {error &&
-                (error.code === "signin" ? (
-                  <p>
-                    {error.text}{" "}
-                    <button className="plain" onClick={() => signIn(repo)}>
-                      Sign in…
-                    </button>
-                  </p>
-                ) : (
-                  <div role="alert">{error.text}</div>
-                ))}
-              {found?.list.length === 0 && <p className="dim">Nothing is open.</p>}
-              {[...(found?.list ?? [])]
-                .sort((a, b) => Number(own(b)) - Number(own(a)))
-                .map((pull) => {
-                  const [text, look] = stateOf(pull);
-                  return (
-                    <div key={pull.number} className="line-option">
-                      <button className="option" title={describe(pull)} onClick={(e) => menu(e, repo, found!, pull)}>
-                        <span className="names">
-                          <b>{pull.title}</b>
-                          <small>
-                            #{pull.number} · {own(pull) ? "Your current branch" : pull.author} · {pull.source} into {pull.target}
-                          </small>
+        {rows.length > 0 && (
+          <div>
+            {rows.map((parts) => {
+              const { pull } = parts[0];
+              const [text, look] = worst(parts);
+              return (
+                <button key={`${parts[0].repo.id}#${pull.number}`} className="option" title={parts.map(describe).join("\n\n")} onClick={(e) => menu(e, parts)}>
+                  <span className="mark">{parts.some(own) && <Check aria-label="Your current branch" />}</span>
+                  <span className="names">
+                    <b>{pull.title}</b>
+                    <small>{pull.author}</small>
+                  </span>
+                  <span className={"state " + look}>{look || pull.draft ? text : ""}</span>
+                  {manage.group.length > 1 && (
+                    <span className="in">
+                      {parts.map((part) => (
+                        <span key={part.pull.number} className={parts.length > 1 ? stateOf(part.pull)[1] : ""}>
+                          <Avatar repo={part.repo} size={18} />
                         </span>
-                        <span className={"state " + look}>{text}</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              {found?.more && <p className="dim">Older ones are on {found.site}.</p>}
-            </section>
+                      ))}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {repos.map((repo) => {
+          const error = answers[repo.id]?.error;
+          if (!error) return null;
+          return error.code === "signin" ? (
+            <p key={repo.id} className="sign-in">
+              <Avatar repo={repo} size={18} />
+              <span>{error.text}</span>
+              <button className="plain" onClick={() => signIn(repo)}>
+                Sign in…
+              </button>
+            </p>
+          ) : (
+            <div key={repo.id} role="alert">
+              {repo.name}: {error.text}
+            </div>
           );
         })}
+        {repos.some((repo) => !answers[repo.id]) ? <span className="late">Loading…</span> : read.length > 0 && !rows.length && <p className="dim">Nothing is open.</p>}
+        {older.length > 0 && <p className="dim">Older ones are on {older.join(" and ")}.</p>}
         {!repos.length && <p>Merge Deck knows pull requests on Azure DevOps and GitHub. No repository here has a remote on either of them.</p>}
         {repos.length > 0 && others.length > 0 && <p className="dim">Not on Azure DevOps or GitHub: {others.map((r) => r.name).join(", ")}</p>}
       </div>
       <div className="buttons">
+        {read.length > 0 && (
+          <button
+            className="icon"
+            aria-label="Sign-in"
+            title="Sign-in"
+            onClick={(e) => openMenu(e, read.length > 1 ? read.map(({ repo, found }) => ({ text: repo.name, items: signInItems(repo, found) })) : signInItems(read[0].repo, read[0].found))}
+          >
+            <Ellipsis />
+          </button>
+        )}
+        <span className="grow" />
         <button className="plain" onClick={() => close()}>
           Close
         </button>
@@ -298,26 +336,29 @@ export function NewPullRequest({ client, act, notify, manage, close, repo }: Vie
   const several = list.length > 1;
   const unsent = list.filter((r) => !tracking(r.repo).published || tracking(r.repo).ahead);
   const azure = list.some((r) => hostOf(r.repo) === "Azure DevOps");
-  const keyOf = (r: Ready) => "in-" + r.repo.id;
-  const chosen = (values: FormValues) => list.filter((r) => !several || values[keyOf(r)]);
+  const chosen = (values: FormValues) => list.filter((r) => !several || String(values.repos).split(" ").includes(String(r.repo.id)));
   const fields: FormField[] = [
+    ...(several
+      ? [
+          {
+            name: "repos",
+            type: "repos" as const,
+            value: list.map((r) => r.repo.id).join(" "),
+            options: list.map((r) => ({ value: String(r.repo.id), label: r.repo.name, hint: `${plural(r.commits, "commit")} into ${r.main}`, repo: r.repo })),
+          },
+        ]
+      : []),
     { name: "title", label: "Title", value: summary },
     { name: "body", label: "Description", type: "long", rows: 5, value: body },
-    ...(several ? list.map((r) => ({ name: keyOf(r), type: "check" as const, label: r.repo.name, hint: `${plural(r.commits, "commit")} into ${r.main}`, value: true })) : []),
-    { name: "target", label: "Merge into", value: several ? "" : list[0].main, placeholder: "The default branch of each repository" },
-    ...(azure ? [{ name: "work", label: "Work items", placeholder: "Optional, for example 1204, 1210" }] : []),
+    { name: "target", label: "Merge into", value: several ? "" : list[0].main, placeholder: "Default branch" },
+    ...(azure ? [{ name: "work", label: "Work items", placeholder: "1204, 1210" }] : []),
     { name: "draft", type: "check", label: "Open as a draft", value: false },
   ];
   const config: FormConfig = {
     title: several ? `New pull requests for ${branch}` : `New pull request for ${branch}`,
-    text: (
-      <>
-        {unsent.length > 0 && <p>Your commits are pushed first.</p>}
-        {notes}
-      </>
-    ),
+    text: notes,
     fields,
-    confirm: several ? "Open pull requests" : "Open pull request",
+    confirm: unsent.length ? "Push and open" : "Open",
     working: "Opening…",
     validate: (values) => !String(values.title).trim() || !chosen(values).length,
     run: async (values, progress): Promise<Next> => {

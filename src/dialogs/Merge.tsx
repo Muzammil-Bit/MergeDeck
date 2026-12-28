@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Choice, Frame } from "./Dialog";
+import { Frame, Segments } from "./Dialog";
 import { useSaving } from "./saving";
 import { plural, problem } from "../data/repo";
 import { labelOf, refOf } from "../app/actions";
@@ -51,13 +51,13 @@ export default function Merge({
   return (
     <Frame title={how === "rebase" ? `Rebase ${current} onto ${name}` : `Merge ${name} into ${current}`} close={() => !busy && close()}>
       <form onSubmit={submit}>
-        <Choice
+        <Segments
           value={how}
           onChange={setHow}
           options={[
-            { value: "merge", label: "Merge", hint: "Keep all commits and add a merge commit." },
-            { value: "squash", label: "Squash and merge", hint: "Add everything as one new commit." },
-            { value: "rebase", label: "Rebase", hint: `Put the commits of ${current} on top of ${name}.` },
+            { value: "merge", label: "Merge", hint: "Keeps every commit and adds a merge commit." },
+            { value: "squash", label: "Squash", hint: "Adds everything as one new commit." },
+            { value: "rebase", label: "Rebase", hint: `Puts ${state?.ahead ? "your " + plural(state.ahead, "commit") : "your commits"} on top of ${name}.` },
           ]}
         />
         <div className="dialog-text preview" aria-live="polite">
@@ -67,16 +67,12 @@ export default function Merge({
             `${current} already has everything from ${name}.`
           ) : (
             <>
-              <p>
-                {plural(state.behind, "new commit")} from {name}.{" "}
-                {how === "rebase"
-                  ? `${plural(state.ahead, "commit")} of ${current} will be written again.`
-                  : !state.conflicts.length && "No conflicts."}
-              </p>
-              {state.conflicts.length > 0 && (
+              {!state.conflicts.length ? (
+                <p>{plural(state.behind, "new commit")}, no conflicts</p>
+              ) : (
                 <>
                   <p className="warn">
-                    {plural(state.conflicts.length, "file")} {how === "rebase" ? "may" : "will"} have conflicts. You resolve them in the next step:
+                    {plural(state.conflicts.length, "file")} {how === "rebase" ? "may" : "will"} have conflicts
                   </p>
                   <ul className="names-list">
                     {state.conflicts.slice(0, 6).map((file) => (
@@ -95,7 +91,7 @@ export default function Merge({
             Cancel
           </button>
           <button className="primary" disabled={busy || !state?.behind} aria-busy={busy}>
-            <span>{busy ? "Working…" : { merge: "Merge", squash: "Squash and merge", rebase: "Rebase" }[how]}</span>
+            <span>{busy ? "Working…" : { merge: "Merge", squash: "Squash", rebase: "Rebase" }[how]}</span>
           </button>
         </div>
       </form>

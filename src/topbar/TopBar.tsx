@@ -44,7 +44,6 @@ function Segment({
   icon,
   label,
   value,
-  note,
   title,
   busy,
   open,
@@ -56,7 +55,6 @@ function Segment({
   /** Names the menu. */
   label: string;
   value: string;
-  note?: string;
   title: string;
   busy?: boolean;
   open: boolean;
@@ -75,7 +73,6 @@ function Segment({
       <Popover.Trigger className={"segment " + className} title={title} aria-busy={!!busy}>
         {icon}
         <b>{value}</b>
-        {note && <small>{note}</small>}
         {busy ? <LoaderCircle className="spin" /> : <ChevronDown />}
       </Popover.Trigger>
       <Popover.Portal>
@@ -100,17 +97,22 @@ interface Main {
   run?: () => unknown;
 }
 
+// A branch that is not published yet has no count.
+function amount(what: "pull" | "push", list: Repo[]) {
+  const counts = list.map((r) => tracking(r)[what === "pull" ? "behind" : "ahead"]);
+  return {
+    label: (what === "pull" ? "Pull" : "Push") + (counts.every(Boolean) ? " " + counts.reduce((a, b) => a + b, 0).toLocaleString() : ""),
+    title: list.map((r, i) => `${r.name}: ${counts[i] ? plural(counts[i], "commit") : "new branch"}`).join("\n"),
+  };
+}
+
 function Sync({ repo, group, all, act, setRemote }: Props) {
   const { sync } = act;
   const bar = useRef<HTMLDivElement>(null);
   const t = tracking(repo);
   const plan = syncPlan(group);
   const several = group.length > 1;
-  const everything = (what: "pull" | "push", list: Repo[]) => ({
-    label: `${what === "pull" ? "Pull" : "Push"} ${list.length === 1 ? list[0].name : list.length + " repositories"}`,
-    title: list.map((r) => `${r.name}: ${branchOf(r)}`).join("\n"),
-    run: () => act.syncAll(group, what),
-  });
+  const everything = (what: "pull" | "push", list: Repo[]) => ({ ...amount(what, list), run: () => act.syncAll(group, what) });
   const reachable = group.filter((r) => tracking(r).remote);
   const syncing = all ? group.find((r) => r.syncing) : repo;
   const busy = syncing?.syncing;
@@ -126,6 +128,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
   const missed = unchecked.map((r) => `${r.name}: ${r.unchecked}`).join("\n");
   const again = { icon: RefreshCw, label: "Fetch" };
   const done = { icon: Check, label: "Up to date" };
+  const pulls = all && !busy && plan.push.length && plan.pull.length ? everything("pull", plan.pull) : null;
   let main: Main;
   if (busy) main = { icon: RefreshCw, label: working[busy], title: syncing!.name, note: syncing!.progress };
   else if (all) {
@@ -157,6 +160,12 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
         <b>{main.label}</b>
         {main.note && <small>{main.note}</small>}
       </button>
+      {pulls && (
+        <button className="segment also-pull" title={pulls.title} onClick={pulls.run}>
+          <ArrowDown />
+          <b>{pulls.label}</b>
+        </button>
+      )}
       <Menu.Root>
         <Menu.Trigger
           className="segment more"
@@ -277,7 +286,9 @@ export default function TopBar(props: Props) {
   const branchTitle = switching
     ? `Switching branch… ${switching.progress ?? ""}`
     : all
-      ? "Branch in all repositories"
+      ? shared && shared.count < group.length
+        ? `Branch in ${shared.count} of ${group.length} repositories`
+        : "Branch in all repositories"
       : group.length > 1
         ? "Branch in " + repo.name
         : "Branch";
@@ -303,7 +314,6 @@ export default function TopBar(props: Props) {
               label={branchTitle}
               busy={!!switching}
               value={picking ? "Drop to copy to a branch" : label}
-              note={shared && !switching && shared.count < group.length ? `${shared.count} of ${group.length}` : undefined}
               title={`${branchTitle}: ${label} (${showKey("CmdOrCtrl+B")})`}
               open={menu?.name === "branch"}
               setOpen={toggle("branch")}

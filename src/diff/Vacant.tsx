@@ -1,10 +1,11 @@
 import Empty from "../ui/Empty";
 import Clean from "./Clean";
 import type { Selection } from "../data/selection";
-import type { Act, Repo, Update } from "../types";
+import type { Act, Client, Repo, Update } from "../types";
 
 /** Fills the pane of a repository when there is no file, commit or stash to show. */
 export default function Vacant({
+  client,
   repo,
   why,
   text,
@@ -15,6 +16,7 @@ export default function Vacant({
   all,
   clear,
 }: {
+  client: Client;
   repo: Repo;
   why: Selection["why"];
   text: Selection["empty"];
@@ -36,7 +38,7 @@ export default function Vacant({
   const { compare } = repo;
   switch (why) {
     case "clean":
-      return <Clean {...{ repo, act, update, sample }} />;
+      return <Clean {...{ client, repo, act, update, sample }} />;
     case "filter":
       return (
         <Empty art="find" title={all ? `No files match in ${repo.name}` : "No files match"} actions={button("Clear filter", () => clear("filter"))}>

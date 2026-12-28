@@ -3,6 +3,7 @@ import { Dialog as Base } from "@base-ui/react/dialog";
 import { problem } from "../data/repo";
 import { getSettings, setSettings } from "../data/settings";
 import { Presence, deafWhen } from "../ui/presence";
+import Avatar from "../ui/Avatar";
 import Select from "../ui/Select";
 import type { Work } from "../data/api";
 import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Problem } from "../types";
@@ -154,6 +155,41 @@ export function Choice<T extends string>({
   );
 }
 
+/** A few short options side by side. Only the chosen one explains itself. */
+export function Segments<T extends string>({ value, options, onChange }: { value: T; options: (FormOption & { value: T })[]; onChange: (value: T) => void }) {
+  const name = useId();
+  const hint = options.find((option) => option.value === value)?.hint;
+  return (
+    <div className="segments">
+      <div role="radiogroup">
+        {options.map((option) => (
+          <label key={option.value}>
+            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+            {option.label}
+          </label>
+        ))}
+      </div>
+      {hint && <small>{hint}</small>}
+    </div>
+  );
+}
+
+/** Repositories to switch on and off. The value has the ids of those that are on. */
+function Repos({ value, options, onChange }: { value: string; options: FormOption[]; onChange: (value: string) => void }) {
+  const on = value.split(" ").filter(Boolean);
+  return (
+    <div className="repo-chips" role="group" aria-label="Repositories">
+      {options.map(({ value: id, label, hint, repo }) => (
+        <label key={id} title={hint}>
+          <input type="checkbox" checked={on.includes(id)} onChange={(e) => onChange(options.map((o) => o.value).filter((v) => (v === id ? e.target.checked : on.includes(v))).join(" "))} />
+          {repo && <Avatar repo={repo} size={16} />}
+          {label}
+        </label>
+      ))}
+    </div>
+  );
+}
+
 // A finished address needs no more help.
 function matching(picks: FormOption[] = [], typed: string) {
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
@@ -177,6 +213,8 @@ function Input({
   if (type === "check") return <Toggle label={label} hint={hint} checked={!!held} onChange={set} />;
   const value = held as string;
   if (type === "choice") return <Choice label={label} value={value} options={options} onChange={set} />;
+  if (type === "segments") return <Segments value={value} options={options} onChange={set} />;
+  if (type === "repos") return <Repos value={value} options={options} onChange={set} />;
   return (
     <Field label={label} hint={hint} picks={type === "select"}>
       {(id) =>

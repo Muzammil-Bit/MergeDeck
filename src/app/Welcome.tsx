@@ -72,10 +72,7 @@ export default function Welcome({
       <div className="welcome-drag" data-tauri-drag-region="" />
       <Hero />
       <h1>Welcome to Merge Deck</h1>
-      <p>
-        Open a repository, then group the ones you work on together into a
-        project.
-      </p>
+      <p>Git for work that spans several repositories</p>
       {loadError ? (
         <button className="primary" onClick={() => window.location.reload()}>
           <span>Retry loading repositories</span>
@@ -90,19 +87,20 @@ export default function Welcome({
           >
             <span>Open repository</span>
           </button>
-          <button className="sample-button" onClick={() => show({ name: "clone", props: {} })}>
-            Clone repository
-          </button>
-          <button className="sample-button" onClick={() => show({ name: "create", props: {} })}>
-            Create repository
-          </button>
+          <div className="sample-buttons">
+            <button className="sample-button" onClick={() => show({ name: "clone", props: {} })}>
+              Clone
+            </button>
+            <button className="sample-button" onClick={() => show({ name: "create", props: {} })}>
+              Create
+            </button>
+          </div>
         </>
       )}
-      <button className="sample" onClick={onSample}>
+      <button className="sample" title="It stays inside Merge Deck and never touches your files" onClick={onSample}>
         Try a sample project
       </button>
       {error && <p role="alert">{error}</p>}
-      <small>The sample stays inside Merge Deck and never touches your files.</small>
       {dialog && dialogs && (
         <Presence value={{ closing: dialog.closing, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
           <Shown key={dialog.key} views={dialogs.views} view={dialog} given={{ client, close, added: onAdded }} />

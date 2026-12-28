@@ -260,6 +260,10 @@ design.commits = [
   commit(DAY + HOUR + 6 * MINUTE, "priya", "Show elevation while scrubbing the route", chart),
   commit(4 * DAY + 5 * HOUR, "elena", "Add a color for steep trails"),
 ];
+design.incoming = [
+  commit(2 * HOUR, "elena", "Add an icon for saved maps"),
+  commit(4 * HOUR, "tom", "Make buttons easier to hit with gloves"),
+];
 
 export const project = "Trailmark";
 export const repos = [ios, api, web, design].map((repo) => ({ ahead: 0, behind: 0, stashes: 0, fetched: now - 4 * MINUTE, ...repo }));

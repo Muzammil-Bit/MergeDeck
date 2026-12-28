@@ -36,7 +36,7 @@ function Entry({
   id: string;
   icon?: ReactNode;
   name: string;
-  note: string;
+  note?: string;
   warn?: boolean;
   title?: string;
   label: string;
@@ -52,7 +52,7 @@ function Entry({
         {icon}
         <span className="names">
           <b>{name}</b>
-          <small className={warn ? "warn" : ""}>{note}</small>
+          {note && <small className={warn ? "warn" : ""}>{note}</small>}
         </span>
       </button>
       {children}
@@ -86,6 +86,8 @@ export default function Projects({
   const byId = new Map(repos.map((r) => [r.id, r]));
   const members = (p: Project) => p.repos.flatMap((id) => byId.get(id) ?? []);
   const homes = (r: Repo) => projects.filter((p) => p.repos.includes(r.id));
+  // With everything in one project, its name on every row says nothing.
+  const sorted = projects.length > 1 || repos.some((r) => !homes(r).length);
   const text = query.trim().toLowerCase();
   // What was picked in the search of the settings shows even when this list hides it.
   const shown = repos.filter((r) => target === "repo-" + r.id || (r.name + "\n" + r.path).toLowerCase().includes(text));
@@ -151,7 +153,7 @@ export default function Projects({
               name={p.name}
               label={"Edit " + p.name}
               title={members(p).map((r) => r.name).join("\n")}
-              note={members(p).length === 1 ? "1 repository" : (members(p).length || "No") + " repositories"}
+              note={members(p).length ? undefined : "No repositories"}
               onClick={() => edit(p)}
               menu={projectMenu(p)}
               openMenu={openMenu}
@@ -220,7 +222,7 @@ export default function Projects({
                   Locate…
                 </button>
               ) : (
-                homes(r).length > 0 && <span className="home">{homes(r).map((p) => p.name).join(", ")}</span>
+                sorted && homes(r).length > 0 && <span className="home">{homes(r).map((p) => p.name).join(", ")}</span>
               )}
             </Entry>
           ))}

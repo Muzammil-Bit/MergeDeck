@@ -21,6 +21,7 @@ export function Items({ items }: { items: MenuItems }): ReactNode {
         <Base.SubmenuRoot key={i}>
           <Base.SubmenuTrigger className="option" disabled={item.off}>
             {item.text}
+            {item.hint && <small>{item.hint}</small>}
             <ChevronRight />
           </Base.SubmenuTrigger>
           <Base.Portal>

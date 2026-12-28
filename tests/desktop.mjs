@@ -172,10 +172,9 @@ await until(() => $(".exit-sample"));
 await until(() => $(".line"));
 // The sample can't compare branches, so it doesn't offer to.
 byText(".tabs button", "History").click();
-await until(() => $(".compare"));
-assert.ok($(".compare").disabled);
+await until(() => $(".entry"));
 $(".segment.branch-name").click();
-const another = () => $$(".line-option").find((line) => !/Current/.test(line.textContent))?.querySelector(".more");
+const another = () => $$(".line-option").find((line) => !line.querySelector(".current"))?.querySelector(".more");
 await until(another);
 another().click();
 await until(() => byText('[role="menuitem"]', "Compare"));
@@ -303,17 +302,17 @@ const hunk = () => $(".hunk-stage");
 const idle = () => !hunk()?.hasAttribute("aria-disabled");
 await until(idle);
 assert.ok($(".commit .primary").disabled);
-assert.ok($('.file[title="file-1"] [role="img"][aria-label="Modified"] svg'), "A symbol says what happened to a file");
+assert.equal($('.file[title="file-1"] [role="img"][aria-label="Modified"]').textContent, "M", "A letter says what happened to a file");
 // Everything is ticked from the start, and ticking whole files leaves the index alone.
 assert.ok(check("file-1").checked);
 assert.match($(".commit .primary").textContent, /Commit 1,000 files/);
 $('[aria-label="Include all files"]').click();
-await until(() => !check("file-1").checked && hunk()?.textContent === "Include all" && idle());
+await until(() => !check("file-1").checked && hunk()?.checked === false && idle());
 hunk().click();
-await until(() => check("file-1").checked && hunk()?.textContent === "Leave out" && idle());
-assert.match($(".commit .primary").textContent, /Commit 1 file /);
+await until(() => check("file-1").checked && hunk()?.checked && idle());
+assert.match($(".commit .primary").textContent, /Commit 1 file$/);
 hunk().click();
-await until(() => !check("file-1").checked && hunk()?.textContent === "Include all" && idle());
+await until(() => !check("file-1").checked && hunk()?.checked === false && idle());
 assert.equal(count("stage") + count("stageAll") + count("stageLines"), 0);
 $('[data-line="1"]').dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 }));
 assert.equal($$(".line.staged").length, 0);
@@ -342,7 +341,7 @@ assert.equal(count("commit"), 0);
 $('[aria-label="Clear search"]').click();
 await until(() => check("file-1") && !$("[data-filter]").value);
 assert.equal($(".hidden-files"), null);
-assert.match($(".commit .primary").textContent, /Commit 1 file to external-change/);
+assert.match($(".commit .primary").textContent, /Commit 1 file$/);
 
 // A failing hook keeps the draft and offers a way around.
 hook = true;
@@ -370,7 +369,10 @@ $$(".tabs button")[1].click();
 await until(() => code().includes("committed"));
 assert.match($(".files-name").textContent, /^z/);
 assert.match($(".about").textContent, /The reason.*Sam/);
-assert.equal($$(".unpushed").length, 1);
+// Headings say which commits wait for a push, and when the others were made.
+assert.deepEqual($$(".day").map((day) => day.textContent), ["Not pushed", "November 2023"]);
+assert.match($(".day + .entry").textContent, /Commit 0/);
+assert.equal($$(".unpushed").length, 0);
 assert.equal($(".entry .chip").textContent, "v1");
 assert.ok($$(".entry").length < 60);
 assert.equal(count("history"), 1);
@@ -428,7 +430,7 @@ await until(() => $(".prefs"));
 $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
 $('label[for="setting-signs"]').click();
-await until(() => $(".pane .code.signs") && settings.signs);
+await until(() => !$(".pane .code.signs") && settings.signs === false);
 $('[data-tab="tools"]').click();
 await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
 const pick = async (text) => {
@@ -509,7 +511,7 @@ await until(() => $$(".palette .option").length > 20);
 assert.deepEqual($$(".palette .option").filter((row) => !row.querySelector(".row-icon > *")).map((row) => row.textContent), [], "Every row has an icon");
 type($(".palette input"), "editor");
 await until(() => $(".palette .option b").textContent === "Open in Zed");
-assert.ok(byText(".palette .option", "Settings · Apps and folders"));
+assert.ok(byText(".palette .option", "Apps and folders"));
 press("Escape", {}, $(".palette input"));
 await until(() => !$(".palette"));
 for (const [text, name, id] of [["tab size", "Tab size", "setting-tabSize"], ["email", "Email", "setting-email"]]) {
@@ -545,7 +547,7 @@ assert.ok($(".prefs"));
 byText(".prefs button", "Restore defaults").click();
 await until(() => $(".restore .link"));
 $(".restore .link").click();
-await until(() => settings.signs === false);
+await until(() => settings.signs);
 $('[aria-label="Close settings"]').click();
 await until(() => !$(".prefs"));
 
@@ -597,9 +599,11 @@ await until(() => !$(".every.on"));
 // A switch that one repository cannot do names it and changes nothing.
 refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten." }];
 press("b", { metaKey: true });
-await until(() => $(".link"));
-assert.equal($(".link").textContent, "Switch both");
-byText(".line-option", "topic/search").querySelector(".link").click();
+// The menu starts with the repository on screen, and says what a switch of all of them moves.
+await until(() => byText(".scope [aria-selected='true']", "One"));
+byText(".scope button", "All repositories").click();
+await until(() => byText(".popup .option", "topic/search")?.querySelectorAll(".which .avatar").length === 2);
+byText(".popup .option", "topic/search").click();
 await until(() => $('.notice[role="alert"]'));
 assert.match($(".notice").textContent, /No branches were switched.\s*Two: Uncommitted/);
 assert.equal(byText(".notice .link", "Stash changes and switch"), undefined);
@@ -607,8 +611,10 @@ assert.deepEqual([branch(0), branch(1)], ["external-change", "side"]);
 // Local changes in the way can be put aside from the message.
 refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten.", dirty: true }];
 press("b", { metaKey: true });
-await until(() => $(".popup .link"));
-byText(".line-option", "topic/search").querySelector(".link").click();
+await until(() => byText(".scope button", "All repositories"));
+byText(".scope button", "All repositories").click();
+await until(() => byText(".popup .option", "topic/search"));
+byText(".popup .option", "topic/search").click();
 await until(() => byText(".notice .link", "Stash changes and switch"));
 refuse = null;
 byText(".notice .link", "Stash changes and switch").click();
@@ -642,14 +648,16 @@ press("Escape", {}, window.document.activeElement);
 await until(() => !$('[role="menu"]') && window.document.activeElement !== window.document.body);
 assert.ok(window.document.activeElement === $(".prefs"), "The focus goes back to where it was");
 assert.deepEqual(rows(), ["Pair", "One", "Two"]);
-assert.equal($(".manage-row small").textContent, "2 repositories");
-assert.deepEqual($$(".manage-row .home").map((home) => home.textContent), ["Pair", "Pair"]);
+assert.equal($(".manage-row .pile").children.length, 2);
+const homes = () => $$(".manage-row .home").map((home) => home.textContent);
+assert.deepEqual(homes(), [], "With everything in one project, its name is not repeated");
 byText(".prefs button", "Add repository").click();
 await until(() => byText('[role="menuitem"]', "Add from this computer"));
 byText('[role="menuitem"]', "Add from this computer").click();
 await until(() => $(".adding"));
 await find("/src/three", "Three");
 await until(() => rows().includes("Three") && !$(over));
+assert.deepEqual(homes(), ["Pair", "Pair"]);
 assert.deepEqual(projects, savedProjects, "A new repository joins no project by itself");
 assert.equal($$("[data-repo]").length, 2);
 
@@ -749,6 +757,7 @@ async function reopen(saved, repos, list, { broken = {}, status = {}, settings =
     if (cmd === "folders") return { path: "/src", parent: "/", repo: false, folders: [] };
     if (cmd === "addRepository") throw "[plain] Choose a folder inside an existing Git repository.";
     if (cmd === "tools") return { editors: [], terminals: [] };
+    if (cmd === "history") return { commits: [], local: [], more: false };
     if (cmd === "identity") return { name: "", email: "", defaultBranch: "" };
     if (cmd === "diff") return { raw: args.file.name.endsWith(".bin") ? "" : "@@ -1 +1,2 @@\n a\n+b\n", tag: "t", staged: [] };
     if (cmd === "conflict") {
@@ -789,7 +798,7 @@ await back.until(() => /Everything in Second is committed/.test(back.$(".pane").
 await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
 // With nothing to commit there is still somewhere to go, but nothing that needs a remote.
-assert.deepEqual(gaps.$$(".tiles button").map((tile) => tile.getAttribute("aria-label")).slice(2), ["Open in Terminal"]);
+assert.deepEqual(gaps.$$(".tiles button").map((button) => button.ariaLabel).slice(2), ["Open in Terminal"]);
 assert.equal(gaps.$(".now button"), null);
 gaps.$$(".tiles button")[1].click();
 await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
@@ -802,22 +811,33 @@ for (const [status, title, text, asks] of [
   [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
   [{ stashes: 2 }, "Up to date", "Fetch", "fetch"],
 ]) {
-  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status } });
+  const waiting = Array.from({ length: status.behind ?? status.ahead ?? 5 }, (_, i) => ({ hash: hashOf(i), title: "Waiting " + i, time: 1700000000, author: "Sam", email: "", parents: 1, tags: [] }));
+  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status }, answers: { history: () => ({ commits: waiting, local: [], more: false }) } });
   await calm.until(() => calm.$(".now h2")?.textContent === title);
   assert.equal(calm.$(".now button").textContent, text);
-  assert.ok(calm.byText(".tiles button span", "GitHub"));
+  // It names the commits, unless both sides have some.
+  if ((status.ahead ?? 0) !== (status.behind ?? 0) && !(status.ahead && status.behind)) {
+    await calm.until(() => calm.$$(".waiting li").filter((li) => /Waiting/.test(li.textContent)).length === waiting.length);
+    const { tip, without } = calm.heard.find(([cmd]) => cmd === "history")[1];
+    assert.deepEqual([tip, without], status.behind ? ["refs/remotes/origin/trunk", "HEAD"] : ["HEAD", "refs/remotes/origin/trunk"]);
+  }
+  assert.ok(calm.$('.tiles [aria-label="View on GitHub"]'));
   const before = calm.heard.length;
   calm.$(".now button").click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
   else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
   if (asks === "fetch") {
     // The answer stays, and asking again has to wait.
-    await calm.until(() => /No new commits on origin\/trunk\. Checked just now/.test(calm.$(".now").textContent));
+    await calm.until(() => /Checked just now/.test(calm.$(".now").textContent));
     assert.equal(calm.$(".now button"), null);
     assert.equal(calm.$(".sync b").textContent, "Up to date");
   }
   if (status.stashes) {
-    calm.byText(".tiles button span", "2 stashes").click();
+    // With nothing waiting it shows the latest commits, and asks for them once.
+    await calm.until(() => calm.$$(".waiting li").map((li) => li.querySelector("span:not(.person)")?.textContent).join() === "Waiting 0,Waiting 1,Waiting 2");
+    assert.equal(calm.heard.filter(([cmd]) => cmd === "history").length, 1);
+    assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
+    calm.$('.tiles [aria-label="Show stashes"]').click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();
@@ -974,7 +994,7 @@ for (const [status, title, text, asks] of [
   team.type(team.$('.dialog input[type="password"]'), "secret");
   await team.until(() => !team.$(".dialog .primary").disabled);
   team.$(".dialog .primary").click();
-  await team.until(() => team.byText(".pulls p", "Nothing is open"));
+  await team.until(() => team.$(".pulls") && !team.byText(".pulls p", "needs a sign-in"));
   // Merging says what is missing and only merges what was on screen.
   await team.until(() => rows().length === 2);
   team.$$(".pulls .option")[1].click();
@@ -988,8 +1008,10 @@ for (const [status, title, text, asks] of [
   await team.until(() => team.byText(".dialog .primary", "New pull request…"));
   team.byText(".dialog .primary", "New pull request…").click();
   await team.until(() => team.byText(".dialog-title", "New pull requests for topic"));
-  assert.match(team.$(".dialog-text").textContent, /pushed first.*Three: topic is the default branch/s);
-  assert.deepEqual([team.$(".dialog input").value, team.$(".dialog textarea").value], ["Add search", "People asked for it"]);
+  assert.match(team.$(".dialog-text").textContent, /Three: topic is the default branch/);
+  assert.deepEqual(team.$$(".repo-chips label").map((chip) => chip.textContent), ["One", "Two"]);
+  assert.equal(team.$(".dialog .primary").textContent, "Push and open");
+  assert.deepEqual([team.$('.dialog input:not([type="checkbox"])').value, team.$(".dialog textarea").value], ["Add search", "People asked for it"]);
   team.$(".dialog .primary").click();
   await team.until(() => /Opened 1 pull request\s*Two: Try later/.test(team.$(".notice")?.textContent));
   assert.deepEqual(sent("sync").map((s) => s.action), ["push", "push"]);
@@ -1064,7 +1086,7 @@ for (const [status, title, text, asks] of [
   const finder = await reopen(null, ["/src/One"], [], { answers: { cloneable: () => picks } });
   await finder.until(() => finder.$(".pane"));
   finder.press("o", { metaKey: true, shiftKey: true });
-  await finder.until(() => /in your accounts/.test(finder.$(".dialog")?.textContent));
+  await finder.until(() => /part of a name/.test(finder.$(".dialog input")?.placeholder));
   assert.equal(finder.$(".dialog .option"), null);
   finder.type(finder.$(".dialog input"), "filo ap");
   await finder.until(() => finder.$$(".dialog .option").length === 1);

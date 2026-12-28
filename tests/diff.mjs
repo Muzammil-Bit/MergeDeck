@@ -10,6 +10,7 @@ import {
   linesOf,
   marksOf,
   parse,
+  placeOf,
   pointerSizes,
   sizeChange,
   sizeOf,
@@ -44,10 +45,11 @@ assert.deepEqual(
   view.folds.map((f) => [f.from, f.to, f.title, f.hunk]),
   [
     [1, 2, "fn main", 0],
-    [6, 19, "Line 20", 1],
+    [6, 19, "", 1],
   ],
 );
 assert.deepEqual(view.folds.map((f) => linesOf(plain, view, f)), [[0, 1], [2]]);
+assert.deepEqual(["import Foundation", "func use()"].map(placeOf), ["", "func use()"]);
 const split = arrange(plain, { split: true });
 assert.equal(split.left.length, split.right.length);
 assert.deepEqual(split.folds.map((f) => linesOf(plain, split, f).sort()), [[0, 1], [2]]);

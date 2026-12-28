@@ -242,7 +242,7 @@ export function arrange(
     let previous = 0;
     hunks.forEach((h, i) => {
       // The lines between the last hunk and this one.
-      fold(previous + 1, h.now - 1, h.title || "Line " + (h.now || h.old), i);
+      fold(previous + 1, h.now - 1, h.title, i);
       add(h.row + 1, h.end);
       for (let k = h.end - 1; k > h.row; k--)
         if (news[k]) {
@@ -292,6 +292,10 @@ export function arrange(
     EMPTY,
   };
 }
+
+// Git takes the closest line that is not indented, and an import says nothing about the lines below it.
+const hollow = /^(import|from|use|using|package|#include|require)\b/;
+export const placeOf = (title: string) => (hollow.test(title) ? "" : title);
 
 export function textOf({ raw, starts, kinds }: Parsed, row: number) {
   const end = raw.indexOf("\n", starts[row]);

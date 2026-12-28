@@ -103,11 +103,9 @@ function Clash({
       >
         <small>
           <span>{name}</span>
-          {kept && (
-            <em>
-              <Check /> Kept
-            </em>
-          )}
+          <em>
+            {kept && <Check />} {kept ? "Kept" : "Keep"}
+          </em>
         </small>
         <div className="clash-lines">
           {text ? <Lines lines={linesOf(text)} rules={rules} /> : <p className="rest">Nothing here on this side</p>}
@@ -121,7 +119,6 @@ function Clash({
         <strong>
           Conflict {at + 1} of {count}
         </strong>
-        {!choice && <small>Click the side to keep</small>}
         <button aria-pressed={choice === "both"} disabled={locked} onClick={() => choose(choice === "both" ? null : "both")}>
           Keep both
         </button>

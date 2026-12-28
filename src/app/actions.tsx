@@ -55,7 +55,7 @@ type SwitchChoices = Omit<Switch, "branch">;
 interface SyncChoices {
   silent?: boolean;
   how?: (repo: Repo) => SyncAction;
-  left?: string[];
+  stuck?: Repo[];
 }
 
 export type Act = ReturnType<typeof createActions>;
@@ -395,7 +395,7 @@ export function createActions(ctx: Context) {
         });
       const { summary, body, coauthors, skipHooks } = draft;
       const message = joinMessage(draft);
-      const failed: string[] = [];
+      let failed = 0;
       await Promise.all(
         targets.map(async ({ id }) => {
           update(id, { failure: null });
@@ -407,8 +407,8 @@ export function createActions(ctx: Context) {
           } catch (e) {
             const { code, text } = problem(e);
             const why = code === "heavy" ? "These files are very large: " + text.split("\n").join(", ") : text;
-            const { name, summary: own, body: ownBody } = repoOf(id);
-            failed.push(`${name}: ${why}`);
+            const { summary: own, body: ownBody } = repoOf(id);
+            failed++;
             update(id, {
               failure: { text: why, hook: code === "hook" },
               ...(!own && !ownBody && { summary, body, coauthors }),
@@ -416,9 +416,10 @@ export function createActions(ctx: Context) {
           }
         }),
       );
-      const count = targets.length - failed.length;
+      const count = targets.length - failed;
       const where = count === 1 ? "1 repository" : `${count} repositories`;
-      if (failed.length) return notify(`${count ? `Committed in ${where}, but not in all of them.` : "Nothing was committed."}\n${failed.join("\n")}`, true);
+      // The form names the others and says why.
+      if (failed) return notify(count ? `Committed in ${count} of ${targets.length} repositories` : "Nothing was committed", true);
       done();
       const ids = targets.map((r) => r.id);
       const pushable = syncPlan(ids.map(repoOf)).push.length > 0;
@@ -792,12 +793,12 @@ export function createActions(ctx: Context) {
     async syncAll(repos: Repo[], what: Exclude<keyof SyncPlan, "stuck">): Promise<void> {
       const plan = syncPlan(repos);
       const how = (repo: Repo): SyncAction => (what === "push" && !tracking(repo).published ? "publish" : what);
-      const left = plan.stuck.map((r) => `${r.name}: Both sides have new commits. Pull this one by itself first.`);
-      if (plan[what].length || left.length) await act.sync(plan[what], what, { how, left });
+      if (plan[what].length || plan.stuck.length) await act.sync(plan[what], what, { how, stuck: plan.stuck });
     },
-    // `how` chooses the action for each repository. `left` names those that were not even tried.
-    async sync(targets: Repo[], name: SyncAction, { silent = false, how, left = [] }: SyncChoices = {}): Promise<void> {
-      const failed = [...left];
+    // `how` chooses the action for each repository. Those in `stuck` need a decision first, so they are only named.
+    async sync(targets: Repo[], name: SyncAction, { silent = false, how, stuck = [] }: SyncChoices = {}): Promise<void> {
+      const failed: string[] = [];
+      const behind = stuck.map((r) => r.id);
       await Promise.all(
         targets.map(async ({ id }) => {
           const repo = repoOf(id);
@@ -824,8 +825,8 @@ export function createActions(ctx: Context) {
               await refresh(id);
               update(id, { syncing: null, progress: null });
               // Several questions at once would hide each other.
-              if (how) return void failed.push(`${repo.name}: Somebody pushed to ${remote} before you. Pull this one by itself first.`);
-              return act.integrate(repoOf(id), `Somebody pushed to ${remote} before you.`);
+              if (how) return void behind.push(id);
+              return act.integrate(repoOf(id));
             }
             failed.push(
               `${repo.name}: ${found.text}` +
@@ -838,26 +839,29 @@ export function createActions(ctx: Context) {
           if (["pull", "merge", "rebase"].includes(action) && targets.length === 1) showConflicts(id);
         }),
       );
-      if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true);
+      failed.unshift(...behind.map((id) => `${repoOf(id).name}: ${tracking(repoOf(id)).remote} has new commits`));
+      const one = behind.length === 1 && repoOf(behind[0]);
+      if (behind.length > 1) failed.push("Open each of them and pull it first.");
+      if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true, one && { label: "Pull…", run: () => act.integrate(repoOf(one.id)) });
       else if (!silent) ctx.clearProblem();
     },
     // Both sides have commits the other one lacks.
-    integrate(repo: Repo, why?: string): Promise<void> | void {
+    integrate(repo: Repo): Promise<void> | void {
       const { ahead, behind, remote, target } = tracking(repo);
       if (!behind) return;
       if (!ahead) return act.sync([repo], "pull");
       ask<{ how: "merge" | "rebase" | "force" }>({
         title: "Both sides have new commits",
-        text: `${why ? why + " " : ""}You have ${plural(ahead, "commit")} that ${remote} does not have, and ${target} has ${plural(behind, "commit")} that you do not have.`,
+        text: `${plural(ahead, "commit")} here, ${plural(behind, "commit")} on ${target}.`,
         fields: [
           {
             name: "how",
             type: "choice",
             value: "merge",
             options: [
-              { value: "merge", label: "Merge", hint: "Combine both and add a merge commit." },
-              { value: "rebase", label: "Rebase", hint: "Put your commits on top of the new ones." },
-              { value: "force", label: "Force push", hint: `Replace the commits on ${remote} with yours. Right after an amend or rebase this is what you want.` },
+              { value: "merge", label: "Merge", hint: "Combines both with a merge commit." },
+              { value: "rebase", label: "Rebase", hint: "Puts your commits on top of the new ones." },
+              { value: "force", label: "Force push", hint: `Replaces the commits on ${remote} with yours. Right after an amend or rebase, choose this.` },
             ],
           },
         ],

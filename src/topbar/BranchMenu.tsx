@@ -1,5 +1,6 @@
 import { type MouseEvent, useState } from "react";
-import { Ellipsis, GitBranchPlus, GitMerge } from "lucide-react";
+import { Check, Ellipsis, GitBranchPlus, GitMerge } from "lucide-react";
+import Avatar from "../ui/Avatar";
 import { NoMatch } from "../ui/Empty";
 import { Finder, Option } from "../ui/Finder";
 import { useBranches } from "../data/branches";
@@ -22,6 +23,16 @@ function union(group: Repo[], lists: NonNullable<ReturnType<typeof useBranches>>
     }
   return [...found.values()];
 }
+
+const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
+
+const Icons = ({ repos }: { repos: Repo[] }) => (
+  <span className="which" aria-hidden="true">
+    {repos.map((r) => (
+      <Avatar key={r.id} repo={r} size={16} />
+    ))}
+  </span>
+);
 
 // Pick a branch to switch to, or for the action the menu was opened for.
 export default function BranchMenu({
@@ -51,6 +62,7 @@ export default function BranchMenu({
   const [query, setQuery] = useState("");
   const { mode = "switch", commits = [] } = menu;
   const switching = mode === "switch";
+  const [wide, setWide] = useState(all);
   const repos = switching ? group : [repo];
   const lists = useBranches(client, repos);
   const busy = group.some(isBusy);
@@ -60,7 +72,7 @@ export default function BranchMenu({
   }
   const text = query.trim();
   const { main, list: own = [] } = lists?.get(repo.id) ?? {};
-  const together = all && switching;
+  const together = wide && switching && group.length > 1;
   const everywhere = together && lists ? union(group, lists) : [];
   const listed = together ? everywhere : own;
   const here = new Set(own.filter((b) => !b.remote).map((b) => b.name));
@@ -77,7 +89,6 @@ export default function BranchMenu({
   const local = (r: Repo) => !!lists?.get(r.id)?.list.some((b) => !b.remote && b.name === fresh);
   const taken = lists && repos.some(local);
   const elsewhere = !together && text && !here.has(fresh) && lists ? group.filter((r) => r !== repo && lists.has(r.id) && local(r)) : [];
-  const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
   const uses: Record<Exclude<BranchMode, "switch">, [title: string, run: (branch: Branch) => unknown]> = {
     merge: ["Merge a branch into " + current, (b) => act.merge(repo, b)],
     squash: [`Squash a branch into ${current}`, (b) => act.merge(repo, b, "squash")],
@@ -86,7 +97,7 @@ export default function BranchMenu({
     cherryPick: [`Copy ${plural(commits.length, "commit")} to a branch`, (b) => act.cherryPick(repo, commits, b)],
   };
   const { status } = repo;
-  const creates = switching && !all && status && !status.operation;
+  const creates = switching && !together && status && !status.operation;
   const merges = creates && !client.sample && !status.detached && !status.unborn;
   function more(e: MouseEvent<HTMLElement>, branch: Branch) {
     const isCurrent = !branch.remote && branch.name === current;
@@ -110,6 +121,16 @@ export default function BranchMenu({
   return (
     <>
       {!switching && <h3>{uses[mode][0]}</h3>}
+      {switching && group.length > 1 && (
+        <div className="tabs scope" role="tablist" aria-label="Switch in">
+          <button role="tab" aria-selected={together} onClick={() => setWide(true)}>
+            All repositories
+          </button>
+          <button role="tab" aria-selected={!together} onClick={() => setWide(false)}>
+            {repo.name}
+          </button>
+        </div>
+      )}
       <Finder label={switching ? "Find or create a branch" : "Find a branch"} query={query} setQuery={setQuery}>
         {!lists && <p className="late">Loading branches…</p>}
         {shown.map((branch) => {
@@ -129,48 +150,39 @@ export default function BranchMenu({
             );
           const having = group.filter((r) => has(r, branch.name));
           if (together) {
-            const on = having.filter((r) => r.status?.branch === branch.name).length;
+            const moves = having.filter((r) => r.status?.branch !== branch.name);
+            const current = !moves.length;
             return (
               <Option
                 key={branch.name}
+                icon={<span className="mark">{current && <Check aria-label="Current" />}</span>}
                 name={label}
-                note={having.length < group.length ? "Only in " + names(having) : on > 0 && on < having.length && `${on} of ${having.length} already on it`}
-                current={on === having.length}
+                title={[showDate(branch.time), ...group.map((r) => `${r.name}: ${!having.includes(r) ? "does not have it" : moves.includes(r) ? "switches" : "is on it"}`)].join("\n")}
+                current={current}
                 disabled={busy}
-                onClick={() => (on === having.length ? close() : run(having, branch.name))}
+                onClick={() => (current ? close() : run(having, branch.name))}
               >
-                <span className="meta">{on === having.length ? "Current" : on > 0 || having.length < group.length ? "Switch " + having.length : ""}</span>
+                <Icons repos={having} />
               </Option>
             );
           }
-          const others = having.filter((r) => r !== repo);
           const isCurrent = branch.name === current;
           const notes = [
             branch.remote && "On " + branch.remote,
             branch.folder && !isCurrent && "Checked out elsewhere",
-            others.length > 0 && "Also in " + names(others),
           ].filter(Boolean);
           return (
             <div key={key} className="line-option" onContextMenu={(e) => more(e, branch)}>
               <Option
+                icon={<span className="mark">{isCurrent && <Check aria-label="Current" />}</span>}
                 name={label}
                 note={notes.join(" · ")}
                 current={isCurrent}
                 disabled={busy}
                 onClick={() => (isCurrent ? close() : run([repo], branch.name, { base: branch.remote ?? null }))}
               >
-                {isCurrent && <span className="meta">Current</span>}
+                <small className="when">{showDate(branch.time)}</small>
               </Option>
-              {others.length > 0 && having.some((r) => r.status?.branch !== branch.name) && (
-                <button
-                  className="link"
-                  disabled={busy}
-                  title={"Switch " + names(having)}
-                  onClick={() => run(having, branch.name)}
-                >
-                  {having.length === 2 ? "Switch both" : `Switch all ${having.length}`}
-                </button>
-              )}
               <button className="icon more" aria-label={"More for " + branch.name} onClick={(e) => more(e, branch)}>
                 <Ellipsis />
               </button>
@@ -185,14 +197,13 @@ export default function BranchMenu({
               <>
                 <Option
                   name={"Create " + fresh}
-                  note={(group.length > 1 ? `In ${repo.name}, from ` : "From ") + current}
+                  note={"From " + current}
                   disabled={busy}
                   onClick={() => run([repo], fresh, { create: true })}
                 />
                 {main && main !== current && here.has(main) && (
                   <Option
                     name={`Create ${fresh} from ${main}`}
-                    note={group.length > 1 && "In " + repo.name}
                     disabled={busy}
                     onClick={() => run([repo], fresh, { create: true, base: "refs/heads/" + main })}
                   />
@@ -202,17 +213,18 @@ export default function BranchMenu({
             {group.length > 1 && (
               <Option
                 name={`Create ${fresh} in all ${group.length}`}
-                note={names(group)}
                 disabled={busy}
                 onClick={() => run(group, fresh, { create: true })}
-              />
+              >
+                <Icons repos={group} />
+              </Option>
             )}
           </>
         )}
         {switching && elsewhere.length > 0 && (
           <Option
             name={"Create " + fresh}
-            note={`In ${repo.name}. Already in ${names(elsewhere)}`}
+            note={`Already in ${names(elsewhere)}`}
             disabled={busy}
             onClick={() => run([repo], fresh, { create: true })}
           />
