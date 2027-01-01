@@ -651,8 +651,9 @@ small {
   min-width: 0;
   padding: 0 12px 0 8px;
 }
+/* The window buttons end at 78px. They get as much room on the right as tauri.conf.json gives them on the left. */
 .mac-titlebar .topbar {
-  padding-left: calc(84px / var(--zoom, 1));
+  padding-left: calc(96px / var(--zoom, 1));
 }
 .segment {
   display: flex;
