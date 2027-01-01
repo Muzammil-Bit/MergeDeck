@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { Form } from "./Dialog";
 import { ignores, licenses } from "./templates";
+import { windows } from "../data/platform";
 import { joinPath } from "../data/repo";
 import { setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
 import type { FormConfig, ViewArgs, ViewProps } from "../types";
 
 const list = (values: string[]) => values.map((value) => ({ value, label: value || "None" }));
+
+// Windows refuses more characters, and drops dots at the end.
+const folderName = (name: string) => (windows ? name.replace(/[\\/:<>"|?*]+/g, "-").replace(/[. ]+$/, "") || "-" : name.replace(/[\\/:]+/g, "-"));
 
 export default function Create({
   client,
@@ -37,7 +41,7 @@ export default function Create({
     run: async (v) => {
       const id = await client.git("createRepository", {
         new: {
-          path: path || joinPath(v.folder.trim(), v.name.trim().replace(/[\\/:]+/g, "-")),
+          path: path || joinPath(v.folder.trim(), folderName(v.name.trim())),
           name: v.name.trim(),
           description: v.description.trim(),
           readme: v.readme,
