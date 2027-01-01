@@ -5,8 +5,8 @@
   --line: #d3d7dc;
   --text: #1d2126;
   --dim: #5c656f;
-  --hover: #e0e4e8;
-  --hover-row: #e0e4e8b3;
+  --hover: #dbe0e6;
+  --hover-row: #d3d9e0a6;
   --selected: #dde8fb;
   --on: #fff;
   --thumb: #fff;
@@ -127,6 +127,8 @@
   --lip: color-mix(in srgb, var(--raised) 84%, #000);
   --depth: 3px;
   --thumb-lip: color-mix(in srgb, var(--thumb) 70%, #000);
+  /* Between rows that light up. Any less, and a hovered row merges with the picked one beside it. */
+  --row-gap: 3px;
   /* Text has four sizes: a screen's one big thing, titles, everything else at 13px, and notes. */
   --size-big: 22px;
   --size-title: 16px;
@@ -782,6 +784,15 @@ small {
 .menubar-menu .option svg + kbd {
   margin-left: 0;
 }
+.option:not(.menu-foot > *) + .option,
+.line-option + .line-option,
+.menu-foot + .menu-foot,
+.pick + .pick,
+.repo + .repo,
+.manage-row + .manage-row,
+.operation li + li {
+  margin-top: var(--row-gap);
+}
 .option.danger:not([data-disabled]) {
   color: var(--red);
 }
@@ -901,10 +912,9 @@ small {
   min-height: 28px;
   padding-block: 3px;
 }
-/* Keeps a hovered row from merging with the open one beside it. */
 .project-menu .swap-in > * + :not(h3),
 .project-menu .members > * {
-  margin-top: 2px;
+  margin-top: var(--row-gap);
 }
 .project-menu .options .names {
   display: flex;
@@ -1107,10 +1117,6 @@ small {
 .repo {
   height: 42px;
   border-radius: 8px;
-}
-/* Keeps a hovered row from merging with the selected one beside it. */
-.repo + .repo {
-  margin-top: 1px;
 }
 .repo > button {
   display: flex;
@@ -1416,8 +1422,8 @@ mark {
   display: flex;
   align-items: center;
   /* With the gap, as tall as the list expects. */
-  height: 27px;
-  margin-bottom: 1px;
+  height: calc(28px - var(--row-gap));
+  margin-bottom: var(--row-gap);
   padding-right: 8px;
   border-radius: 7px;
 }
@@ -1496,7 +1502,7 @@ mark {
   align-items: center;
 }
 .heading.apart {
-  height: 35px;
+  height: calc(36px - var(--row-gap));
   padding-top: 8px;
 }
 .heading > small {
@@ -1562,7 +1568,8 @@ mark {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 44px;
+  height: calc(44px - var(--row-gap));
+  margin-bottom: var(--row-gap);
   padding: 0 8px;
   border-radius: 7px;
 }
@@ -1613,12 +1620,12 @@ mark {
 .entry.drop-below::before {
   content: "";
   position: absolute;
-  inset: -1px 0 auto;
+  inset: -2.5px 0 auto;
   height: 2px;
   background: var(--accent);
 }
 .entry.drop-below::before {
-  inset: auto 0 -1px;
+  inset: auto 0 -2.5px;
 }
 .commit {
   display: grid;
@@ -2581,12 +2588,8 @@ mark {
   padding: 4px;
   border-right: 1px solid var(--line);
 }
-.touched .file.on {
-  background: var(--hover);
-  box-shadow: none;
-}
 .touched .file {
-  height: 25px;
+  height: calc(26px - var(--row-gap));
   padding-left: 8px;
 }
 .files-diff {
@@ -3051,7 +3054,7 @@ mark {
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;
-  gap: 1px;
+  gap: var(--row-gap);
   min-height: 0;
   /* Room for the focus ring, which would be cut off by the scrolling. */
   margin: 0 -3px;
@@ -3179,14 +3182,12 @@ mark {
   border-radius: 12px;
   background: var(--well);
   box-shadow: var(--slot);
+  padding: 3px;
 }
 .prefs .framed .manage-row {
   margin-inline: 0;
-  padding-inline: 12px 8px;
-  border-radius: 0;
-}
-.framed .manage-row + .manage-row {
-  border-top: 1px solid var(--line);
+  padding-inline: 9px 5px;
+  border-radius: 9px;
 }
 .group {
   overflow: hidden;
@@ -4013,8 +4014,8 @@ input[type="checkbox"].switch:checked {
 .backdrop {
   --from: 0;
 }
-.notice {
 .popup[data-side="top"],
+.notice {
   --from: 6px;
 }
 :is(.backdrop, .dialog, .popup)[data-closed],
