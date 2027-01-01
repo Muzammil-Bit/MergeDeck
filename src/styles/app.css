@@ -129,6 +129,7 @@
   --thumb-lip: color-mix(in srgb, var(--thumb) 70%, #000);
   /* Between rows that light up. Any less, and a hovered row merges with the picked one beside it. */
   --row-gap: 3px;
+  --bar: 9px;
   /* Text has four sizes: a screen's one big thing, titles, everything else at 13px, and notes. */
   --size-big: 22px;
   --size-title: 16px;
@@ -184,6 +185,32 @@ h3 {
 i,
 em {
   font-style: normal;
+}
+/* A slim pill without a track. The clear border keeps it off the edge and makes it easier to grab. */
+::-webkit-scrollbar {
+  width: var(--bar);
+  height: var(--bar);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+/* Away from round corners. */
+::-webkit-scrollbar-track {
+  margin: 3px;
+}
+::-webkit-scrollbar-thumb {
+  min-width: 32px;
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 20%, transparent) padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text) 38%, transparent);
+}
+::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--text) 52%, transparent);
 }
 svg {
   flex: none;
@@ -840,8 +867,8 @@ small {
 .popup > .finder > .options {
   min-height: 0;
   margin: 8px -8px 0;
-  padding: 6px 8px;
-  overflow: auto;
+  padding: 6px 0 6px 8px;
+  overflow-y: scroll;
   border-top: 1px solid var(--line);
 }
 .popup > .finder:last-child > .options {
@@ -1453,6 +1480,13 @@ mark {
   min-height: 0;
   overflow: auto;
 }
+/* The scrollbar always has its place, in the gap beside the rows, so they end where everything else does. */
+.list {
+  overflow-y: scroll;
+}
+.side .list {
+  margin-right: -7px;
+}
 .file {
   display: flex;
   align-items: center;
@@ -1946,7 +1980,9 @@ mark {
 /* Code that goes on past the edge fades out there, until it is scrolled to its end. */
 @supports (animation-timeline: scroll()) {
   .pane .code:not(.split) {
-    mask: linear-gradient(to left, transparent, #000 var(--fade, 0px));
+    /* The scrollbar always has its place, so that only the code beside it fades. */
+    overflow-y: scroll;
+    mask: linear-gradient(to left, #000 var(--bar), transparent 0, #000 calc(var(--bar) + var(--fade, 0px)));
     animation: fade-edge linear;
     animation-timeline: scroll(self x);
   }
@@ -2620,7 +2656,7 @@ mark {
 }
 .touched {
   flex: 0 1 230px;
-  padding: 4px;
+  padding: 4px 0 4px 4px;
   border-right: 1px solid var(--line);
 }
 .touched .file {
@@ -2890,7 +2926,8 @@ mark {
   padding: 9px 10px;
 }
 .palette .options {
-  overflow: auto;
+  margin-right: calc(-1 * var(--bar));
+  overflow-y: scroll;
 }
 .palette .option {
   min-height: 34px;
@@ -3833,7 +3870,13 @@ input[type="checkbox"].switch:checked {
 .side-edge {
   top: 46px;
   bottom: 0;
-  left: var(--side);
+  /* Beside the scrollbar of the list, not on top of it. */
+  left: calc(var(--side) + 2px);
+  width: 6px;
+  margin-left: 0;
+}
+.side-edge::after {
+  inset: 0 4px 0 1px;
 }
 .dropzone {
   position: absolute;
