@@ -687,7 +687,7 @@ export default function Settings({
             {!results.length && <NoMatch text={query} />}
           </div>
         ) : (
-          <div className="prefs-list" key="pages" role="tablist" aria-label="Settings" aria-orientation="vertical">
+          <div className="prefs-list" key="pages" role="tablist" aria-label="Settings" aria-orientation="vertical" style={{ "--at": order.indexOf(tab) }}>
             {order.map((key) => {
               const [name, Icon] = sections[key];
               return (

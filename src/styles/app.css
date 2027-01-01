@@ -372,6 +372,7 @@ small,
 }
 small {
   color: var(--dim);
+  font-weight: 400;
 }
 .keycap,
 .primary,
@@ -3077,9 +3078,24 @@ mark {
   color: var(--text);
 }
 .prefs [role="tab"][aria-selected="true"] {
+  color: var(--text);
+}
+/* One key behind all pages, so it can slide from one to the other. */
+.prefs-list[role="tablist"] {
+  position: relative;
+}
+.prefs-list[role="tablist"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px 3px auto;
+  height: 30px;
+  border-radius: 8px;
   background: var(--picked);
   box-shadow: var(--picked-edge);
-  color: var(--text);
+  translate: 0 calc((30px + var(--row-gap)) * var(--at));
+}
+.prefs [role="tab"] {
+  position: relative;
 }
 .hit {
   display: block;
@@ -4069,7 +4085,8 @@ input[type="checkbox"].switch:checked {
   animation: appear 0.14s ease-out;
 }
 .tabs::before,
-.modes.sliding::before {
+.modes.sliding::before,
+.prefs-list::before {
   transition: translate 0.18s var(--ease);
 }
 .segment .lucide-chevron-down,
