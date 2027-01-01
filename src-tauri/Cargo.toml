@@ -18,6 +18,10 @@ notify = "8"
 trash = "5"
 tauri-plugin-updater = "2"
 
+# The updater already brings this in.
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [profile.release]
 lto = "thin"
 strip = true

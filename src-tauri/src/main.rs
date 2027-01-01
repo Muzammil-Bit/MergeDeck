@@ -13,6 +13,8 @@ mod diff;
 mod git;
 mod history;
 mod hosting;
+#[cfg(any(windows, test))]
+mod installed;
 mod log;
 mod repositories;
 mod setup;
