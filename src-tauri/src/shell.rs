@@ -317,6 +317,14 @@ pub fn open(app: &str, target: &Path, terminal: bool) -> Result<(), String> {
     }
 }
 
+/// Programs and scripts that Windows starts on opening.
+pub fn runs(path: &Path) -> bool {
+    let end = path.extension().unwrap_or_default();
+    ["cmd", "exe", "bat", "sh", "lnk"]
+        .iter()
+        .any(|program| end.eq_ignore_ascii_case(program))
+}
+
 // Words separated by spaces. Quotes keep a path with spaces together.
 fn split(text: &str) -> Vec<String> {
     let mut words = vec![String::new()];
@@ -375,6 +383,12 @@ mod tests {
         let found = tools().terminals;
         assert!(found.contains(&"PowerShell"));
         assert!(found.contains(&"Command Prompt"));
+    }
+
+    #[test]
+    fn knows_programs_by_their_ending() {
+        assert!(runs(Path::new("tools/Setup.EXE")) && runs(Path::new("build.cmd")));
+        assert!(!runs(Path::new("exe")) && !runs(Path::new("notes.exe.txt")));
     }
 
     #[test]
