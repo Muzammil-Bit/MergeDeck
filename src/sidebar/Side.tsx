@@ -9,7 +9,7 @@ import Slider from "../ui/Slider";
 import { Dnd } from "../app/dnd";
 import { type Selection, useSelection } from "../data/selection";
 import { type Part, leftOut, timeline } from "../data/together";
-import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
+import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, pathIn, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, repoKey, showKey } from "../app/commands";
 import { headings, whenIn } from "./days";
@@ -731,7 +731,7 @@ function Changes(props: Props & { selected?: Change }) {
         ].filter(Boolean),
       },
       one && { text: "Show its history", off: ["?", "A"].includes(file.code), run: () => act.trackFile(r, file.from ?? file.name) },
-      { text: "Copy path", run: () => act.copy(group.map((f) => r.path + "/" + f.name).join("\n"), one ? "the path" : "the paths") },
+      { text: "Copy path", run: () => act.copy(group.map((f) => pathIn(r.path, f.name)).join("\n"), one ? "the path" : "the paths") },
       { text: "Copy path in repository", run: () => act.copy(group.map((f) => f.name).join("\n"), one ? "the path" : "the paths") },
       null,
       one && { text: `Open in ${editorName()}`, off: gone, run: () => act.openEditor(r, file.name) },

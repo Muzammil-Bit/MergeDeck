@@ -26,7 +26,7 @@ import { useUpdates } from "./updates";
 import { createActions } from "./actions";
 import { createCommands, describe, flat, matches } from "./commands";
 import { discover } from "../data/avatars";
-import { commitPlan, nameOf, newRepo, problem, tracking } from "../data/repo";
+import { commitPlan, nameOf, newRepo, pathIn, problem, tracking } from "../data/repo";
 import { selection } from "../data/selection";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { elsewhere } from "../data/together";
@@ -263,7 +263,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     }
   }
   const addFolder = () => openView("add");
-  const openInside = (inside: Repo, file: string) => addPath(inside.path + "/" + file);
+  const openInside = (inside: Repo, file: string) => addPath(pathIn(inside.path, file));
   function forget(id: number) {
     const rest = live.current.filter((r) => r.id !== id);
     const { [id]: _, ...names } = getSettings().names;

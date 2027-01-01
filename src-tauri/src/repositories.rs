@@ -1,5 +1,5 @@
 //! The list of repositories and the interface's own files.
-use crate::git::{R, root};
+use crate::git::{R, native, root};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
@@ -64,8 +64,10 @@ pub struct Repositories {
 
 impl Repositories {
     pub fn load(path: PathBuf) -> R<Self> {
+        let saved: Vec<Option<PathBuf>> = read(&path)?;
         Ok(Self {
-            roots: Mutex::new(read(&path)?),
+            // Earlier versions kept the slashes of Git.
+            roots: Mutex::new(saved.into_iter().map(|root| root.map(native)).collect()),
             path,
         })
     }
@@ -281,6 +283,19 @@ mod tests {
         assert!(store.get(1).is_err());
         assert!(store.remove(9).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), r#"[null,null,"/two"]"#);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn writes_paths_like_windows() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("repositories.json");
+        fs::write(&path, r#"["C:/code/one"]"#).unwrap();
+        let store = Repositories::load(path).unwrap();
+        assert_eq!(store.get(0).unwrap().to_str(), Some(r"C:\code\one"));
+        assert_eq!(store.add_root("C:/code/one".into()).unwrap(), 0);
+        crate::git::run(temp.path(), &["init", "-q"]).unwrap();
+        assert!(!root(temp.path()).unwrap().to_str().unwrap().contains('/'));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 use crate::changes;
 use crate::check::valid_hash;
 use crate::conflict::settle;
-use crate::git::{Code, Login, Options, R, Snapshot, run, run_login, run_with, status};
+use crate::git::{Code, Login, Options, R, Snapshot, native, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -783,7 +783,7 @@ pub fn worktrees(root: &Path) -> R<Vec<Worktree>> {
                     .find_map(|l| l.strip_prefix(key))
                     .map(str::trim)
             };
-            let path = PathBuf::from(find("worktree ").unwrap_or_default());
+            let path = native(find("worktree ").unwrap_or_default());
             Worktree {
                 missing: !path.exists(),
                 path,
