@@ -13,7 +13,7 @@ import DiffView, { DiffOptions } from "./DiffView";
 import { targetOf } from "../app/actions";
 import { useSelection } from "../data/selection";
 import { isBusy, isConflict, isLocked, nameOf, plural, problem, short } from "../data/repo";
-import { editorName, fullDate, useEditorName } from "../data/settings";
+import { editorName, fullDate, getSettings, useEditorName } from "../data/settings";
 import type { Change, Details, Side, Status, Touched } from "../data/api";
 import type { Part } from "../data/together";
 import type { Parsed } from "./model";
@@ -53,6 +53,28 @@ function Conflict({ repo, file, act }: { repo: Repo; file: Change; act: Act }) {
   const editor = useEditorName();
   const marked = file.conflicts;
   const take = (side: Side) => act.resolve(repo, [file.name], side);
+  const { lacking } = file;
+  if (lacking) {
+    const [without, other] = lacking === "ours" ? [ours, theirs] : [theirs, ours];
+    return (
+      <div className="conflict">
+        <p>
+          <strong>This file does not exist on {without}.</strong> On {other} it was changed or added. Keep it, or leave it out?
+        </p>
+        <div className="buttons">
+          <button className="plain" disabled={locked} onClick={() => act.openEditor(repo, file.name)}>
+            Open in {editor}
+          </button>
+          <button className="plain" disabled={locked} onClick={() => take(lacking)}>
+            Leave the file out
+          </button>
+          <button className="plain" disabled={locked} onClick={() => take(lacking === "ours" ? "theirs" : "ours")}>
+            Keep the file from {other}
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="conflict">
       <p>
@@ -130,6 +152,12 @@ function Working({
       {...{ setFinding, whole, memory, openMenu }}
     />
   );
+  const undecided = (
+    <>
+      <Conflict {...{ repo, file, act }} />
+      {diff}
+    </>
+  );
   return (
     <>
       {head(
@@ -156,17 +184,10 @@ function Working({
         >
           {nameOf(file.name.slice(0, -1))} has a Git history of its own, so its files are not shown here.
         </Empty>
+      ) : conflict && file.lacking ? (
+        undecided
       ) : conflict ? (
-        <ConflictView
-          {...{ client, repo, file, act, memory, openMenu }}
-          sides={sidesOf(repo.status!)}
-          fallback={
-            <>
-              <Conflict {...{ repo, file, act }} />
-              {diff}
-            </>
-          }
-        />
+        <ConflictView {...{ client, repo, file, act, memory, openMenu }} sides={sidesOf(repo.status!)} fallback={undecided} />
       ) : (
         diff
       )}
@@ -508,7 +529,7 @@ export default function DiffPane({
               <span>Stashed {fullDate(stash.time)}</span>
             </small>
             <button className="plain" disabled={locked} onClick={() => act.dropStash(repo, stash)}>
-              Discard
+              {getSettings().silent.dropStash ? "Discard" : "Discard…"}
             </button>
             <button className="plain" disabled={locked} onClick={() => act.restoreStash(repo, stash)}>
               Restore

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownUp, ArrowUp, Check, CloudUpload, Code, Folder, Globe, LoaderCircle, type LucideIcon, RefreshCw, SquareTerminal } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Check, ChevronsUp, CloudUpload, Code, Folder, Globe, LoaderCircle, type LucideIcon, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
 import { mac, windows } from "../data/platform";
 import { isBusy, plural, tracking, webAddress, working } from "../data/repo";
@@ -23,8 +23,10 @@ function describe(repo: Repo, act: Act): Now {
   const { ahead, behind } = t;
   if (status.unborn) return { title: "No commits yet", text: `Add some files to ${repo.name} and they show up here.` };
   if (status.operation) return { title: "Nothing left to commit", text: "Continue or stop in the column on the left." };
+  if (t.rewritten)
+    return { step: { icon: ChevronsUp, text: "Force push…", count: { ahead }, hint: `Your rewritten commits replace those on ${t.target}`, run: () => act.force(repo) } };
   if (ahead && behind)
-    return { step: { icon: ArrowDownUp, text: "Pull and combine…", count: { ahead, behind }, hint: `You and ${t.target} both have new commits`, run: () => act.integrate(repo) } };
+    return { step: { icon: ArrowDownUp, text: "Pull", count: { ahead, behind }, hint: `You and ${t.target} both have new commits. They are combined.`, run: () => act.sync([repo], "pull") } };
   if (behind) return { step: { icon: ArrowDown, text: "Pull", count: { behind }, hint: "From " + t.target, run: () => act.sync([repo], "pull") } };
   if (ahead) return { step: { icon: ArrowUp, text: "Push", count: { ahead }, hint: "To " + t.target, run: () => act.sync([repo], "push") } };
   if (t.canSync && !t.published)

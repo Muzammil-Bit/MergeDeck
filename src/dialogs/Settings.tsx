@@ -86,9 +86,12 @@ const catalog = {
     hint: "From GitHub, when you restart",
     words: "updates version upgrade privacy merge deck",
   },
-  // Which actions ask first. What can be taken back with "Undo" never asks. After "ask-" comes the `remember` name of the question.
+  // Which actions ask first. After "ask-" comes the `remember` name of the question.
+  "ask-discard": { tab: "confirmations", label: "Discarding changes", words: "ask before confirm delete trash" },
+  "ask-dropStash": { tab: "confirmations", label: "Discarding a stash", words: "ask before confirm delete" },
+  "ask-undoCommit": { tab: "confirmations", label: "Undoing a commit with other changes", words: "ask before confirm" },
   "ask-force": { tab: "confirmations", label: "Force pushing", words: "ask before confirm" },
-  "ask-reset": { tab: "confirmations", label: "Resetting pushed commits", words: "ask before confirm" },
+  "ask-reset": { tab: "confirmations", label: "Resetting with changes or pushed commits", words: "ask before confirm" },
   "ask-rewrite": { tab: "confirmations", label: "Reordering pushed commits", words: "ask before confirm squash rebase" },
   "ask-amendPushed": { tab: "confirmations", label: "Amending a pushed commit", words: "ask before confirm" },
   "ask-checkout": { tab: "confirmations", label: "Checking out a commit", words: "ask before confirm detached" },
@@ -462,6 +465,9 @@ function Tools({ client }: SectionProps) {
 }
 
 const askIcons = {
+  "ask-discard": icons.discardAll,
+  "ask-dropStash": icons.stashAll,
+  "ask-undoCommit": icons.undoCommit,
   "ask-force": icons.force,
   "ask-reset": icons.undoCommit,
   "ask-rewrite": icons.rebase,

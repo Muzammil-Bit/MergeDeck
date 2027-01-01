@@ -11,6 +11,8 @@ export function useHeldKey() {
       setShowKeys(false);
     }
     function down(e: KeyboardEvent) {
+      // Option belongs to the same shortcut.
+      if (e.key === "Alt" && (e.metaKey || e.ctrlKey)) return;
       hide();
       if (e.key === commandKey && !e.repeat)
         delay = setTimeout(() => setShowKeys(true), 300);

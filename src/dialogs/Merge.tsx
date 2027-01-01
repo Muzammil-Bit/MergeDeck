@@ -13,10 +13,8 @@ export default function Merge({
   repo,
   branch,
   how: first,
-  statusOf,
-  notify,
   close,
-}: Pick<ViewProps, "client" | "act" | "statusOf" | "notify" | "close"> & ViewArgs["merge"]) {
+}: Pick<ViewProps, "client" | "act" | "close"> & ViewArgs["merge"]) {
   const [state, setState] = useState<Comparison | null>(null);
   const [how, setHow] = useState<MergeKind>(first);
   const [unread, setUnread] = useState<string | null>(null);
@@ -34,17 +32,8 @@ export default function Merge({
     };
   }, []);
   const { busy, error: failed, submit } = useSaving(
-    () =>
-      act.perform(repo.id, () =>
-        how === "rebase"
-          ? client.git("rebase", { id: repo.id, onto: ref })
-          : client.git("merge", { id: repo.id, other: ref, squash: how === "squash" }),
-      ),
-    () => {
-      close();
-      if (!act.showConflicts(repo.id) && !statusOf(repo.id)?.operation)
-        notify(how === "rebase" ? `Rebased ${current} onto ${name}` : `Merged ${name} into ${current}`);
-    },
+    async () => close(await act.combine(repo, branch, how)),
+    () => {},
     !!state?.behind,
   );
   const error = failed ?? unread;

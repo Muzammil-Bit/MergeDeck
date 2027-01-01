@@ -11,9 +11,9 @@ import { type Selection, useSelection } from "../data/selection";
 import { type Part, leftOut, timeline } from "../data/together";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
-import { listKey, showKey } from "../app/commands";
+import { listKey, repoKey, showKey } from "../app/commands";
 import { headings, whenIn } from "./days";
-import { editorName, showDate, fullDate, useEditorName, useSettings } from "../data/settings";
+import { editorName, showDate, fullDate, getSettings, useEditorName, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
   Act,
@@ -157,7 +157,7 @@ function RepoList({
                   <Named name={repo.name} branch={branch} icon={!!repo.status} />
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
                   <Meta changes={repo.status?.files.length} missed={remote && repo.unchecked} {...(!operation && { ahead, behind })} />
-                  {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
+                  {i < 9 && <kbd>{showKey(repoKey(i + 1))}</kbd>}
                 </button>
               </div>
             )}
@@ -719,7 +719,7 @@ function Changes(props: Props & { selected?: Change }) {
     const extension = name.lastIndexOf(".") > 0 && name.slice(name.lastIndexOf("."));
     const gone = file.code === "D";
     openMenu(e, [
-      { text: one ? "Discard changes" : `Discard changes to ${group.length} files`, off: locked, danger: true, run: () => act.discard(r, group) },
+      { text: (one ? "Discard changes" : `Discard changes to ${group.length} files`) + (getSettings().silent.discard ? "" : "…"), off: locked, danger: true, run: () => act.discard(r, group) },
       { text: one ? "Stash this file…" : `Stash ${group.length} files…`, off: locked || status.files.some(isConflict) || status.unborn || group.some((f) => f.from), run: () => act.stash(r, group.map((f) => f.name)) },
       null,
       one && {
@@ -1285,7 +1285,7 @@ function Stashes({
               onContextMenu={(e) =>
                 openMenu(e, [
                   { text: "Restore stash", off: isBusy(repo), run: () => act.restoreStash(repo, item) },
-                  { text: "Discard stash", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
+                  { text: getSettings().silent.dropStash ? "Discard stash" : "Discard stash…", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
                 ])
               }
             >

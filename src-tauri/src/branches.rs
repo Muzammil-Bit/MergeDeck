@@ -2,8 +2,9 @@
 use crate::changes;
 use crate::check::valid_hash;
 use crate::conflict::settle;
-use crate::git::{Code, Login, Options, R, run, run_login, run_with, status};
+use crate::git::{Code, Login, Options, R, Snapshot, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Serialize)]
@@ -143,6 +144,8 @@ struct Plan {
     // Arguments for `git switch`.
     args: Vec<String>,
     dirty: Option<String>,
+    /// The local changes are in the way, but fit onto the other branch.
+    carry: bool,
 }
 
 // A dry run of the checkout, so a group of repositories can be checked before any of them moves.
@@ -191,7 +194,7 @@ fn plan(root: &Path, to: &Switch) -> R<Plan> {
             &format!("{remote}/{}", to.branch),
         ])
     };
-    let mut dirty = None;
+    let (mut dirty, mut carry) = (None, false);
     if let Some(target) = target
         && !snapshot.unborn
         && snapshot.branch != to.branch
@@ -202,14 +205,114 @@ fn plan(root: &Path, to: &Switch) -> R<Plan> {
         // Timestamps alone must not make a clean file look changed. This fails when files did change.
         let _ = run(root, &["update-index", "-q", "--refresh"]);
         if run(root, &["read-tree", "-n", "-m", "-u", "HEAD", &target]).is_err() {
-            dirty = Some("Uncommitted changes would be overwritten.".into());
+            if !to.stash && fits(root, &snapshot, &target) {
+                carry = true;
+            } else {
+                dirty = Some("Uncommitted changes would be overwritten.".into());
+            }
         }
     }
     let changed = !snapshot.files.is_empty() && !snapshot.unborn;
     if to.stash && changed && snapshot.branch != to.branch {
         dirty = Some(format!("Changes on {}", snapshot.branch));
     }
-    Ok(Plan { args, dirty })
+    Ok(Plan { args, dirty, carry })
+}
+
+/// Whether the local changes can be put aside and brought back on the other commit without a conflict.
+fn fits(root: &Path, now: &Snapshot, target: &str) -> bool {
+    // Nobody can merge a new file with one that is already there.
+    let new = now.files.iter().filter(|f| f.code == "?" || f.code == "A");
+    let asked: String = new.map(|f| format!("{target}:{}\n", f.name)).collect();
+    let options = Options {
+        input: Some(asked.as_bytes()),
+        ..Options::default()
+    };
+    let found = run_with(root, &["cat-file", "--batch-check"], options);
+    if !found.is_ok_and(|all| all.lines().all(|line| line.ends_with(" missing"))) {
+        return false;
+    }
+    // This only writes a commit that nothing points to.
+    let Ok(changes) = run(root, &["stash", "create"]) else {
+        return false;
+    };
+    let base = ["merge-tree", "--write-tree", "--merge-base=HEAD"];
+    !changes.trim().is_empty()
+        && run(root, &[&base[..], &[target, changes.trim()]].concat()).is_ok()
+}
+
+/// What `git submodule status` says about each one: the sign in front, and its folder.
+fn submodules(root: &Path) -> HashSet<(char, String)> {
+    if !root.join(".gitmodules").exists() {
+        return HashSet::new();
+    }
+    let list = run(root, &["submodule", "status"]).unwrap_or_default();
+    let read = |line: &str| {
+        let (_, rest) = line.get(1..)?.split_once(' ')?;
+        // The description of the commit follows, unless the submodule is not there yet.
+        let name = match rest.rsplit_once(" (") {
+            Some((name, end)) if end.ends_with(')') => name,
+            _ => rest,
+        };
+        Some((line.chars().next()?, name.to_owned()))
+    };
+    list.lines().filter_map(read).collect()
+}
+
+/// Runs something that moves the branch, and then brings the submodules to the commits it wants.
+/// Those that were somewhere else before stay there, because that can be work of its own.
+fn with_submodules<T, E>(root: &Path, work: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+    let before = submodules(root);
+    let result = work()?;
+    follow(root, &before);
+    Ok(result)
+}
+
+fn follow(root: &Path, before: &HashSet<(char, String)>) {
+    let moved = submodules(root);
+    let behind: Vec<_> = moved
+        .iter()
+        .filter(|(sign, _)| matches!(sign, '+' | '-'))
+        .filter(|(_, name)| !before.iter().any(|(sign, old)| old == name && *sign != ' '))
+        .map(|(_, name)| name.as_str())
+        .collect();
+    if !behind.is_empty() {
+        let args = ["submodule", "update", "--init", "--recursive", "--"];
+        // The branch has moved already. A submodule that fails shows up as a change.
+        let _ = run_login(root, &[&args[..], &behind].concat());
+    }
+}
+
+/// Whether the remote only has commits that an amend or a rebase replaced on this branch.
+pub fn rewritten(root: &Path, now: &Snapshot) -> bool {
+    let Some(upstream) = now
+        .upstream
+        .as_ref()
+        .filter(|_| now.ahead > 0 && now.behind > 0)
+    else {
+        return false;
+    };
+    let name = format!("refs/heads/{}", now.branch);
+    let args = ["reflog", "show", "-200", "--format=%H %gs", &name, "--"];
+    let log = run(root, &args).unwrap_or_default();
+    let steps: Vec<_> = log
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .collect();
+    // After a reset, the missing commits may have been left out for another reason.
+    let replaced = steps
+        .windows(2)
+        .take_while(|pair| !pair[0].1.starts_with("reset:"))
+        .filter(|pair| {
+            let what = pair[0].1;
+            what.starts_with("rebase") || what.starts_with("commit (amend)")
+        })
+        .map(|pair| pair[1].0);
+    let upstream = format!("refs/remotes/{upstream}");
+    let mut args = vec!["rev-list", "-1", &upstream, "--not"];
+    let fixed = args.len();
+    args.extend(replaced);
+    args.len() > fixed && run(root, &args).is_ok_and(|left| left.trim().is_empty())
 }
 
 fn head(root: &Path) -> Option<String> {
@@ -285,6 +388,7 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
         return Err(blocked);
     }
     let mut moved: Vec<Moved> = vec![];
+    let mut subs = vec![];
     for (id, root, plan) in ready {
         let branch = head(root);
         if branch.as_deref() == Some(&to.branch) {
@@ -298,8 +402,14 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
             stash: None,
             created: false,
         };
+        subs.push((root, submodules(root)));
+        let carried = format!(
+            "Changes on {}",
+            step.branch.as_deref().unwrap_or("no branch")
+        );
+        let mut arrived = false;
         let mut go = || {
-            if let Some(title) = &plan.dirty {
+            if let Some(title) = plan.dirty.as_ref().or(plan.carry.then_some(&carried)) {
                 let newest = || R::Ok(changes::stashes(root)?.into_iter().next().map(|s| s.hash));
                 let before = newest()?;
                 let result = changes::stash(root, &[], title);
@@ -308,10 +418,19 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
                 result?;
             }
             let args: Vec<_> = plan.args.iter().map(String::as_str).collect();
-            checkout(root, &args)
+            checkout(root, &args)?;
+            arrived = true;
+            match &step.stash {
+                Some(hash) if plan.carry => changes::restore_stash(root, hash),
+                _ => Ok(()),
+            }
         };
-        let Err(reason) = go() else {
-            step.created = plan.args.iter().any(|a| a == "-c");
+        let result = go();
+        step.created = arrived && plan.args.iter().any(|a| a == "-c");
+        let Err(reason) = result else {
+            if plan.carry {
+                step.stash = None;
+            }
             moved.push(step);
             continue;
         };
@@ -321,7 +440,11 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
             dirty: false,
         };
         let mut blocked = vec![failed(id, reason)];
-        if let Some(hash) = &step.stash
+        // Arrived, but the changes did not fit after all. Going back brings them along.
+        if arrived && let Err(e) = step.back(&to.branch) {
+            blocked.push(failed(id, format!("Your changes are still stashed: {e}")));
+        } else if !arrived
+            && let Some(hash) = &step.stash
             && let Err(e) = changes::restore_stash(root, hash)
         {
             blocked.push(failed(id, format!("Your changes are still stashed: {e}")));
@@ -334,17 +457,32 @@ pub fn switch(repos: &[(usize, PathBuf)], to: &Switch) -> Result<(), Vec<Blocked
         }
         return Err(blocked);
     }
+    for (root, before) in subs {
+        follow(root, &before);
+    }
     Ok(())
 }
 
 pub fn detach(root: &Path, hash: &str) -> R {
     valid_hash(hash)?;
-    checkout(root, &["--detach", hash]).map(drop)
+    with_submodules(root, || checkout(root, &["--detach", hash]).map(drop))
 }
 
 pub fn rename(root: &Path, from: &str, to: &str) -> R {
     check_name(root, to)?;
-    run(root, &["branch", "-m", "--", from, to]).map(drop)
+    let result = run(root, &["branch", "-m", "--", from, to]);
+    // Where file names ignore case, Git takes the branch for another one that is in the way.
+    let same = from != to && from.to_lowercase() == to.to_lowercase();
+    if same && result.is_err() {
+        let names = run(
+            root,
+            &["for-each-ref", "--format=%(refname)", "refs/heads/"],
+        )?;
+        if !names.lines().any(|name| name == format!("refs/heads/{to}")) {
+            return run(root, &["branch", "-M", "--", from, to]).map(drop);
+        }
+    }
+    result.map(drop)
 }
 
 /// Answers with the commit the branch pointed to, so it can be brought back.
@@ -396,7 +534,7 @@ fn check_remote(root: &Path, remote: &str) -> R {
 #[serde(rename_all = "camelCase")]
 pub enum Sync {
     Fetch,
-    /// Only move forward.
+    /// Combine both sides the way the user's Git settings say, otherwise with a merge.
     Pull,
     Merge,
     Rebase,
@@ -434,7 +572,9 @@ pub fn sync(root: &Path, action: Sync, remote: &str, branch: &str, silent: bool)
     };
     if action == Sync::Fetch {
         let args = ["fetch", "--prune", "--progress", "--no-recurse-submodules"];
-        return go(&[&args[..], &["--", remote]].concat()).map(drop);
+        go(&[&args[..], &["--", remote]].concat())?;
+        forward_others(root);
+        return Ok(());
     }
     let local = format!("refs/heads/{branch}");
     if !run(root, &["symbolic-ref", "-q", "HEAD"]).is_ok_and(|head| head.trim_end() == local) {
@@ -445,22 +585,96 @@ pub fn sync(root: &Path, action: Sync, remote: &str, branch: &str, silent: bool)
         go(&[&start[..], how, &["--", remote, &local]].concat())
     };
     let push = |how: &[&str]| {
-        let start = ["push", "--progress", "--no-follow-tags"];
+        // New tags on these commits go along.
+        let start = ["push", "--progress", "--follow-tags"];
         let end = ["--recurse-submodules=no", "--", remote];
         go(&[&start[..], how, &end, &[&format!("{local}:{local}")]].concat())
     };
-    match action {
+    let result = match action {
         Sync::Fetch => unreachable!(),
-        Sync::Pull => pull(&["--ff-only", "--no-rebase", "--no-autostash"]).map(drop),
-        Sync::Merge => {
+        Sync::Pull => with_submodules(root, || {
+            let how = pulling(root, branch);
+            settle(
+                root,
+                pull(&how.iter().map(String::as_str).collect::<Vec<_>>()),
+            )
+        }),
+        Sync::Merge => with_submodules(root, || {
             let result = pull(&["--no-rebase", "--ff", "--no-edit", "--no-autostash"]);
             settle(root, result)
-        }
-        Sync::Rebase => settle(root, pull(&["--rebase", "--autostash"])),
+        }),
+        Sync::Rebase => with_submodules(root, || settle(root, pull(&["--rebase", "--autostash"]))),
         Sync::Push => push(&[]).map(drop),
         Sync::Publish => push(&["--set-upstream"]).map(drop),
         Sync::Force => push(&["--force-with-lease"]).map(drop),
+    };
+    if result.is_ok() {
+        forward_others(root);
     }
+    result
+}
+
+/// How to pull, from the settings Git would use.
+fn pulling(root: &Path, branch: &str) -> Vec<String> {
+    let set = |name: &str| {
+        let value = run(root, &["config", "--get", name]).ok()?;
+        Some(value.trim().to_lowercase())
+    };
+    let rebase = set(&format!("branch.{branch}.rebase")).or_else(|| set("pull.rebase"));
+    let words = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    match rebase.as_deref() {
+        None | Some("false" | "no" | "off" | "0") => {
+            let mut how = words(&["--no-edit", "--no-autostash"]);
+            // Git wants to be told how to combine both sides when no setting does. Any option for it
+            // would overrule a setting that only allows to move forward.
+            if set("pull.ff").is_none() {
+                how.extend(words(&["--no-rebase", "--ff"]));
+            }
+            how
+        }
+        Some("merges" | "m") => words(&["--rebase=merges", "--autostash"]),
+        _ => words(&["--rebase=true", "--autostash"]),
+    }
+}
+
+/// Moves the other local branches up to their remote copies where that loses nothing.
+fn forward_others(root: &Path) {
+    let format = "%(refname)%00%(upstream)%00%(upstream:track,nobracket)%00%(worktreepath)";
+    let args = ["for-each-ref", &format!("--format={format}"), "refs/heads/"];
+    let pairs: String = run(root, &args)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<_> = line.split('\0').collect();
+            let [name, upstream, track, ""] = fields[..] else {
+                return None;
+            };
+            let only_behind = track.starts_with("behind ");
+            (only_behind && upstream.starts_with("refs/remotes/"))
+                .then(|| format!("{upstream}:{name}\n"))
+        })
+        .collect();
+    if pairs.is_empty() {
+        return;
+    }
+    let options = Options {
+        input: Some(pairs.as_bytes()),
+        env: vec![("GIT_REFLOG_ACTION", "pull".into())],
+        ..Options::default()
+    };
+    // The time of the last fetch is read from FETCH_HEAD, so this must not touch it.
+    let args = [
+        "fetch",
+        "-q",
+        "--no-write-fetch-head",
+        "--no-prune",
+        "--no-tags",
+        "--no-recurse-submodules",
+        "--no-auto-maintenance",
+        "--stdin",
+        ".",
+    ];
+    let _ = run_with(root, &args, options);
 }
 
 #[derive(Serialize)]
@@ -518,11 +732,13 @@ pub fn merge(root: &Path, other: &str, squash: bool) -> R {
     if !squash {
         let branch = status(root)?.branch;
         let message = format!("Merge branch '{name}' into {branch}");
-        let result = run_login(root, &["merge", "--no-edit", "-m", &message, from]);
-        return settle(root, result);
+        return with_submodules(root, || {
+            let args = ["merge", "--no-edit", "-m", &message, from];
+            settle(root, run_login(root, &args))
+        });
     }
     if status(root)?.files.iter().any(|f| f.staged) {
-        return Err("Commit or unstage your staged files first.".into());
+        return Err(Code::Dirty.with("Commit, unstage or stash your staged files first."));
     }
     settle(root, run_login(root, &["merge", "--squash", from]))?;
     let after = status(root)?;
@@ -537,7 +753,9 @@ pub fn merge(root: &Path, other: &str, squash: bool) -> R {
 
 pub fn rebase(root: &Path, onto: &str) -> R {
     let hash = commit_of(root, onto)?;
-    settle(root, run_login(root, &["rebase", "--autostash", &hash]))
+    with_submodules(root, || {
+        settle(root, run_login(root, &["rebase", "--autostash", &hash]))
+    })
 }
 
 #[derive(Serialize)]

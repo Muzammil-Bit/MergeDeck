@@ -313,6 +313,7 @@ export function sampleClient(): Client {
         fetched: repo.fetched,
         operation: null,
         stashes: 0,
+        rewritten: false,
         last: repo.ahead ? { hash: hash(repo, 0), title: last.title, time: last.time, merge: false } : null,
       };
     },

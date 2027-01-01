@@ -1,9 +1,9 @@
 //! Reading and rewriting history.
-use crate::branches::{Switch, commit_of, switch};
+use crate::branches::{Blocked, Switch, commit_of, switch};
 use crate::check::{inside, valid_hash};
-use crate::conflict::settle;
+use crate::conflict::{in_the_way, operation, settle};
 use crate::diff::empty_tree;
-use crate::git::{LIMIT, Login, Options, R, dirs, run, run_login, run_with};
+use crate::git::{Code, LIMIT, Login, Options, R, dirs, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -321,18 +321,37 @@ pub fn reset(root: &Path, hash: &str) -> R {
     run(root, &["reset", "-q", "--mixed", hash]).map(drop)
 }
 
-/// Copy commits, oldest first, on top of a branch.
-pub fn cherry_pick(root: &Path, hashes: &[String], branch: Option<&Switch>) -> R {
+/// Copy commits, oldest first, on top of a branch. Answers with the commit that branch was at before.
+pub fn cherry_pick(root: &Path, hashes: &[String], branch: Option<&Switch>) -> R<String> {
     valid_all(hashes)?;
     if let Some(branch) = branch {
-        switch(&[(0, root.into())], branch).map_err(|b| b[0].reason.clone())?;
+        switch(&[(0, root.into())], branch).map_err(|b| match &b[0] {
+            Blocked {
+                reason,
+                dirty: true,
+                ..
+            } => Code::Dirty.with(reason),
+            other => other.reason.clone(),
+        })?;
     }
+    let before = commit_of(root, "HEAD")?;
     let mut args = vec!["cherry-pick", "--keep-redundant-commits"];
-    if hashes.len() == 1 && commit_of(root, &format!("{}^2", hashes[0])).is_ok() {
+    let mut merges = vec!["rev-list", "--no-walk", "--min-parents=2"];
+    merges.extend(hashes.iter().map(String::as_str));
+    // Of a merge, take what it brought into its branch. Git allows this for other commits as well.
+    if !run(root, &merges)?.is_empty() {
         args.extend(["-m", "1"]);
     }
     args.extend(hashes.iter().map(String::as_str));
-    settle(root, run_login(root, &args))
+    let result = run_login(root, &args);
+    // With several commits, Git stays halfway even when local changes stopped it. Nothing waits for an answer then.
+    if result.as_ref().is_err_and(|e| in_the_way(e))
+        && operation(root).is_some()
+        && !status(root)?.files.iter().any(|f| f.code == "Conflict")
+    {
+        run_login(root, &["cherry-pick", "--abort"])?;
+    }
+    settle(root, result).map(|()| before)
 }
 
 /// Move commits so they sit right on top of `after`, or below everything without it.

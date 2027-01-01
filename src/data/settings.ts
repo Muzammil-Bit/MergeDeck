@@ -51,7 +51,7 @@ export const defaults: Settings = {
   theme: "system",
   dates: "relative",
   // What happens to local changes on a branch switch: bring, stash or ask.
-  switching: "bring",
+  switching: "ask",
   // Minutes between two looks at the remotes. Zero never looks.
   fetchEvery: 10,
   // Ask GitHub for the profile pictures of commit authors.

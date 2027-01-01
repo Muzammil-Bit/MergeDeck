@@ -128,11 +128,13 @@ export interface Tracking {
   canSync?: boolean;
   ahead: number;
   behind: number;
+  /** The remote only has commits that were amended or rebased here, so they have to be replaced. */
+  rewritten: boolean;
 }
 
 export function tracking(repo: Repo): Tracking {
   const status = repo.status;
-  if (!status) return { remotes: [], ahead: 0, behind: 0 };
+  if (!status) return { remotes: [], ahead: 0, behind: 0, rewritten: false };
   const { upstream, branch, unborn, detached } = status;
   const remotes = status.remotes.map((r) => r.name);
   const remote = repo.remote && remotes.includes(repo.remote)
@@ -150,11 +152,12 @@ export function tracking(repo: Repo): Tracking {
     canSync: !!remote && !detached && !unborn,
     ahead: published ? status.ahead : 0,
     behind: published ? status.behind : 0,
+    rewritten: published && status.rewritten,
   };
 }
 
-// What pushing or pulling a whole project would do. Repositories where both sides
-// have new commits are stuck, because somebody has to decide how to join them.
+// What pushing or pulling a whole project would do. A repository whose commits were rewritten
+// is stuck, because somebody has to agree to replace those on the remote.
 export interface SyncPlan {
   push: Repo[];
   pull: Repo[];
@@ -166,7 +169,7 @@ export function syncPlan(repos: Repo[]): SyncPlan {
   for (const repo of repos) {
     const t = tracking(repo);
     if (!t.canSync || !repo.status || repo.status.operation) continue;
-    if (t.ahead && t.behind) plan.stuck.push(repo);
+    if (t.rewritten) plan.stuck.push(repo);
     else if (t.behind) plan.pull.push(repo);
     // A new branch without commits of its own is not worth publishing yet.
     else if (t.ahead || (!t.published && repo.status.last)) plan.push.push(repo);

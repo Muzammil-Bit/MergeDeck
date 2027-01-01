@@ -7,7 +7,8 @@ use crate::{
     diff::{self, Patch, Ranges, Target, View},
     git::{Change, LIMIT, R, STARTED, Snapshot, dirs, root, run, status},
     history::{self, Only},
-    setup, undo,
+    setup,
+    undo::{self, Back},
 };
 use std::{fs, path::Path};
 
@@ -630,12 +631,12 @@ fn takes_back_a_dropped_stash_and_a_reset() {
     assert_eq!((again.hash, again.title), (stash.hash, stash.title));
 
     history::reset(&repo, &first).unwrap();
-    assert!(undo::move_back(&repo, &second, &second, false).is_err());
-    undo::move_back(&repo, &first, &second, false).unwrap();
+    assert!(undo::move_back(&repo, &second, &second, Back::Mixed).is_err());
+    undo::move_back(&repo, &first, &second, Back::Mixed).unwrap();
     assert_eq!(repo.titles(), ["two", "base"]);
     assert!(repo.status().files.is_empty());
     changes::undo_commit(&repo, &second).unwrap();
-    undo::move_back(&repo, &first, &second, true).unwrap();
+    undo::move_back(&repo, &first, &second, Back::Soft).unwrap();
     assert!(repo.status().files.is_empty());
 }
 
@@ -842,10 +843,24 @@ fn syncs_and_handles_diverged_branches() {
     assert!(sync(&repo, Sync::Push).unwrap_err().starts_with("[behind]"));
     sync(&repo, Sync::Fetch).unwrap();
     assert_eq!(tracking(), (upstream.clone(), 1, 1));
-    assert!(sync(&repo, Sync::Pull).is_err());
+    assert!(
+        !branches::rewritten(&repo, &repo.status()),
+        "New work of others is no rewrite"
+    );
     let before = repo.git(&["rev-parse", "HEAD"]);
-    sync(&repo, Sync::Merge).unwrap();
-    assert_eq!(tracking(), (upstream.clone(), 2, 0));
+    // Like `git pull`, it merges unless a setting asks for something else.
+    for how in [Sync::Merge, Sync::Pull] {
+        sync(&repo, how).unwrap();
+        assert_eq!(tracking(), (upstream.clone(), 2, 0));
+        repo.git(&["reset", "-q", "--hard", &before]);
+    }
+    repo.git(&["config", "pull.ff", "only"]);
+    assert!(sync(&repo, Sync::Pull).is_err());
+    repo.git(&["config", "pull.rebase", "true"]);
+    sync(&repo, Sync::Pull).unwrap();
+    assert_eq!(repo.titles()[..2], ["mine", "second"]);
+    repo.git(&["config", "branch.main.rebase", "false"]);
+    repo.git(&["config", "--unset", "pull.ff"]);
     repo.git(&["reset", "-q", "--hard", &before]);
     sync(&repo, Sync::Rebase).unwrap();
     assert_eq!(repo.titles()[..2], ["mine", "second"]);
@@ -862,6 +877,13 @@ fn syncs_and_handles_diverged_branches() {
         },
     )
     .unwrap();
+    assert!(branches::rewritten(&repo, &repo.status()));
+    repo.commit("later", "x\n", "later");
+    assert!(
+        branches::rewritten(&repo, &repo.status()),
+        "More commits change nothing about that"
+    );
+    repo.git(&["reset", "-q", "--hard", "HEAD~"]);
     advance("third");
     assert!(
         sync(&repo, Sync::Force)
@@ -869,6 +891,10 @@ fn syncs_and_handles_diverged_branches() {
             .starts_with("[behind]")
     );
     sync(&repo, Sync::Fetch).unwrap();
+    assert!(
+        !branches::rewritten(&repo, &repo.status()),
+        "Somebody else has a commit there"
+    );
     sync(&repo, Sync::Force).unwrap();
     assert_eq!(remote.git(&["log", "-1", "--format=%s"]), "mine, better");
 
@@ -879,6 +905,215 @@ fn syncs_and_handles_diverged_branches() {
     remote.git(&["branch", "-D", "topic"]);
     sync(&repo, Sync::Fetch).unwrap();
     assert_eq!(repo.status().upstream, None, "The remote copy is gone");
+}
+
+#[test]
+fn moves_other_branches_forward_and_pushes_their_tags() {
+    let (repo, remote) = with_remote();
+    let hash = |repo: &Repo, name: &str| repo.git(&["rev-parse", name]);
+    for name in ["old", "busy", "kept"] {
+        repo.git(&["branch", name]);
+        repo.git(&["push", "-q", "-u", "origin", name]);
+    }
+    go(&repo, "busy", false).unwrap();
+    repo.commit("own", "x\n", "own");
+    go(&repo, "kept", false).unwrap();
+    let new = repo.commit("new", "x\n", "new");
+    for name in ["main", "old", "busy", "kept"] {
+        repo.git(&["push", "-q", "origin", &format!("{new}:refs/heads/{name}")]);
+    }
+    go(&repo, "main", false).unwrap();
+    let busy = hash(&repo, "busy");
+    sync(&repo, Sync::Fetch).unwrap();
+    assert_eq!(hash(&repo, "old"), new);
+    assert_eq!(hash(&repo, "busy"), busy, "It has a commit of its own");
+    assert_ne!(
+        hash(&repo, "main"),
+        new,
+        "The current branch waits for a pull"
+    );
+
+    sync(&repo, Sync::Pull).unwrap();
+    history::tag(&repo, "v1", &new, "", None).unwrap();
+    repo.commit("more", "x\n", "more");
+    sync(&repo, Sync::Push).unwrap();
+    assert_eq!(remote.git(&["tag"]), "v1");
+}
+
+#[test]
+fn carries_local_changes_that_fit_onto_the_other_branch() {
+    let repo = repo();
+    let text = |first: &str, last: &str| format!("{first}\n{}{last}\n", "line\n".repeat(20));
+    repo.commit("f", &text("a", "z"), "start");
+    go(&repo, "topic", true).unwrap();
+    repo.commit("f", &text("topic", "z"), "topic");
+    repo.commit("there", "x\n", "there");
+    go(&repo, "main", false).unwrap();
+
+    repo.write("f", &text("a", "mine"));
+    repo.write("new", "new\n");
+    go(&repo, "topic", false).unwrap();
+    assert_eq!(repo.read("f"), text("topic", "mine"));
+    assert_eq!(repo.read("new"), "new\n");
+    assert!(changes::stashes(&repo).unwrap().is_empty());
+    go(&repo, "main", false).unwrap();
+    assert_eq!(repo.read("f"), text("a", "mine"));
+
+    // What does not fit stays where it is.
+    repo.write("f", &text("mine", "z"));
+    assert!(go(&repo, "topic", false).unwrap_err()[0].dirty);
+    assert_eq!(repo.read("f"), text("mine", "z"));
+    repo.git(&["checkout", "-q", "f"]);
+    repo.write("there", "mine\n");
+    assert!(go(&repo, "topic", false).unwrap_err()[0].dirty);
+    assert_eq!(repo.read("there"), "mine\n");
+    assert_eq!(repo.status().branch, "main");
+    assert!(changes::stashes(&repo).unwrap().is_empty());
+}
+
+#[test]
+fn renames_a_branch_to_other_capitals() {
+    let repo = repo();
+    go(&repo, "Topic", true).unwrap();
+    branches::rename(&repo, "Topic", "topic").unwrap();
+    assert_eq!(names(&repo), ["main", "topic"]);
+    assert_eq!(repo.status().branch, "topic");
+    assert!(branches::rename(&repo, "topic", "main").is_err());
+}
+
+#[test]
+fn says_when_local_changes_are_in_the_way() {
+    let repo = repo();
+    go(&repo, "topic", true).unwrap();
+    let picks = [
+        repo.commit("base", "topic\n", "one"),
+        repo.commit("two", "x\n", "two"),
+    ];
+    go(&repo, "main", false).unwrap();
+    let head = repo.git(&["rev-parse", "HEAD"]);
+    repo.write("base", "mine\n");
+    let merge = branches::merge(&repo, "refs/heads/topic", false);
+    assert!(merge.unwrap_err().starts_with("[dirty]"));
+    for picks in [&picks[..1], &picks[..]] {
+        let copied = history::cherry_pick(&repo, picks, None);
+        assert!(copied.unwrap_err().starts_with("[dirty]"));
+        assert!(operation(&repo).is_none());
+    }
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(repo.read("base"), "mine\n");
+}
+
+#[test]
+fn takes_back_what_an_operation_did() {
+    let repo = repo();
+    let start = repo.commit("f", "1\n", "one");
+    let two = repo.commit("g", "2\n", "two");
+    repo.write("base", "uncommitted\n");
+    history::rewrite(
+        &repo,
+        std::slice::from_ref(&two),
+        Some(&start),
+        Some("both"),
+    )
+    .unwrap();
+    let squashed = repo.git(&["rev-parse", "HEAD"]);
+    undo::move_back(&repo, &squashed, &two, Back::Files).unwrap();
+    assert_eq!(repo.titles(), ["two", "one", "base"]);
+    assert_eq!(repo.read("base"), "uncommitted\n");
+    // Files that are needed for the way back must not have changes of their own.
+    let before = history::cherry_pick(&repo, &[repo_pick(&repo)], None).unwrap();
+    let after = repo.git(&["rev-parse", "HEAD"]);
+    repo.write("picked", "mine\n");
+    assert!(undo::move_back(&repo, &after, &before, Back::Files).is_err());
+    assert_eq!(repo.read("picked"), "mine\n");
+
+    // After conflicts, Git still knows where it started.
+    let repo = diverged();
+    let main = repo.git(&["rev-parse", "main"]);
+    let topic = repo.git(&["rev-parse", "topic"]);
+    let solve = || {
+        repo.write("base", "both\n");
+        conflict::resolve(&repo, &strings(&["base"]), Side::Done).unwrap();
+        let start = conflict::finish(&repo, Finish::Continue).unwrap().unwrap();
+        assert!(operation(&repo).is_none());
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        undo::move_back(&repo, &head, &start, Back::Files).unwrap();
+        start
+    };
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+    assert_eq!(solve(), main);
+    let picks: Vec<_> = repo
+        .git(&["rev-list", "--reverse", "main..topic"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    history::cherry_pick(&repo, &picks, None).unwrap();
+    assert_eq!(solve(), main);
+    go(&repo, "topic", false).unwrap();
+    branches::rebase(&repo, "refs/heads/main").unwrap();
+    assert_eq!(solve(), topic);
+}
+
+/// A commit on another branch, ready to be copied.
+fn repo_pick(repo: &Repo) -> String {
+    repo.git(&["stash", "-q"]);
+    go(repo, "side", true).unwrap();
+    let pick = repo.commit("picked", "x\n", "picked");
+    go(repo, "two-again", true).unwrap();
+    repo.git(&["reset", "-q", "--hard", "HEAD~"]);
+    pick
+}
+
+#[test]
+fn keeps_messages_clean_and_empty_copies() {
+    let repo = diverged();
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+    conflict::resolve(&repo, &strings(&["base"]), Side::Theirs).unwrap();
+    conflict::finish(&repo, Finish::Continue).unwrap();
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "Merge branch 'topic' into main"
+    );
+    // A copied commit without changes of its own stays, also in the middle of several.
+    let repo = diverged();
+    let picks: Vec<_> = repo
+        .git(&["rev-list", "--reverse", "main..topic"])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    for (picks, titles) in [
+        (&picks[..], ["more", "topic", "main", "base"].as_slice()),
+        (&picks[..1], &["topic", "main", "base"]),
+    ] {
+        let start = history::cherry_pick(&repo, picks, None).unwrap();
+        conflict::resolve(&repo, &strings(&["base"]), Side::Ours).unwrap();
+        conflict::finish(&repo, Finish::Continue).unwrap();
+        assert!(operation(&repo).is_none());
+        assert_eq!(repo.titles(), titles);
+        assert!(!repo.git(&["log", "--format=%B"]).contains("Conflicts"));
+        repo.git(&["reset", "-q", "--hard", &start]);
+    }
+}
+
+#[test]
+fn says_which_side_lacks_a_file() {
+    let repo = repo();
+    go(&repo, "topic", true).unwrap();
+    fs::remove_file(repo.join("base")).unwrap();
+    repo.git(&["commit", "-qam", "gone"]);
+    go(&repo, "main", false).unwrap();
+    repo.commit("base", "changed\n", "changed");
+    let lacking = || {
+        let mut files = repo.status().files;
+        conflict::count(&repo, &mut files);
+        files[0].lacking
+    };
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+    assert_eq!(lacking(), Some(Side::Theirs));
+    conflict::finish(&repo, Finish::Abort).unwrap();
+    go(&repo, "topic", false).unwrap();
+    branches::merge(&repo, "refs/heads/main", false).unwrap();
+    assert_eq!(lacking(), Some(Side::Ours));
 }
 
 /// Two branches that changed the same line, now on `main`.
@@ -1375,6 +1610,24 @@ fn shows_and_discards_submodules() {
     assert!(repo.patch("lib").raw.contains("-dirty"));
     changes::discard(&repo, &strings(&["lib"]), true).unwrap();
     assert!(repo.status().files.is_empty());
+
+    // A switch brings submodules along, unless they were somewhere else already.
+    let at = |folder: &str| run(&repo.join(folder), &["rev-parse", "HEAD"]).unwrap();
+    let old = at("lib");
+    let new = part.commit("base", "new\n", "new");
+    go(&repo, "topic", true).unwrap();
+    run(&repo.join("lib"), &["fetch", "-q"]).unwrap();
+    run(&repo.join("lib"), &["checkout", "-q", &new]).unwrap();
+    repo.git(&["commit", "-qam", "newer sub"]);
+    go(&repo, "main", false).unwrap();
+    assert_eq!(at("lib"), old);
+    assert!(repo.status().files.is_empty());
+    branches::merge(&repo, "refs/heads/topic", false).unwrap();
+    assert_eq!(at("lib").trim(), new);
+    run(&repo.join("lib"), &["checkout", "-q", old.trim()]).unwrap();
+    repo.git(&["branch", "other"]);
+    go(&repo, "other", false).unwrap();
+    assert_eq!(at("lib"), old, "It was moved by hand");
 }
 
 #[test]

@@ -57,7 +57,7 @@ The sidebar names the branch of every repository and shows which ones have commi
 ### And the rest
 
 - **Pull requests** on Azure DevOps and GitHub: open one per repository in a single step, then review and merge them in the app.
-- **Undo** for commits, discards and resets.
+- **Undo** for commits, discards, resets, merges, rebases, squashes and copied commits.
 - **Merge a branch** from the branch menu. It says beforehand which files will conflict.
 - **Merge conflicts** resolved one at a time in the app, or in your own editor.
 - **Keyboard first:** <kbd>⌘K</kbd> finds any action or setting.

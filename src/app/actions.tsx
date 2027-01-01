@@ -1,7 +1,7 @@
 import { isConflict, isNested, isUndecided, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
 import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
-import type { Blocked, Change, Decision, Finish, IgnoreKind, Range, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
+import type { Blocked, Change, Decision, Finish, IgnoreKind, OperationKind, Range, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
 import type {
   Ask,
   Branch,
@@ -96,6 +96,14 @@ export function joinMessage({ summary, body, coauthors }: Draft) {
 }
 
 export const signsOff = (repo: Pick<Repo, "signOff">) => repo.signOff ?? getSettings().signOff;
+
+const finished: Record<OperationKind, string> = {
+  merge: "Committed the merge",
+  squash: "Committed the merge",
+  rebase: "Finished the rebase",
+  "cherry-pick": "Copied the commits",
+  revert: "Reverted the commit",
+};
 
 const listOf = (names: string[]) => (
   <ul className="names-list">
@@ -220,6 +228,47 @@ export function createActions(ctx: Context) {
     update(id, { undo: back ? run : null });
     notify(text, false, back && { label: "Undo", run });
   }
+  /** Offers to move the branch and its files back to where they were, and to return to the branch it started on. */
+  function offerBack(id: number, text: string, before: string | null, source?: string) {
+    const { head, branch, operation } = repoOf(id).status!;
+    if (operation) return;
+    const back = async () => {
+      // Another branch can be at the same commit.
+      if (repoOf(id).status?.branch !== branch) throw `Switch back to ${branch} to undo this.`;
+      await git("moveBack", { id, from: head, to: before!, how: "files" });
+      if (!source || source === branch) return;
+      const [blocked] = await git("switch", { ids: [id], to: { branch: source, create: false, base: null, stash: false } });
+      if (blocked) throw `It is undone, but ${source} could not be checked out again. ${blocked.reason}`;
+    };
+    offer(id, text, !!before && before !== head && back);
+  }
+  /** Local changes are in the way. They can be put aside, and then it starts again. */
+  const stashFirst = (id: number, text: string, again: () => unknown): FormConfig => ({
+    title: "Stash your changes first?",
+    text: (
+      <>
+        <p className="question">{text}</p>
+        <p>You find them under Stashes afterwards.</p>
+      </>
+    ),
+    confirm: "Stash changes and continue",
+    run: async () => {
+      await perform(id, () => git("stash", { id, files: [], message: "Changes on " + repoOf(id).status!.branch }));
+      void again();
+    },
+  });
+  /** Like `write`, for what local changes can stop. */
+  async function writeClean<T>(id: number, work: () => Promise<T>, again: () => unknown): Promise<{ value: T } | undefined> {
+    if (repoOf(id).busy) return undefined;
+    try {
+      return { value: await perform(id, work) };
+    } catch (e) {
+      const { code, text } = problem(e);
+      if (code === "dirty") ask(stashFirst(id, text, again));
+      else if (code !== "cancelled") notify(text, true);
+      return undefined;
+    }
+  }
   // Things that can be taken back start without a question.
   const start = (config: { run(values: {}): Promise<Next> }) =>
     config.run({}).then(
@@ -296,23 +345,29 @@ export function createActions(ctx: Context) {
           };
         }
       };
-      // Submodules and conflicts cannot be brought back exactly.
+      // Submodules and conflicts cannot be brought back exactly, so this question cannot be turned off.
       const lost = files.some((f) => f.sub || isConflict(f) || f.name.endsWith("/"));
-      (lost ? ask : start)({
+      ask({
         title: names.length === 1 ? `Discard changes to ${nameOf(names[0])}?` : `Discard changes to ${plural(names.length, "file")}?`,
         text: (
           <>
             {names.length > 1 && listOf(names)}
-            <p>Your current version goes to the Trash.</p>
+            <p>{lost ? "Your current version goes to the Trash." : "You can undo this right after. Your current version also goes to the Trash."}</p>
           </>
         ),
         confirm: "Discard changes",
         danger: true,
+        remember: lost ? undefined : "discard",
         run: run(false),
       });
     },
     discardLines(repo: Repo, file: Change, what: string, lines: Range[], tag: string, view: View) {
-      return start({
+      return ask({
+        title: `Discard this ${what}?`,
+        text: `${nameOf(file.name)} goes back to the last commit there. You can undo this right after.`,
+        confirm: "Discard changes",
+        danger: true,
+        remember: "discard",
         async run() {
           const undo = await perform(repo.id, () => git("discardLines", { id: repo.id, file: file.name, tag, view, lines }));
           offer(repo.id, `Discarded a ${what} of ${nameOf(file.name)}`, undo && (() => git("undoDiscard", { id: repo.id, undo })));
@@ -338,7 +393,12 @@ export function createActions(ctx: Context) {
     },
     dropStash(repo: Repo, stash: Stash) {
       const { hash, title } = stash;
-      return start({
+      return ask({
+        title: "Discard this stash?",
+        text: `“${title}” is removed from the list. You can undo this right after.`,
+        confirm: "Discard stash",
+        danger: true,
+        remember: "dropStash",
         async run() {
           await perform(repo.id, () => git("dropStash", { id: repo.id, hash }));
           offer(repo.id, "Discarded the stash", () => git("storeStash", { id: repo.id, hash, title }));
@@ -462,7 +522,7 @@ export function createActions(ctx: Context) {
         run: start,
       });
     },
-    undoCommit(repo: Repo) {
+    undoCommit(repo: Repo): void {
       const { last } = repo.status!;
       if (!last) return;
       const run = async () => {
@@ -479,28 +539,41 @@ export function createActions(ctx: Context) {
           `Took back “${last.title}”. Its changes are still selected.`,
           back &&
             (async () => {
-              await git("moveBack", { id: repo.id, from: status.head, to: last.hash, soft: true });
+              await git("moveBack", { id: repo.id, from: status.head, to: last.hash, how: "soft" });
               const now = repoOf(repo.id);
               if (draft && now.summary === draft.summary && now.body === draft.body)
                 update(repo.id, { summary: "", body: "", coauthors: null });
             }),
         );
       };
-      return start({ run });
+      const { files } = repo.status!;
+      if (!files.length && !last.merge) return void start({ run });
+      ask({
+        title: `Undo “${last.title}”?`,
+        text: last.merge
+          ? "This is a merge. Undoing it takes its commits off the branch, and their changes stay in your files."
+          : "You have other uncommitted changes. They end up together with the changes of this commit.",
+        confirm: "Undo commit",
+        remember: last.merge ? undefined : "undoCommit",
+        run,
+      });
     },
-    async revert(repo: Repo, commit: Commit) {
-      if (await write(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), { hash: null, hashes: [] })) showConflicts(repo.id);
+    async revert(repo: Repo, commit: Commit): Promise<void> {
+      if (!(await writeClean(repo.id, () => git("revert", { id: repo.id, hash: commit.hash }), () => act.revert(repoOf(repo.id), commit)))) return;
+      update(repo.id, { hash: null, hashes: [] });
+      showConflicts(repo.id);
     },
     reset(repo: Repo, commit: Commit) {
-      const { head, branch } = repo.status!;
+      const { head, branch, files } = repo.status!;
       const { commits } = repo.log!;
       const pushed = shared(repo, commits.slice(0, commits.indexOf(commit)).map((c) => c.hash));
-      (pushed ? ask : start)({
+      (pushed || files.length ? ask : start)({
         title: `Reset ${branch} to this commit?`,
         text: (
           <>
             <p>Every commit after “{commit.title}” is removed from the branch. The changes stay in your files.</p>
-            <p>{sharedNote(repo)}</p>
+            {files.length > 0 && <p>They end up together with your other uncommitted changes.</p>}
+            {pushed && <p>{sharedNote(repo)}</p>}
           </>
         ),
         confirm: "Reset branch",
@@ -509,7 +582,7 @@ export function createActions(ctx: Context) {
         run: async () => {
           await perform(repo.id, () => git("reset", { id: repo.id, hash: commit.hash }));
           offer(repo.id, `Reset ${branch} to “${commit.title}”`, () =>
-            git("moveBack", { id: repo.id, from: commit.hash, to: head, soft: false }),
+            git("moveBack", { id: repo.id, from: commit.hash, to: head, how: "mixed" }),
           );
         },
       });
@@ -523,24 +596,30 @@ export function createActions(ctx: Context) {
         run: () => perform(repo.id, () => git("checkout", { id: repo.id, hash: commit.hash })),
       });
     },
-    async cherryPick(repo: Repo, commits: Commit[], branch?: Branch) {
-      if (commits.length > 1 && commits.some((c) => c.parents > 1))
-        return notify("Merge commits can only be copied one at a time.", true);
+    async cherryPick(repo: Repo, commits: Commit[], branch?: Branch): Promise<void> {
       // Oldest first, so they end up in the same order.
       const hashes = commits.map((c) => c.hash).reverse();
       const to = branch && { branch: branch.name, base: branch.remote };
-      if (await write(repo.id, () => git("cherryPick", { id: repo.id, hashes, branch: to ?? null }), { hash: null, hashes: [] }))
-        if (!showConflicts(repo.id) && !repoOf(repo.id).status?.operation)
-          notify(`Copied ${plural(commits.length, "commit")} to ${branch?.name ?? repo.status!.branch}`);
+      const { status } = repo;
+      const done = await writeClean(
+        repo.id,
+        () => git("cherryPick", { id: repo.id, hashes, branch: to ?? null }),
+        () => act.cherryPick(repoOf(repo.id), commits, branch),
+      );
+      if (!done) return;
+      update(repo.id, { hash: null, hashes: [] });
+      if (!showConflicts(repo.id)) offerBack(repo.id, `Copied ${plural(commits.length, "commit")} to ${branch?.name ?? status!.branch}`, done.value, status!.detached ? undefined : status!.branch);
     },
     async reorder(repo: Repo, commits: Commit[], after?: Commit) {
+      const { head } = repo.status!;
       const rewrite = () => git("rewrite", { id: repo.id, moved: commits.map((c) => c.hash), after: after?.hash ?? null, message: null });
+      const done = () => showConflicts(repo.id) || offerBack(repo.id, `Moved ${plural(commits.length, "commit")}`, head);
       const list = repo.log!.commits;
       // Everything above the lowest place that changes gets a new hash.
       const lowest = after ? list.indexOf(after) - 1 : list.length - 1;
       const affected = list.slice(0, Math.max(lowest, ...commits.map((c) => list.indexOf(c))) + 1);
       if (!shared(repo, affected.map((c) => c.hash))) {
-        if (await write(repo.id, rewrite)) showConflicts(repo.id);
+        if (await write(repo.id, rewrite)) done();
         return;
       }
       ask({
@@ -551,7 +630,7 @@ export function createActions(ctx: Context) {
         remember: "rewrite",
         run: async () => {
           await perform(repo.id, rewrite);
-          showConflicts(repo.id);
+          done();
         },
       });
     },
@@ -577,9 +656,10 @@ export function createActions(ctx: Context) {
         run: async (values) => {
           const message = joinMessage({ ...values, coauthors: people });
           const moved = all.slice(1).map((c) => c.hash);
+          const { head } = repoOf(repo.id).status!;
           await perform(repo.id, () => git("rewrite", { id: repo.id, moved, after: into.hash, message }));
           update(repo.id, { hash: null, hashes: [] });
-          showConflicts(repo.id);
+          if (!showConflicts(repo.id)) offerBack(repo.id, `Squashed ${all.length} commits`, head);
         },
       });
     },
@@ -623,26 +703,32 @@ export function createActions(ctx: Context) {
     // Branches
     async switchTo(ids: number[], branch: string, { create = false, base = null, stash }: SwitchChoices = {}): Promise<Blocked[]> {
       const { switching } = getSettings();
-      const dirty = ids.filter((id) => repoOf(id).status?.files.length);
+      const dirty = ids.filter((id) => repoOf(id).status?.files.length && repoOf(id).status!.branch !== branch);
       if (stash === undefined && switching === "ask" && dirty.length) {
         ask<{ how: string }>({
           title: `Switch to ${branch}`,
-          text: `You have changes in ${dirty.map((id) => repoOf(id).name).join(", ")}.`,
+          text: `You have changes in ${dirty.map((id) => repoOf(id).name).join(", ")}. What should happen to them?`,
           fields: [
             {
               name: "how",
               type: "choice",
-              value: "bring",
+              value: "leave",
               options: [
-                { value: "bring", label: "Bring my changes along" },
-                { value: "leave", label: "Leave my changes here", hint: "They are stashed and wait for you to come back." },
+                {
+                  value: "leave",
+                  label: dirty.length === 1 ? `Leave my changes on ${repoOf(dirty[0]).status!.branch}` : "Leave my changes on their branches",
+                  hint: "They are stashed and wait for you to come back.",
+                },
+                { value: "bring", label: `Bring my changes to ${branch}` },
               ],
             },
           ],
           confirm: "Switch branch",
           run: async ({ how }) => {
             const blocked = await act.switchTo(ids, branch, { create, base, stash: how === "leave" });
-            if (blocked.length) throw blocked.map((b) => `${(b.id === null ? undefined : repoOf(b.id))?.name ?? "Merge Deck"}: ${b.reason}`).join("\n");
+            const reasons = blocked.map((b) => `${(b.id === null ? undefined : repoOf(b.id))?.name ?? "Merge Deck"}: ${b.reason}`);
+            if (ids.length > 1) reasons.unshift("No branches were switched.");
+            if (blocked.length) throw reasons.join("\n");
           },
         });
         return [];
@@ -663,6 +749,22 @@ export function createActions(ctx: Context) {
         run: () => act.switchFromMenu(ids, branch, { ...options, stash: true }),
       };
       notify([title, ...reasons].join("\n"), true, retry || undefined);
+    },
+    /** Merges another branch or rebases onto it. Answers with a question when local changes are in the way. */
+    async combine(repo: Repo, branch: Branch, how: MergeKind): Promise<Next> {
+      const { branch: current, head } = repoOf(repo.id).status!;
+      const ref = refOf(branch);
+      try {
+        await perform(repo.id, () =>
+          how === "rebase" ? git("rebase", { id: repo.id, onto: ref }) : git("merge", { id: repo.id, other: ref, squash: how === "squash" }),
+        );
+      } catch (e) {
+        const { code, text } = problem(e);
+        if (code !== "dirty") throw e;
+        return stashFirst(repo.id, text, () => start({ run: () => act.combine(repo, branch, how) }));
+      }
+      const name = labelOf(branch);
+      if (!showConflicts(repo.id)) offerBack(repo.id, how === "rebase" ? `Rebased ${current} onto ${name}` : `Merged ${name} into ${current}`, head);
     },
     newBranch(repo: Repo, commit?: Commit) {
       const { branch: current, unborn } = repo.status!;
@@ -707,7 +809,7 @@ export function createActions(ctx: Context) {
         danger: true,
         run: async (values) => {
           if (current) {
-            const blocked = await act.switchTo([repo.id], main!);
+            const blocked = await act.switchTo([repo.id], main!, { stash: false });
             if (blocked.length) throw blocked[0].reason;
           }
           const hash = await perform(repo.id, () =>
@@ -721,7 +823,7 @@ export function createActions(ctx: Context) {
           if (hash)
             notify(`Deleted ${branch.name}`, false, {
               label: "Undo",
-              run: () => act.switchTo([repo.id], branch.name, { create: true, base: hash }),
+              run: () => act.switchTo([repo.id], branch.name, { create: true, base: hash, stash: false }),
             });
         },
       });
@@ -761,8 +863,13 @@ export function createActions(ctx: Context) {
     },
     async finish(repo: Repo, action: Finish) {
       if (action !== "abort") {
+        const { kind } = repo.status!.operation!;
+        let before: string | null = null;
         // A rebase can stop again at its next commit.
-        if (await write(repo.id, () => git("finish", { id: repo.id, action }))) showConflicts(repo.id);
+        const done = await write(repo.id, async () => {
+          before = await git("finish", { id: repo.id, action });
+        });
+        if (done && !showConflicts(repo.id)) offerBack(repo.id, finished[kind], before);
         return;
       }
       ask({
@@ -770,7 +877,7 @@ export function createActions(ctx: Context) {
         text: "Everything goes back to how it was before, including the conflicts you already resolved.",
         confirm: "Stop and go back",
         danger: true,
-        run: () => perform(repo.id, () => git("finish", { id: repo.id, action })),
+        run: async () => void (await perform(repo.id, () => git("finish", { id: repo.id, action }))),
       });
     },
     async resolve(repo: Repo, files: string[], side: Side) {
@@ -792,8 +899,10 @@ export function createActions(ctx: Context) {
     // Pushes or pulls every repository that can do it without a decision, and names the others.
     async syncAll(repos: Repo[], what: Exclude<keyof SyncPlan, "stuck">): Promise<void> {
       const plan = syncPlan(repos);
+      // These have to be pulled before they can be pushed.
+      const stuck = what === "push" ? [...plan.stuck, ...plan.pull.filter((r) => tracking(r).ahead)] : plan.stuck;
       const how = (repo: Repo): SyncAction => (what === "push" && !tracking(repo).published ? "publish" : what);
-      if (plan[what].length || plan.stuck.length) await act.sync(plan[what], what, { how, stuck: plan.stuck });
+      if (plan[what].length || stuck.length) await act.sync(plan[what], what, { how, stuck });
     },
     // `how` chooses the action for each repository. Those in `stuck` need a decision first, so they are only named.
     async sync(targets: Repo[], name: SyncAction, { silent = false, how, stuck = [] }: SyncChoices = {}): Promise<void> {
@@ -824,9 +933,12 @@ export function createActions(ctx: Context) {
               await git("sync", { id, action: "fetch", remote, branch: repo.status!.branch, silent }).catch(() => {});
               await refresh(id);
               update(id, { syncing: null, progress: null });
-              // Several questions at once would hide each other.
-              if (how) return void behind.push(id);
-              return act.integrate(repoOf(id));
+              return void behind.push(id);
+            }
+            if (found.code === "dirty" && targets.length === 1) {
+              await refresh(id);
+              update(id, { syncing: null, progress: null });
+              return ask(stashFirst(id, found.text, () => act.sync([repoOf(id)], action)));
             }
             failed.push(
               `${repo.name}: ${found.text}` +
@@ -839,13 +951,20 @@ export function createActions(ctx: Context) {
           if (["pull", "merge", "rebase"].includes(action) && targets.length === 1) showConflicts(id);
         }),
       );
-      failed.unshift(...behind.map((id) => `${repoOf(id).name}: ${tracking(repoOf(id)).remote} has new commits`));
+      const replaced = (id: number) => tracking(repoOf(id)).rewritten;
+      failed.unshift(
+        ...behind.map((id) => `${repoOf(id).name}: ${replaced(id) ? "Its commits were rewritten and need a force push" : `${tracking(repoOf(id)).remote} has new commits. Pull them first`}`),
+      );
       const one = behind.length === 1 && repoOf(behind[0]);
-      if (behind.length > 1) failed.push("Open each of them and pull it first.");
-      if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true, one && { label: "Pull…", run: () => act.integrate(repoOf(one.id)) });
+      const next =
+        one &&
+        (replaced(one.id)
+          ? { label: "Force push…", run: () => act.force(repoOf(one.id)) }
+          : { label: "Pull", run: () => act.sync([repoOf(one.id)], "pull") });
+      if (failed.length) notify(`Could not ${name === "force" ? "force push" : name} ${failed.join("\n")}`, true, next || undefined);
       else if (!silent) ctx.clearProblem();
     },
-    // Both sides have commits the other one lacks.
+    // Both sides have commits the other one lacks. A pull follows the Git settings, this one asks.
     integrate(repo: Repo): Promise<void> | void {
       const { ahead, behind, remote, target } = tracking(repo);
       if (!behind) return;

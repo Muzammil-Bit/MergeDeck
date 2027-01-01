@@ -95,6 +95,10 @@ pub struct Change {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub conflicts: Option<usize>,
+    /// The side of a conflict that does not have the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub lacking: Option<crate::conflict::Side>,
     /// Mode and content in the last commit and in the index, or the modes of both sides of a conflict.
     #[serde(skip)]
     pub modes: [String; 2],

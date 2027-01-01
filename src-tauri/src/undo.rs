@@ -2,7 +2,7 @@
 use crate::changes;
 use crate::check::{inside, valid_hash};
 use crate::diff::store;
-use crate::git::{Options, R, bytes, run, run_with, status};
+use crate::git::{Options, R, bytes, run, run_login, run_with, status};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, fs, path::Path};
 
@@ -259,13 +259,29 @@ pub fn store_stash(root: &Path, hash: &str, title: &str) -> R {
     run(root, &["stash", "store", "-q", "-m", title, hash]).map(drop)
 }
 
-/// Move the branch back to where it was. `soft` leaves the staged files alone.
-pub fn move_back(root: &Path, from: &str, to: &str, soft: bool) -> R {
+#[derive(Deserialize, Clone, Copy)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub enum Back {
+    /// Leaves the staged files and all others alone.
+    Soft,
+    /// Leaves all files alone.
+    Mixed,
+    /// Brings the files back as well. Git refuses when that would overwrite local changes.
+    Files,
+}
+
+/// Move the branch back to where it was.
+pub fn move_back(root: &Path, from: &str, to: &str, how: Back) -> R {
     valid_hash(from)?;
     valid_hash(to)?;
     if run(root, &["rev-parse", "HEAD"])?.trim_end() != from {
         return Err("The branch has moved on in the meantime, so it was left alone.".into());
     }
-    let how = if soft { "--soft" } else { "--mixed" };
-    run(root, &["reset", "-q", how, to]).map(drop)
+    let how = match how {
+        Back::Soft => "--soft",
+        Back::Mixed => "--mixed",
+        Back::Files => "--keep",
+    };
+    run_login(root, &["reset", "-q", how, to]).map(drop)
 }

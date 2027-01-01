@@ -1,4 +1,5 @@
 //! Merges, rebases and other operations that can stop halfway.
+use crate::branches::commit_of;
 use crate::check::inside;
 use crate::diff::{content, tag};
 use crate::git::{
@@ -112,14 +113,28 @@ pub fn operation(root: &Path) -> Option<Operation> {
 }
 
 /// Stopping for a conflict is a normal result. The interface then shows what to resolve.
+/// Local changes in the way get a code of their own, because putting them aside helps.
 pub fn settle(root: &Path, result: R<String>) -> R {
     match result {
+        Err(e) if !Code::any(&e) && in_the_way(&e) && operation(root).is_none() => {
+            Err(Code::Dirty.with(&e))
+        }
         Err(e) if !Code::any(&e) && operation(root).is_some() => {
             let stopped = status(root)?.files.iter().any(|f| f.code == "Conflict");
             if stopped { Ok(()) } else { Err(e) }
         }
         other => other.map(drop),
     }
+}
+
+pub fn in_the_way(error: &str) -> bool {
+    [
+        "would be overwritten by",
+        "contains uncommitted changes",
+        "You have unstaged changes",
+    ]
+    .iter()
+    .any(|words| error.contains(words))
 }
 
 /// Count what is left to decide in each file, so one that was edited elsewhere counts as resolved.
@@ -152,6 +167,14 @@ pub fn count(root: &Path, files: &mut [Change]) {
     };
     for file in files.iter_mut() {
         file.conflicts = marked(file);
+        if file.code == "Conflict" {
+            let missing = |at: usize| file.modes[at] == "000000";
+            file.lacking = match (missing(0), missing(1)) {
+                (true, false) => Some(Side::Ours),
+                (false, true) => Some(Side::Theirs),
+                _ => None,
+            };
+        }
     }
     // Git only writes markers when no attribute asks for another way to merge.
     let clear = files.iter().filter(|f| f.conflicts == Some(0));
@@ -194,7 +217,7 @@ fn take_edited(root: &Path) -> R {
     run_files(root, &["add"], &names).map(drop)
 }
 
-#[derive(Deserialize, PartialEq, Clone, Copy)]
+#[derive(Serialize, Deserialize, PartialEq, Clone, Copy, Debug)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub enum Side {
@@ -385,26 +408,69 @@ fn unchanged(root: &Path) -> R<bool> {
     Ok(!files.iter().any(|f| f.staged || f.code == "Conflict"))
 }
 
-pub fn finish(root: &Path, action: Finish) -> R {
+/// Where the branch was before the operation started, so its result can be taken back.
+fn before(root: &Path, kind: OperationKind) -> Option<String> {
+    let dir = dirs(root).0;
+    let noted = match kind {
+        OperationKind::Rebase => ["rebase-merge/orig-head", "rebase-apply/orig-head"].as_slice(),
+        OperationKind::CherryPick | OperationKind::Revert => &["sequencer/head"],
+        _ => &[],
+    };
+    noted
+        .iter()
+        .find_map(|name| std::fs::read_to_string(dir.join(name)).ok())
+        .map(|hash| hash.trim().to_owned())
+        .or_else(|| (kind != OperationKind::Rebase).then(|| commit_of(root, "HEAD").ok())?)
+}
+
+/// Copy a commit that changes nothing any more. It stays in the history, as Git was asked to keep it.
+fn keep_empty(root: &Path) -> R<String> {
+    let args = [
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--no-edit",
+        "--cleanup=strip",
+    ];
+    run_login(root, &args)
+}
+
+/// Answers with the commit the branch was at before all of it.
+pub fn finish(root: &Path, action: Finish) -> R<Option<String>> {
     let current = operation(root).ok_or("Nothing is in progress.")?;
     let kind = current.kind;
+    let start = before(root, kind);
     let command = kind.command();
     if action == Finish::Continue {
         take_edited(root)?;
     }
-    use OperationKind::{Merge, Squash};
+    use OperationKind::{CherryPick, Merge, Squash};
     let result = match (kind, action) {
         (Squash, Finish::Abort) => run_login(root, &["reset", "-q", "--merge"]),
         // A squash leaves no trace when every conflict kept what was there, and Git refuses an empty commit.
         (Squash, Finish::Continue) if unchanged(root)? => run_login(root, &["reset", "-q"]),
-        (Squash | Merge, Finish::Continue) => run_login(root, &["commit", "-q", "--no-edit"]),
+        // Otherwise the list of conflicts that Git prepared as a comment ends up in the message.
+        (Squash | Merge, Finish::Continue) => {
+            let args = ["commit", "-q", "--no-edit", "--cleanup=strip"];
+            run_login(root, &args)
+        }
         (Squash | Merge, Finish::Skip) => return Err("There is nothing to skip.".into()),
         (_, Finish::Abort) => run_login(root, &[command, "--abort"]),
         (_, Finish::Skip) => run_login(root, &[command, "--skip"]),
         (_, Finish::Continue) => {
             // Everything was resolved in favour of what is already there.
             let nothing = !status(root)?.files.iter().any(|f| f.staged);
-            let next = if nothing { "--skip" } else { "--continue" };
+            if nothing && kind == CherryPick && dirs(root).0.join("CHERRY_PICK_HEAD").exists() {
+                keep_empty(root)?;
+                if operation(root).is_none() {
+                    return Ok(start);
+                }
+            }
+            let next = if nothing && kind != CherryPick {
+                "--skip"
+            } else {
+                "--continue"
+            };
             let options = Options {
                 env: vec![("GIT_EDITOR", "true".into())],
                 login: Login::Ask,
@@ -414,5 +480,5 @@ pub fn finish(root: &Path, action: Finish) -> R {
             run_with(root, &[command, next], options)
         }
     };
-    settle(root, result)
+    settle(root, result).map(|()| start)
 }

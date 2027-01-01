@@ -62,6 +62,10 @@ interface Answers {
   stashFiles: Touched[];
   branches: Branches;
   switch: Blocked[];
+  /** The commit the branch was at before the operation. */
+  finish: string | null;
+  /** The commit the branch was at before. */
+  cherryPick: string;
   /** The last commit of a deleted local branch. */
   deleteBranch: string | null;
   compare: Comparison;
@@ -113,14 +117,12 @@ interface Answers {
   resolve: null;
   resolveWith: null;
   reopen: null;
-  finish: null;
   moveWorktree: null;
   removeWorktree: null;
   forgetToken: null;
   revert: null;
   reset: null;
   checkout: null;
-  cherryPick: null;
   rewrite: null;
   tag: null;
   pushTag: null;

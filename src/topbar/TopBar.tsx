@@ -1,12 +1,12 @@
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { Popover } from "@base-ui/react/popover";
 import { Menu } from "@base-ui/react/menu";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudAlert, CloudUpload, GitBranch, LoaderCircle, type LucideIcon, RefreshCw, Tag } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Check, ChevronDown, ChevronsUp, Cloud, CloudAlert, CloudUpload, GitBranch, LoaderCircle, type LucideIcon, RefreshCw, Tag } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import BranchMenu from "./BranchMenu";
 import ProjectMenu, { type ProjectMenuProps } from "./ProjectMenu";
 import { usePreload } from "../data/branches";
-import { showKey } from "../app/commands";
+import { keys, showKey } from "../app/commands";
 import { Dnd } from "../app/dnd";
 import { deafWhen } from "../ui/presence";
 import { useFresh } from "../ui/fresh";
@@ -137,8 +137,8 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
     else if (missed) main = { icon: CloudAlert, label: "Fetch failed", title: missed, run: () => sync(unchecked, "fetch") };
     else if (reachable.length) main = { ...(fresh && !plan.stuck.length ? done : again), title: `Fetch ${reachable.map((r) => r.name).join(", ")}`, run: fetchAll };
     else main = { icon: RefreshCw, label: "No remote", title: "Nothing to sync with" };
-  } else if (t.behind)
-    main = { icon: ArrowDown, label: "Pull " + t.behind.toLocaleString(), title: counts, ...(t.ahead ? { run: () => act.integrate(repo) } : { action: "pull" }) };
+  } else if (t.rewritten) main = { icon: ChevronsUp, label: "Force push " + t.ahead.toLocaleString(), title: `Your rewritten commits replace those on ${t.target}`, run: () => act.force(repo) };
+  else if (t.behind) main = { icon: ArrowDown, label: "Pull " + t.behind.toLocaleString(), title: counts, action: "pull" };
   else if (t.ahead) main = { icon: ArrowUp, label: "Push " + t.ahead.toLocaleString(), title: counts, action: "push" };
   else if (t.canSync && !t.published)
     main = { icon: CloudUpload, label: "Publish branch", title: `${repo.status!.branch} is not on ${t.remote} yet`, action: "publish" };
@@ -191,7 +191,7 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
                     className="option"
                     disabled={!t.canSync}
                     title={t.target}
-                    onClick={() => (t.ahead && t.behind ? act.integrate(repo) : sync(only, "pull"))}
+                    onClick={() => sync(only, "pull")}
                   >
                     <ArrowDown />
                     <span className="names">Pull from {t.remote}</span>
@@ -205,6 +205,12 @@ function Sync({ repo, group, all, act, setRemote }: Props) {
                     {t.published ? <ArrowUp /> : <CloudUpload />}
                     <span className="names">{t.published ? "Push" : "Publish"} to {t.remote}</span>
                   </Menu.Item>
+                  {t.ahead > 0 && t.behind > 0 && (
+                    <Menu.Item className="option" onClick={() => act.integrate(repo)}>
+                      <ArrowDownUp />
+                      Merge or rebase…
+                    </Menu.Item>
+                  )}
                   {t.published && (
                     <Menu.Item className="option" onClick={() => act.force(repo)}>
                       <ChevronsUp />
@@ -299,7 +305,7 @@ export default function TopBar(props: Props) {
         icon={group.length === 1 && <Avatar repo={repo} size={16} />}
         label={project ? "Project" : "Repository"}
         value={project?.name ?? repo.name}
-        title={`${project ? "Project" : "Repository"}: ${project?.name ?? repo.name} (${showKey("CmdOrCtrl+P")})`}
+        title={`${project ? "Project" : "Repository"}: ${project?.name ?? repo.name} (${showKey(keys.project)})`}
         open={menu?.name === "project"}
         setOpen={toggle("project")}
       >
