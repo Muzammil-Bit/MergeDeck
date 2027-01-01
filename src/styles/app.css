@@ -777,6 +777,11 @@ small {
   min-height: 28px;
   padding-block: 3px;
 }
+/* Keeps a hovered row from merging with the open one beside it. */
+.project-menu .swap-in > * + :not(h3),
+.project-menu .members > * {
+  margin-top: 2px;
+}
 .project-menu .options .names {
   display: flex;
   align-items: baseline;
