@@ -1558,12 +1558,6 @@ mark {
   flex: 1 0 0;
   max-width: 1.15em;
 }
-.few .path.first .above {
-  flex-grow: 0;
-}
-.few .path.first .cut {
-  display: none;
-}
 .grouped .file:not(.heading) .tick {
   padding-left: 22px;
 }
@@ -2680,28 +2674,11 @@ mark {
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
 }
-.files-body.few {
-  flex-direction: column;
-}
-/* The row above already names the file and counts its lines. */
-.files-body.few .files-name {
-  display: none;
-}
-.files-body.few .touched :is(.plus, .minus) {
-  margin-left: 8px;
-  font-variant-numeric: tabular-nums;
-}
-.files-body.few .touched {
-  flex: none;
-  max-height: 35%;
-  border-right: 0;
-  border-bottom: 1px solid var(--line);
-}
 @container (max-width: 620px) {
   .files-body {
     flex-direction: column;
   }
-  .files-body:not(.few) .touched {
+  .touched {
     flex: 0 1 auto;
     height: 110px;
     border-right: 0;
@@ -2731,9 +2708,6 @@ mark {
 }
 .about small > button {
   font-family: var(--mono);
-}
-.few .path.first i {
-  justify-content: flex-end;
 }
 .about .also {
   display: flex;
