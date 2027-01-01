@@ -5,6 +5,7 @@ import Avatar, { Person } from "../ui/Avatar";
 import { FileName, Kind, mark } from "../ui/File";
 import Check from "../ui/Check";
 import Rows from "../ui/Rows";
+import Slider from "../ui/Slider";
 import { Dnd } from "../app/dnd";
 import { type Selection, useSelection } from "../data/selection";
 import { type Part, leftOut, timeline } from "../data/together";
@@ -965,10 +966,10 @@ function Compare({ repo, act, update, client }: Pick<Props, "repo" | "act" | "up
           <X />
         </button>
       </div>
-      <div className="modes" role="tablist" aria-label={"Compared with " + compare.name}>
+      <Slider picked={compare.side} className="modes" role="tablist" aria-label={"Compared with " + compare.name}>
         {side("behind", "behind")}
         {side("ahead", "ahead")}
-      </div>
+      </Slider>
     </div>
   );
 }

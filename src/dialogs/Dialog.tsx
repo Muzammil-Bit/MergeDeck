@@ -5,6 +5,7 @@ import { getSettings, setSettings } from "../data/settings";
 import { Presence, deafWhen } from "../ui/presence";
 import Avatar from "../ui/Avatar";
 import Select from "../ui/Select";
+import Slider from "../ui/Slider";
 import type { Work } from "../data/api";
 import type { Client, FormConfig, FormField, FormOption, FormValue, Next, Problem } from "../types";
 
@@ -161,14 +162,14 @@ export function Segments<T extends string>({ value, options, onChange }: { value
   const hint = options.find((option) => option.value === value)?.hint;
   return (
     <div className="segments">
-      <div role="radiogroup">
+      <Slider picked={value} role="radiogroup">
         {options.map((option) => (
           <label key={option.value}>
             <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
             {option.label}
           </label>
         ))}
-      </div>
+      </Slider>
       {hint && <small>{hint}</small>}
     </div>
   );

@@ -1268,8 +1268,7 @@ small {
 }
 .tabs::before,
 .modes.sliding::before,
-.modes:not(.sliding) > :is([aria-pressed="true"], [aria-selected="true"]),
-.segments label:has(:checked) {
+[data-at]::before {
   border-radius: 7px;
   background: linear-gradient(color-mix(in srgb, var(--thumb), #fff var(--sheen)), var(--thumb));
   box-shadow: 0 2px 0 var(--thumb-lip);
@@ -1387,6 +1386,21 @@ mark {
 .modes [aria-pressed="true"],
 .modes [aria-selected="true"] {
   color: var(--text);
+}
+/* Placed by Slider. */
+.modes:not(.sliding),
+.segments > div {
+  position: relative;
+}
+[data-at]::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 5px 0;
+  width: var(--width);
+  translate: var(--x);
+}
+[data-at] > * {
+  position: relative;
 }
 /* Equally wide, with one highlight behind them that slides, like in .tabs. */
 .modes.sliding {
@@ -4107,9 +4121,11 @@ input[type="checkbox"].switch:checked {
 .tabs::before,
 .repos::before,
 .modes.sliding::before,
-.prefs-list::before {
+.prefs-list::before,
+[data-at]::before {
   transition:
     translate 0.18s var(--ease),
+    width 0.18s var(--ease),
     border-radius 0.18s var(--ease);
 }
 .segment .lucide-chevron-down,

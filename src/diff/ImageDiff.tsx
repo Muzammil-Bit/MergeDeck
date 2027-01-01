@@ -1,4 +1,5 @@
 import { type SyntheticEvent, useEffect, useState } from "react";
+import Slider from "../ui/Slider";
 import { Loading } from "../ui/Steady";
 import { problem } from "../data/repo";
 import { keysOf } from "../data/keys";
@@ -106,13 +107,13 @@ export default function ImageDiff({
   return (
     <div className="pictures">
       {both && (
-        <div className="modes" role="tablist" aria-label="Compare pictures">
+        <Slider picked={mode} className="modes" role="tablist" aria-label="Compare pictures">
           {keysOf(modes).map((key) => (
             <button key={key} role="tab" aria-selected={mode === key} onClick={() => setMode(key)}>
               {modes[key]}
             </button>
           ))}
-        </div>
+        </Slider>
       )}
       {active === "side" ? (
         <div className="beside-pictures">
