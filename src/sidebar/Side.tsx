@@ -578,7 +578,7 @@ function LastCommit({ repo, act }: Pick<Props, "repo" | "act">) {
       <span className="names" title={`${last.title}\n${showDate(last.time)}`}>
         <small>Committed “{last.title}”</small>
       </span>
-      <button className="link" disabled={isBusy(repo)} onClick={() => act.undoCommit(repo)}>
+      <button className="plain" disabled={isBusy(repo)} onClick={() => act.undoCommit(repo)}>
         Undo
       </button>
     </div>

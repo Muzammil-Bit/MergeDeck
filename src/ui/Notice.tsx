@@ -25,7 +25,7 @@ export default function Notice({ notice, dismiss }: { notice: Message | null; di
       <span>{shown.text}</span>
       {action && (
         <button
-          className="link"
+          className="plain"
           onClick={() => {
             dismiss();
             action.run();

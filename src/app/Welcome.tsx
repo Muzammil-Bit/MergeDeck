@@ -88,10 +88,10 @@ export default function Welcome({
             <span>Open repository</span>
           </button>
           <div className="sample-buttons">
-            <button className="sample-button" onClick={() => show({ name: "clone", props: {} })}>
+            <button className="plain" onClick={() => show({ name: "clone", props: {} })}>
               Clone
             </button>
-            <button className="sample-button" onClick={() => show({ name: "create", props: {} })}>
+            <button className="plain" onClick={() => show({ name: "create", props: {} })}>
               Create
             </button>
           </div>

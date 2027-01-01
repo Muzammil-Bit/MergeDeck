@@ -673,15 +673,15 @@ export default function Settings({
         {asking ? (
           <div className="restore">
             <small>Restore every page? Your name and email stay.</small>
-            <button className="link" onClick={() => (resetSettings(), setAsking(false))}>
+            <button className="plain" onClick={() => (resetSettings(), setAsking(false))}>
               Restore
             </button>
-            <button className="link" onClick={() => setAsking(false)}>
+            <button className="plain" onClick={() => setAsking(false)}>
               Cancel
             </button>
           </div>
         ) : (
-          <button className="quiet" onClick={() => setAsking(true)}>
+          <button className="plain" onClick={() => setAsking(true)}>
             Restore defaults…
           </button>
         )}

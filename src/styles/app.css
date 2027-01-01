@@ -11,6 +11,9 @@
   --on: #fff;
   --thumb: #fff;
   --tile: #f3f4f6;
+  --well: #eaedf0;
+  --well-rim: #c6cbd1;
+  --glint: #fff;
   --accent: #2464d8;
   --link: #1f5bc9;
   --add: #def3e3;
@@ -47,6 +50,9 @@
     --on: #30353b;
     --thumb: #474f59;
     --tile: #292d32;
+    --well: #121416;
+    --well-rim: #0b0c0e;
+    --glint: #ffffff17;
     --accent: #3b78e0;
     --link: #86aff5;
     --add: #1f3d2a;
@@ -83,6 +89,9 @@
   --on: #30353b;
   --thumb: #474f59;
   --tile: #292d32;
+  --well: #121416;
+  --well-rim: #0b0c0e;
+  --glint: #ffffff17;
   --accent: #3b78e0;
   --link: #86aff5;
   --add: #1f3d2a;
@@ -107,6 +116,23 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+}
+/* What can be pressed or is picked is a key. What is filled in or picked from is a well that keys sit in.
+   Panes, dialogs and menus are plates of the same material, and what is read on them stays flat.
+   A key has a face, a rim and the side below it. How far it sticks out is also how far it goes down. */
+:root {
+  --face: var(--on);
+  --sheen: 7%;
+  --rim: color-mix(in srgb, var(--line) 85%, var(--shade));
+  --lip: color-mix(in srgb, var(--raised) 84%, #000);
+  --depth: 3px;
+  --thumb-lip: color-mix(in srgb, var(--thumb) 70%, #000);
+  --slot: inset 0 1px 3px #00000030, 0 1px 0 var(--glint);
+  --plate-rim: color-mix(in srgb, var(--line) 92%, var(--shade));
+  --plate-lip: color-mix(in srgb, var(--line) 82%, #000);
+  --plate: linear-gradient(color-mix(in srgb, var(--bg), #fff 4%), var(--bg) 90px);
+  --picked: linear-gradient(color-mix(in srgb, var(--on), #fff 7%), var(--on));
+  --picked-edge: inset 0 0 0 1px var(--rim), inset 0 -3px 0 color-mix(in srgb, var(--on) 72%, #000);
 }
 * {
   box-sizing: border-box;
@@ -195,13 +221,13 @@ input[type="radio"]:checked {
   border: 4px solid var(--accent);
 }
 input:not([type="checkbox"], [type="radio"], [type="range"]),
-.select,
 textarea {
   width: 100%;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--bg);
+  padding: 6px 9px;
+  border: 1px solid var(--well-rim);
+  border-radius: 8px;
+  background: var(--well);
+  box-shadow: var(--slot);
   resize: none;
   cursor: text;
 }
@@ -209,7 +235,8 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
+  width: 100%;
+  padding: 5px 9px;
 }
 .select > span {
   flex: 1;
@@ -292,16 +319,72 @@ small {
   color: var(--dim);
   font-size: 11px;
 }
+.keycap,
+.primary,
+.plain,
+.select,
+.sync,
+.segment:is(.project, .branch-name),
+.clash > header button,
+.about .also > :is(.chosen, button),
+.repo-chips label {
+  border: 1px solid var(--rim);
+  border-radius: 8px;
+  background: linear-gradient(color-mix(in srgb, var(--face), #fff var(--sheen)), var(--face));
+  box-shadow:
+    0 var(--depth) 0 var(--lip),
+    0 calc(var(--depth) * 2) calc(var(--depth) * 3) #0000001f;
+  transition:
+    translate 0.09s ease-out,
+    box-shadow 0.09s ease-out,
+    color 0.12s;
+}
+:is(.keycap, .plain, .select, .clash > header button, .about .also > button):enabled:hover,
+.segment:is(.project, .branch-name):hover {
+  --face: color-mix(in srgb, var(--on) 93%, var(--shade));
+}
+/* Down while it is pressed, while it works, and while what it opened or chose is there. */
+:is(.keycap, .primary, .plain, .select, .clash > header button, .about .also > button):enabled:active,
+:is(.primary, .plain):disabled,
+.segment:is(.project, .branch-name):is(:active, [data-popup-open]),
+.select[data-popup-open],
+.sync:has(> :enabled:active, > [data-popup-open]),
+.clash > header button[aria-pressed="true"],
+.about .also > .chosen,
+.repo-chips label:is(:active, :has(:checked)),
+.keycap:is(.running, .done) {
+  translate: 0 calc(var(--depth) - 1px);
+  box-shadow: 0 1px 0 var(--lip);
+}
+/* The sides have to stand out from the darker frame of the window, too. */
+.topbar,
+.side {
+  --lip: color-mix(in srgb, var(--on) 75%, #000);
+}
+.operation,
+.commit > [role="alert"] {
+  --lip: color-mix(in srgb, var(--raised) 84%, #000);
+}
 .primary {
   display: grid;
   place-items: center;
   width: 100%;
   height: 30px;
   padding: 0 10px;
-  border-radius: 7px;
-  background: var(--accent);
   color: #fff;
   font-weight: 600;
+}
+.primary,
+.step {
+  --face: var(--accent);
+  --rim: color-mix(in srgb, var(--accent) 75%, #fff);
+  --lip: color-mix(in srgb, var(--accent) 55%, #000);
+}
+.primary {
+  --sheen: 3%;
+}
+:is(.primary, .step):enabled:hover {
+  --face: color-mix(in srgb, var(--accent) 94%, #000);
 }
 .commit .primary {
   display: flex;
@@ -316,11 +399,18 @@ small {
   text-overflow: ellipsis;
 }
 .primary:disabled {
-  background: var(--hover);
+  --face: var(--hover);
+  --rim: var(--line);
+  --lip: var(--line);
   color: var(--dim);
 }
 .primary.danger:not(:disabled) {
-  background: #c8322e;
+  --face: #c8322e;
+  --rim: #dd6b66;
+  --lip: #701b18;
+}
+.primary.danger:enabled:hover {
+  --face: #b92d29;
 }
 .plain {
   display: inline-flex;
@@ -331,14 +421,11 @@ small {
   min-height: 28px;
   max-width: 100%;
   padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
-}
-.plain:not(:disabled):hover {
-  background: var(--hover);
 }
 .plain:disabled {
+  --face: var(--hover);
+  --rim: var(--line);
+  --lip: var(--line);
   color: var(--dim);
 }
 .buttons {
@@ -346,7 +433,7 @@ small {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 10px 8px;
 }
 .buttons .primary {
   width: auto;
@@ -361,9 +448,8 @@ small {
   max-width: 110px;
   overflow: hidden;
   padding: 1px 6px;
-  border: 1px solid var(--line);
   border-radius: 9px;
-  background: var(--bg);
+  background: var(--hover);
   color: var(--dim);
   font-size: 11px;
   text-overflow: ellipsis;
@@ -381,7 +467,7 @@ small {
   flex: none;
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--dim);
 }
 .icon svg {
@@ -508,7 +594,7 @@ small {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   min-width: 0;
   padding: 0 12px 0 8px;
 }
@@ -521,7 +607,7 @@ small {
   gap: 6px;
   min-width: 0;
   height: 28px;
-  padding: 0 8px;
+  padding: 0 9px;
   border-radius: 7px;
   white-space: nowrap;
 }
@@ -536,9 +622,8 @@ small {
 .segment .lucide-chevron-down {
   width: 12px;
 }
-.segment:not(:disabled):hover,
-.segment[data-popup-open] {
-  background: var(--hover);
+.sync .segment:is(:enabled:hover, [data-popup-open]) {
+  background: color-mix(in srgb, var(--shade) 7%, transparent);
 }
 .project {
   flex: 0 1 auto;
@@ -556,8 +641,9 @@ small {
 .branch-name b {
   font-weight: 500;
 }
-.branches.target {
-  background: var(--selected);
+.branches.target .segment {
+  --face: var(--selected);
+  --rim: var(--accent);
 }
 .topbar > .grow {
   align-self: stretch;
@@ -566,9 +652,9 @@ small {
 .sync {
   display: flex;
   flex: none;
-  margin-left: 4px;
-  border-radius: 7px;
-  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sync .segment {
+  height: 26px;
 }
 .sync b {
   font-weight: 500;
@@ -580,7 +666,7 @@ small {
 }
 .sync .also-pull {
   border-radius: 0;
-  box-shadow: inset 1px 0 var(--line);
+  box-shadow: inset 1px 0 var(--rim);
 }
 .sync .more {
   padding: 0 6px;
@@ -611,10 +697,12 @@ small {
   max-height: min(560px, var(--available-height));
   overflow: auto;
   padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--plate-rim);
+  border-radius: 12px;
+  background: var(--plate);
+  box-shadow:
+    0 3px 0 var(--plate-lip),
+    var(--shadow);
 }
 .popup.sync-menu {
   width: auto;
@@ -625,7 +713,7 @@ small {
   min-width: 190px;
   max-width: 340px;
   padding: 5px;
-  border-radius: 7px;
+  border-radius: 11px;
 }
 .positioner.top {
   z-index: 6;
@@ -712,7 +800,7 @@ small {
   width: 100%;
   min-height: 32px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: 7px;
 }
 .option b {
   font-weight: 500;
@@ -792,7 +880,8 @@ small {
   min-width: 48px;
 }
 .project-menu .option.current:not(:hover, :focus-visible) {
-  background: var(--selected);
+  background: var(--picked);
+  box-shadow: var(--picked-edge);
 }
 .project-menu .option svg {
   flex: none;
@@ -835,7 +924,7 @@ small {
   place-items: center;
   width: 24px;
   height: 28px;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--dim);
 }
 .unfold:hover {
@@ -875,7 +964,7 @@ small {
   flex: none;
   margin-left: 4px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   color: var(--link);
   font-size: 12px;
 }
@@ -932,7 +1021,7 @@ small {
   align-items: center;
   gap: 9px;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 .pick:hover {
   background: var(--hover);
@@ -975,14 +1064,18 @@ small {
 .repos {
   flex: none;
   max-height: 40%;
-  margin-bottom: 8px;
-  padding: 1px 1px 8px;
+  margin: 0 1px 10px;
+  padding: 3px;
   overflow: auto;
-  border-bottom: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--well);
+  box-shadow:
+    var(--slot),
+    inset 0 0 0 1px var(--well-rim);
 }
 .repo {
   height: 42px;
-  border-radius: 7px;
+  border-radius: 8px;
 }
 /* Keeps a hovered row from merging with the selected one beside it. */
 .repo + .repo {
@@ -1069,13 +1162,13 @@ small {
 }
 /* On screen in one of several panes. */
 .repo.shown:not(.on) {
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--hover-row);
 }
 .repo.on,
 .file.on,
 .entry.on {
-  background: var(--on);
-  box-shadow: 0 1px 2px #0002;
+  background: var(--picked);
+  box-shadow: var(--picked-edge);
 }
 .meta {
   display: flex;
@@ -1105,19 +1198,31 @@ small {
   position: relative;
   display: flex;
   flex: none;
-  margin: 0 1px 6px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--hover);
+  margin: 0 1px 8px;
+}
+.tabs,
+.modes,
+.segments > div {
+  padding: 3px 3px 5px;
+  border-radius: 10px;
+  background: var(--well);
+  box-shadow:
+    var(--slot),
+    inset 0 0 0 1px var(--well-rim);
+}
+.tabs::before,
+.modes.sliding::before,
+.modes:not(.sliding) > :is([aria-pressed="true"], [aria-selected="true"]),
+.segments label:has(:checked) {
+  border-radius: 7px;
+  background: linear-gradient(color-mix(in srgb, var(--thumb), #fff var(--sheen)), var(--thumb));
+  box-shadow: 0 2px 0 var(--thumb-lip);
 }
 /* The highlight is one piece behind both tabs, so it can slide from one to the other. */
 .tabs::before {
   content: "";
   position: absolute;
-  inset: 2px 50% 2px 2px;
-  border-radius: 6px;
-  background: var(--thumb);
-  box-shadow: 0 1px 2px #0002;
+  inset: 3px 50% 5px 3px;
 }
 .tabs:has(> :last-child[aria-selected="true"])::before {
   translate: 100%;
@@ -1159,7 +1264,6 @@ small {
 .filter input:not([type="checkbox"]) {
   height: 28px;
   padding: 3px 32px 3px 28px;
-  border-radius: 7px;
 }
 .filter kbd {
   display: none;
@@ -1214,9 +1318,6 @@ mark {
   flex: none;
   gap: 2px;
   margin: 0 10px 8px;
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--hover);
 }
 .modes button {
   flex: 1;
@@ -1229,7 +1330,6 @@ mark {
 }
 .modes [aria-pressed="true"],
 .modes [aria-selected="true"] {
-  background: var(--thumb);
   color: var(--text);
 }
 /* Equally wide, with one highlight behind them that slides, like in .tabs. */
@@ -1243,10 +1343,8 @@ mark {
 .modes.sliding::before {
   content: "";
   position: absolute;
-  inset: 2px auto 2px 2px;
-  width: calc((100% - 4px) / var(--count));
-  border-radius: 5px;
-  background: var(--thumb);
+  inset: 3px auto 5px 3px;
+  width: calc((100% - 6px) / var(--count));
   translate: calc(100% * var(--at));
 }
 .modes.sliding button {
@@ -1513,8 +1611,10 @@ mark {
   padding: 10px 12px 12px;
   overflow: auto;
   border-radius: 10px;
-  background: var(--bg);
-  box-shadow: 0 0 0 1px var(--line);
+  background: var(--plate);
+  box-shadow:
+    0 0 0 1px var(--plate-rim),
+    0 3px 0 1px var(--plate-lip);
 }
 .commit > [role="alert"] {
   margin: 1px 0;
@@ -1540,8 +1640,10 @@ mark {
 .coauthors,
 .box textarea {
   border-radius: 8px;
-  background: var(--bg);
-  box-shadow: 0 0 0 1px var(--line);
+  background: var(--well);
+  box-shadow:
+    var(--slot),
+    0 0 0 1px var(--well-rim);
 }
 .summary:has(input:focus),
 .coauthors:focus-within,
@@ -1561,6 +1663,7 @@ mark {
 }
 .box input:not([type="checkbox"]) {
   background: none;
+  box-shadow: none;
 }
 /* One field with a line in it, for one message. */
 .summary {
@@ -1666,12 +1769,13 @@ mark {
 .last .names small {
   font-size: 12px;
 }
-.last .link {
-  margin: 0 -4px 0 0;
-  padding: 3px 4px;
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.last {
+  padding-right: 1px;
+}
+.last .plain {
+  --depth: 2px;
+  min-height: 24px;
+  padding: 2px 10px;
 }
 .stash-row {
   margin-top: 4px;
@@ -1686,7 +1790,7 @@ mark {
 .viewport {
   min-width: 0;
   min-height: 0;
-  padding: 0 4px 4px 0;
+  padding: 0 4px 5px 0;
   overflow: auto;
 }
 .panes {
@@ -1717,12 +1821,16 @@ mark {
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  border-radius: 9px;
-  background: var(--bg);
-  box-shadow: 0 0 0 1px var(--line);
+  border-radius: 12px;
+  background: var(--plate);
+  box-shadow:
+    0 0 0 1px var(--plate-rim),
+    0 3px 0 1px var(--plate-lip);
 }
 .pane.active:has(> .layer > .movable) {
-  box-shadow: 0 0 0 1.5px var(--accent);
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 3px 0 1.5px color-mix(in srgb, var(--accent) 55%, #000);
 }
 .pane.active > .layer > .movable {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
@@ -2083,23 +2191,12 @@ mark {
 }
 /* An icon and a detail in the upper corners, and the name below. */
 .keycap {
-  --face: var(--on);
-  --rim: color-mix(in srgb, var(--line) 85%, var(--shade));
-  --lip: color-mix(in srgb, var(--raised) 84%, #000);
-  border: 1px solid var(--rim);
-  border-radius: 14px;
-  background: linear-gradient(color-mix(in srgb, var(--face) 93%, #fff), var(--face));
-  box-shadow:
-    0 6px 0 var(--lip),
-    0 12px 20px #0002;
-  color: var(--text);
-  text-align: left;
+  --depth: 6px;
   display: grid;
   grid-template: auto 1fr / auto minmax(0, 1fr);
   align-items: center;
-  transition:
-    translate 0.09s ease-out,
-    box-shadow 0.09s ease-out;
+  border-radius: 14px;
+  color: var(--text);
 }
 .keycap b {
   grid-column: 1 / -1;
@@ -2109,27 +2206,12 @@ mark {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.keycap:enabled:hover {
-  --face: color-mix(in srgb, var(--on) 93%, var(--shade));
-}
-.keycap:enabled:active,
-.keycap.running,
-.keycap.done {
-  translate: 0 5px;
-  box-shadow: 0 1px 0 var(--lip);
-}
 .step {
-  --face: var(--accent);
-  --rim: color-mix(in srgb, var(--accent) 75%, #fff);
-  --lip: color-mix(in srgb, var(--accent) 55%, #000);
   width: 100%;
   height: 112px;
   padding: 15px 17px;
   color: #fff;
   font-size: 25px;
-}
-.step:enabled:hover {
-  --face: color-mix(in srgb, var(--accent) 92%, #fff);
 }
 .step.done {
   --face: color-mix(in srgb, var(--green) 24%, var(--bg));
@@ -2367,8 +2449,8 @@ mark {
 .clash {
   margin: 8px 12px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 9px;
+  border: 1px solid var(--plate-rim);
+  border-radius: 12px;
 }
 .clash > header,
 .clash-side > small,
@@ -2384,20 +2466,17 @@ mark {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
-  padding: 0 6px 0 12px;
+  min-height: 40px;
+  padding: 0 8px 2px 12px;
 }
 .clash > header strong {
   flex: 1;
 }
 .clash > header button {
-  padding: 4px 9px;
-  border-radius: 6px;
-  color: var(--dim);
+  padding: 3px 9px;
 }
-.clash > header button:is(:hover, [aria-pressed="true"]) {
-  background: var(--hover);
-  color: var(--text);
+.clash > header button[aria-pressed="true"] {
+  color: var(--link);
 }
 .clash-side {
   border-top: 1px solid var(--line);
@@ -2567,7 +2646,7 @@ mark {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 8px 6px;
   margin-top: 9px;
 }
 .about .also > :is(.chosen, button) {
@@ -2576,16 +2655,9 @@ mark {
   gap: 5px;
   height: 24px;
   padding: 0 9px 0 7px;
-  border-radius: 7px;
-  color: var(--dim);
 }
 .about .also > .chosen {
-  background: var(--hover);
-  color: var(--text);
-}
-.about .also > button:hover {
-  background: var(--hover-row);
-  color: var(--text);
+  --face: var(--selected);
 }
 .about small button:hover {
   color: var(--link);
@@ -2699,10 +2771,12 @@ mark {
   max-height: 80vh;
   padding: 18px 20px;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--plate-rim);
+  border-radius: 16px;
+  background: var(--plate);
+  box-shadow:
+    0 5px 0 var(--plate-lip),
+    var(--shadow);
   margin-inline: auto;
 }
 .dialog > * {
@@ -2863,7 +2937,6 @@ mark {
 .dialog.new-branch {
   width: min(480px, calc(100vw - 40px));
   padding: 0;
-  border-radius: 12px;
 }
 .new-branch header {
   display: flex;
@@ -2886,19 +2959,17 @@ mark {
   gap: 0;
 }
 .new-branch form > input {
-  width: 100%;
-  padding: 12px 18px 20px;
-  border: 0;
-  outline: 0;
-  background: none;
-  font-size: 19px;
+  width: calc(100% - 36px);
+  margin: 14px 18px 18px;
+  padding: 9px 12px;
+  font-size: 18px;
   font-weight: 500;
 }
 .new-branch form > input::placeholder {
   font-weight: 400;
 }
 .new-branch form > [role="alert"] {
-  margin: -8px 18px 14px;
+  margin: -8px 18px 16px;
   color: var(--red);
   overflow-wrap: anywhere;
 }
@@ -2952,7 +3023,6 @@ mark {
   max-height: none;
   padding: 0;
   overflow: hidden;
-  border-radius: 12px;
 }
 .prefs nav {
   display: flex;
@@ -2988,7 +3058,7 @@ mark {
   width: 100%;
   height: 30px;
   padding: 0 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   color: var(--dim);
 }
 .prefs [role="tab"]:hover,
@@ -2996,7 +3066,8 @@ mark {
   color: var(--text);
 }
 .prefs [role="tab"][aria-selected="true"] {
-  background: var(--hover);
+  background: var(--picked);
+  box-shadow: var(--picked-edge);
   color: var(--text);
   font-weight: 500;
 }
@@ -3021,9 +3092,10 @@ mark {
 .prefs-list > [role="group"] + [role="group"] {
   margin-top: 8px;
 }
-.prefs nav .quiet {
-  padding: 6px 10px;
-  text-align: left;
+.prefs nav > .plain,
+.restore .plain {
+  align-self: flex-start;
+  margin: 4px 8px 3px 0;
 }
 .restore small {
   display: block;
@@ -3040,6 +3112,10 @@ mark {
   align-items: center;
   justify-content: space-between;
   padding: 14px 14px 10px 24px;
+}
+/* Also when the heading next to it is hidden. */
+.prefs-main header .icon {
+  margin-left: auto;
 }
 .prefs-main h2 {
   margin: 0;
@@ -3077,6 +3153,7 @@ mark {
   overflow: visible;
   border: 0;
   background: none;
+  box-shadow: none;
 }
 .prefs :is(.setting, .manage-row, .manage-head, .theme) {
   margin-inline: -8px;
@@ -3094,9 +3171,10 @@ mark {
 /* Lists of things have a frame, so it is clear where one ends. */
 .prefs .group.framed {
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--tile) 60%, transparent);
+  border: 1px solid var(--well-rim);
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: var(--slot);
 }
 .prefs .framed .manage-row {
   margin-inline: 0;
@@ -3108,9 +3186,10 @@ mark {
 }
 .group {
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--raised);
+  border: 1px solid var(--well-rim);
+  border-radius: 12px;
+  background: var(--well);
+  box-shadow: var(--slot);
 }
 .group > p {
   margin: 0;
@@ -3148,7 +3227,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 11px;
 }
 .manage-head h3 {
   margin: 0;
@@ -3197,7 +3276,7 @@ mark {
   max-width: 150px;
   padding: 0 8px;
   overflow: hidden;
-  border: 1px solid var(--line);
+  background: var(--hover);
   border-radius: 10px;
   color: var(--dim);
   font-size: 12px;
@@ -3243,6 +3322,7 @@ input[type="checkbox"].switch {
   border-radius: 10px;
   appearance: none;
   background: color-mix(in srgb, var(--dim) 45%, transparent);
+  box-shadow: inset 0 1px 2px #0003;
   transition: background 0.15s;
 }
 .switch::after {
@@ -3251,10 +3331,10 @@ input[type="checkbox"].switch {
   top: 2px;
   left: 2px;
   width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  height: 14px;
+  border-radius: 7px;
   background: #fff;
-  box-shadow: 0 1px 2px #0004;
+  box-shadow: 0 2px 0 #b9bfc6;
   transition: transform 0.15s;
 }
 input[type="checkbox"].switch:checked {
@@ -3277,7 +3357,7 @@ input[type="checkbox"].switch:checked {
 .themes label {
   position: relative;
   display: grid;
-  gap: 6px;
+  gap: 9px;
   text-align: center;
 }
 .themes input {
@@ -3288,8 +3368,9 @@ input[type="checkbox"].switch:checked {
   display: flex;
   height: 84px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--rim);
+  border-radius: 10px;
+  box-shadow: 0 var(--depth) 0 var(--lip);
 }
 .themes :checked + .theme-picture {
   border-color: var(--accent);
@@ -3345,7 +3426,7 @@ input[type="checkbox"].switch:checked {
   flex: none;
   padding: 8px 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--well-rim);
   border-radius: 8px;
 }
 .dialog-text {
@@ -3474,9 +3555,6 @@ input[type="checkbox"].switch:checked {
 }
 .segments > div {
   display: flex;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--hover);
 }
 .segments label {
   flex: 1;
@@ -3486,8 +3564,6 @@ input[type="checkbox"].switch:checked {
   text-align: center;
 }
 .segments label:has(:checked) {
-  background: var(--thumb);
-  box-shadow: 0 1px 2px #0002;
   color: var(--text);
 }
 .segments label:has(:focus-visible),
@@ -3504,7 +3580,7 @@ input[type="checkbox"].switch:checked {
 .repo-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 10px 8px;
 }
 .repo-chips label {
   display: flex;
@@ -3512,13 +3588,12 @@ input[type="checkbox"].switch:checked {
   gap: 6px;
   height: 28px;
   padding: 0 10px 0 8px;
-  border-radius: 7px;
-  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--dim);
 }
 .repo-chips label:has(:checked) {
-  background: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  --face: var(--selected);
+  --rim: var(--accent);
+  --lip: var(--accent);
   color: var(--text);
 }
 .repo-chips label:not(:has(:checked)) .avatar {
@@ -3617,13 +3692,22 @@ input[type="checkbox"].switch:checked {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  padding: 3px 0;
+  padding: 4px 0;
   color: var(--dim);
 }
 .shortcuts kbd {
   flex: none;
+  align-self: center;
+  min-width: 24px;
+  padding: 1px 6px;
+  border: 1px solid var(--rim);
+  border-radius: 6px;
+  background: var(--face);
+  box-shadow: 0 2px 0 var(--lip);
   color: var(--text);
   font: inherit;
+  font-size: 12px;
+  text-align: center;
 }
 
 .resize {
@@ -3667,7 +3751,7 @@ input[type="checkbox"].switch:checked {
   display: grid;
   place-items: center;
   border: 2px solid var(--accent);
-  border-radius: 9px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--accent) 18%, transparent);
   pointer-events: none;
 }
@@ -3697,10 +3781,12 @@ input[type="checkbox"].switch:checked {
   max-height: 40%;
   overflow: auto;
   padding: 9px 9px 9px 13px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--bg);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--plate-rim);
+  border-radius: 12px;
+  background: var(--plate);
+  box-shadow:
+    0 3px 0 var(--plate-lip),
+    var(--shadow);
   white-space: pre-wrap;
 }
 .notice span {
@@ -3732,8 +3818,7 @@ input[type="checkbox"].switch:checked {
   color: var(--dim);
 }
 .welcome .primary,
-.sample,
-.sample-button {
+.sample {
   width: 240px;
   height: 34px;
 }
@@ -3741,21 +3826,17 @@ input[type="checkbox"].switch:checked {
   color: var(--dim);
   text-align: center;
 }
-.sample-button {
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  text-align: center;
-}
 .sample-buttons {
   display: flex;
+  margin-bottom: 4px;
   gap: 8px;
 }
 .sample-buttons > button {
   width: 116px;
+  height: 34px;
 }
-.sample:hover,
-.sample-button:hover {
-  background: var(--hover);
+.sample:hover {
+  color: var(--text);
 }
 .welcome [role="alert"] {
   margin: 4px 0 0;
@@ -3983,12 +4064,6 @@ input[type="checkbox"].switch:checked {
 }
 .segment[data-popup-open] .lucide-chevron-down {
   rotate: 180deg;
-}
-.primary,
-.branches {
-  transition:
-    background-color 0.12s,
-    color 0.12s;
 }
 /* Staging holds back commits for a moment. That is too short to turn grey for. */
 .commit .primary:disabled {
