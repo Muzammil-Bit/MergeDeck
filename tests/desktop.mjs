@@ -441,6 +441,41 @@ $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
 $('label[for="setting-signs"]').click();
 await until(() => !$(".pane .code.signs") && settings.signs === false);
+// Only installed fonts are offered, and a chosen one that is missing stays in the list.
+const offers = async (...fonts) => {
+  $("#setting-codeFont").click();
+  await until(() => $$(".picker[data-open] .option").map((row) => row.textContent).join() === fonts.join());
+};
+const chooseFont = async (font) => {
+  byText(".picker[data-open] .option", font).click();
+  await until(() => !$(".picker[data-open]") && $("#setting-codeFont").textContent === font);
+};
+const withFonts = async (...installed) => {
+  Object.defineProperty(window.HTMLSpanElement.prototype, "offsetWidth", {
+    configurable: true,
+    get() {
+      return installed.some((font) => this.style.fontFamily.includes(font)) ? 2 : 1;
+    },
+  });
+  $('[data-tab="tools"]').click();
+  await until(() => !$("#setting-codeFont"));
+  $('[data-tab="diffs"]').click();
+  await until(() => $("#setting-codeFont"));
+};
+const codeFont = () => window.document.documentElement.style.getPropertyValue("--code-font");
+await withFonts("Menlo", "Fira Code");
+const standard = $("#setting-codeFont").textContent;
+assert.match(standard, /^Standard/);
+await offers(standard, "Menlo", "Fira Code");
+await chooseFont("Fira Code");
+assert.equal(settings.codeFont, "Fira Code");
+assert.equal(codeFont(), '"Fira Code"');
+await withFonts("Menlo");
+await offers(standard, "Fira Code", "Menlo");
+await chooseFont(standard);
+assert.equal(settings.codeFont, "");
+assert.equal(codeFont(), "");
+delete window.HTMLSpanElement.prototype.offsetWidth;
 $('[data-tab="tools"]').click();
 await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
 const pick = async (text) => {

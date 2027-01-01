@@ -246,6 +246,8 @@ textarea {
 }
 .select > span {
   flex: 1;
+  /* Fixed, because the names of fonts are drawn in those fonts. */
+  line-height: 17px;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;

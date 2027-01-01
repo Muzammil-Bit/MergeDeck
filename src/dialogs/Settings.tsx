@@ -10,6 +10,7 @@ import { keysOf } from "../data/keys";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
 import Picker from "../ui/Select";
+import { findFonts, fontFamily, foundFonts, standardFont } from "../data/fonts";
 import { homely } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
@@ -286,8 +287,31 @@ function Appearance() {
   );
 }
 
+function Fonts() {
+  const { codeFont } = useSettings();
+  const [found, setFound] = useState(foundFonts);
+  useEffect(() => void findFonts().then(setFound), []);
+  const row = about("codeFont");
+  // Earlier versions took any name, and a font can be removed while it is chosen.
+  const fonts = codeFont && !found.includes(codeFont) ? [codeFont, ...found] : found;
+  return (
+    <Row {...row} picks>
+      <Picker
+        id={row.id}
+        align="end"
+        value={codeFont}
+        options={[
+          { value: "", label: standardFont, font: "var(--mono)" },
+          ...fonts.map((font) => ({ value: font, label: font, font: fontFamily(font) + ", var(--mono)" })),
+        ]}
+        onChange={(codeFont) => setSettings({ codeFont })}
+      />
+    </Row>
+  );
+}
+
 function Diffs() {
-  const { codeFont, colours, signs, tabSize } = useSettings();
+  const { colours, signs, tabSize } = useSettings();
   const k = colours ? "k" : "";
   const f = colours ? "f" : "";
   return (
@@ -305,12 +329,7 @@ function Diffs() {
       </div>
       <Group title="Text">
         <Select name="codeSize" options={sizes} />
-        <Write
-          {...about("codeFont")}
-          placeholder="Standard"
-          value={codeFont}
-          onChange={(codeFont) => setSettings({ codeFont })}
-        />
+        <Fonts />
         <Select name="tabSize" options={tabs} />
         <Switch name="colours" />
       </Group>
