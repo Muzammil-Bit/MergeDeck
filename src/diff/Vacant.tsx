@@ -36,7 +36,7 @@ export default function Vacant({
   const { compare } = repo;
   switch (why) {
     case "clean":
-      return <Clean {...{ repo, act, update, sample }} />;
+      return <Clean {...{ repo, act, sample }} />;
     case "filter":
       return (
         <Empty art="find" title={all ? `No files match in ${repo.name}` : "No files match"} actions={button("Clear filter", () => clear("filter"))}>

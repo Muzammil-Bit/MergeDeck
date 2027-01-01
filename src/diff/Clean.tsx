@@ -1,9 +1,9 @@
-import { Archive, ArrowDown, ArrowDownUp, ArrowUp, Check, CloudUpload, Code, Folder, Globe, LoaderCircle, type LucideIcon, RefreshCw, SquareTerminal } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Check, CloudUpload, Code, Folder, Globe, LoaderCircle, type LucideIcon, RefreshCw, SquareTerminal } from "lucide-react";
 import { keys, showKey } from "../app/commands";
 import { mac, windows } from "../data/platform";
 import { isBusy, plural, tracking, webAddress, working } from "../data/repo";
 import { showDate, useEditorName } from "../data/settings";
-import type { Act, Repo, Update } from "../types";
+import type { Act, Repo } from "../types";
 
 const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
 const hosts: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "dev.azure.com": "Azure" };
@@ -52,7 +52,7 @@ function Count({ behind = 0, ahead = 0 }: { behind?: number; ahead?: number }) {
 }
 
 /** With nothing to commit, the next step is usually to sync, or to go and work on the files. */
-export default function Clean({ repo, act, update, sample }: { repo: Repo; act: Act; update: Update; sample?: boolean }) {
+export default function Clean({ repo, act, sample }: { repo: Repo; act: Act; sample?: boolean }) {
   const editor = useEditorName("Editor");
   const { title, text, step } = describe(repo, act);
   // The app also fetches on its own, and that must not take the words off the key.
@@ -77,8 +77,6 @@ export default function Clean({ repo, act, update, sample }: { repo: Repo; act: 
           tile(SquareTerminal, "Terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo)),
           host && tile(Globe, host, host === "Website" ? "View on the web" : "View on " + host, keys.web, () => act.browse(repo, tracking(repo).published ? { branch: status.branch } : {})),
         ]),
-    status.stashes > 0 &&
-      tile(Archive, status.stashes === 1 ? "1 stash" : `${status.stashes.toLocaleString()} stashes`, "Show stashes", keys.stashes, () => update(repo.id, { tab: "stash", stash: null })),
   ].filter(Boolean);
   return (
     <div className="empty clean" style={{ "--tiles": Math.max(tiles.length, 3) }}>

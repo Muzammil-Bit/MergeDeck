@@ -845,8 +845,8 @@ for (const [status, count, text, asks] of [
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
   else if (!status.stashes) await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
   if (status.stashes) {
-    assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
-    calm.$('.tiles [aria-label="Show stashes"]').click();
+    assert.equal(calm.$(".stash-row").textContent, "2 stashes");
+    calm.$(".stash-row").click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();
