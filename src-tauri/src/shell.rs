@@ -233,10 +233,14 @@ fn spawn(mut command: Command) -> Result<(), String> {
     Ok(())
 }
 
+// Git writes paths with forward slashes, also on Windows.
+fn native(path: &Path) -> PathBuf {
+    path.components().collect()
+}
+
 /// Opens a folder or file. A custom command gets the path in place of "%", or at its end.
 pub fn open(app: &str, target: &Path, terminal: bool) -> Result<(), String> {
-    // Git writes paths with forward slashes, also on Windows.
-    let target = &target.components().collect::<PathBuf>();
+    let target = &native(target);
     let list = if terminal { TERMINALS } else { EDITORS };
     let Some((_, mac, bin)) = list.iter().find(|(name, ..)| *name == app) else {
         let mut words = split(app).into_iter();
@@ -333,6 +337,22 @@ fn split(text: &str) -> Vec<String> {
     words
 }
 
+// Explorer reads its command line in its own way. Without these quotes it opens the Documents
+// folder for paths with spaces and for addresses with a query.
+fn explorer_words(option: &str, target: &str) -> String {
+    format!("{option}\"{}\"", target.replace('"', "%22"))
+}
+
+fn explorer(option: &str, target: &str) -> Command {
+    let words = explorer_words(option, target);
+    let mut command = Command::new("explorer");
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::raw_arg(&mut command, words);
+    #[cfg(not(windows))]
+    command.arg(words);
+    command
+}
+
 /// Shows a file in the Finder or its counterpart.
 pub fn reveal(target: &Path) -> Result<(), String> {
     if !target.exists() {
@@ -343,8 +363,7 @@ pub fn reveal(target: &Path) -> Result<(), String> {
         command = Command::new("open");
         command.arg("-R").arg(target);
     } else if cfg!(windows) {
-        command = Command::new("explorer");
-        command.arg(format!("/select,{}", target.display()));
+        command = explorer("/select,", &native(target).to_string_lossy());
     } else {
         command = Command::new("xdg-open");
         command.arg(target.parent().unwrap_or(target));
@@ -354,10 +373,13 @@ pub fn reveal(target: &Path) -> Result<(), String> {
 
 /// Opens a web address or a file with its usual app.
 pub fn launch(target: &str) -> Result<(), String> {
+    if cfg!(windows) {
+        let file = (!target.contains("://")).then(|| native(Path::new(target)));
+        let file = file.as_ref().map(|path| path.to_string_lossy());
+        return start(explorer("", file.as_deref().unwrap_or(target)));
+    }
     let mut command = if cfg!(target_os = "macos") {
         Command::new("open")
-    } else if cfg!(windows) {
-        Command::new("explorer")
     } else {
         Command::new("xdg-open")
     };
@@ -383,5 +405,13 @@ mod tests {
         assert_eq!(split("\"/a b/c\" --x"), ["/a b/c", "--x"]);
         assert!(split("  ").is_empty());
         assert!(cfg!(windows) || path().is_some_and(|p| p.contains("/bin")));
+    }
+
+    #[test]
+    fn quotes_what_explorer_opens() {
+        let file = explorer_words("/select,", r"C:\my code\a, b.txt");
+        assert_eq!(file, r#"/select,"C:\my code\a, b.txt""#);
+        let page = explorer_words("", "https://git.corp/new?a=1&b=\"2\"");
+        assert_eq!(page, r#""https://git.corp/new?a=1&b=%222%22""#);
     }
 }
