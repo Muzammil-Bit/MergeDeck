@@ -1,4 +1,5 @@
 import { isConflict, isNested, isUndecided, nameOf, plural, problem, syncPlan, tracking, webAddress } from "../data/repo";
+import { trash } from "../data/platform";
 import { getSettings, setAutomaticEditor } from "../data/settings";
 import type { Place, SyncPlan, CommitPlan } from "../data/repo";
 import type { Blocked, Change, Decision, Finish, IgnoreKind, OperationKind, Range, Report, Side, Switch, SyncAction, Tools, Touched, View } from "../data/api";
@@ -331,14 +332,14 @@ export function createActions(ctx: Context) {
           const what = "Discarded changes to " + (names.length === 1 ? nameOf(names[0]) : plural(names.length, "file"));
           offer(
             repo.id,
-            undo || permanent ? what : what + ". The old version is in the Trash.",
+            undo || permanent ? what : `${what}. The old version is in the ${trash}.`,
             undo && (() => git("undoDiscard", { id: repo.id, undo })),
           );
         } catch (e) {
           if (permanent || problem(e).code !== "trash") throw e;
           return {
             title: "Delete them for good?",
-            text: "The files could not be moved to the Trash. Deleting them for good cannot be undone.",
+            text: `The files could not be moved to the ${trash}. Deleting them for good cannot be undone.`,
             confirm: "Delete for good",
             danger: true,
             run: run(true),
@@ -352,7 +353,7 @@ export function createActions(ctx: Context) {
         text: (
           <>
             {names.length > 1 && listOf(names)}
-            <p>{lost ? "Your current version goes to the Trash." : "You can undo this right after. Your current version also goes to the Trash."}</p>
+            <p>{lost ? `Your current version goes to the ${trash}.` : `You can undo this right after. Your current version also goes to the ${trash}.`}</p>
           </>
         ),
         confirm: "Discard changes",
