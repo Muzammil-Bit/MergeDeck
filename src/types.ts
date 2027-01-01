@@ -277,11 +277,14 @@ export interface ViewProps {
   openMenu: OpenMenu;
   commands: CommandMenu[];
   manage: Manage;
+  updates: Updates;
   added: (id: number) => Promise<void>;
   openFolder: (path: string) => Promise<void>;
   statusOf: (id: number) => Status | null;
   close: (next?: Next) => void;
 }
+
+export type Updates = ReturnType<typeof import("./app/updates").useUpdates>;
 
 /** What the settings need to manage everything without changing what is open. */
 export interface Manage {

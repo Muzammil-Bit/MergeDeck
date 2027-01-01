@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isBusy, problem } from "../data/repo";
-import type { Ask, Client, Notify, Repo } from "../types";
+import type { Ask, Client, FormConfig, Notify, Repo } from "../types";
 
 const updateEvery = 4 * 60 * 60 * 1000;
 
@@ -35,21 +35,23 @@ export function useUpdates(client: Client, automatic: boolean, repos: () => Repo
       notify(problem(e).text, true);
     }
   }
-  async function installUpdate() {
+  async function installUpdate(before?: () => Promise<void>) {
     if (repos().some((r) => isBusy(r) || r.switching)) throw "Git is still working. Restart when it is done.";
     setRestarting(true);
     try {
+      await before?.();
       await client.installUpdate!();
     } finally {
       setRestarting(false);
     }
   }
-  function restart() {
+  /** `show` asks the question when something would be lost. `before` saves what is not saved yet. */
+  async function restartWith(show: (config: FormConfig) => void, before?: () => Promise<void>) {
     const names = (list: Repo[]) => list.map((r) => r.name).join(", ");
     const undo = repos().filter((r) => r.undo);
     const amend = repos().filter((r) => r.amend);
-    if (!undo.length && !amend.length) return void installUpdate().catch((e) => notify(problem(e).text, true));
-    ask({
+    if (!undo.length && !amend.length) return installUpdate(before);
+    show({
       title: "Restart to update?",
       text: [
         undo.length && `The last action can no longer be undone afterwards in ${names(undo)}.`,
@@ -57,8 +59,9 @@ export function useUpdates(client: Client, automatic: boolean, repos: () => Repo
       ].filter(Boolean).join(" "),
       confirm: "Restart",
       working: "Restarting…",
-      run: installUpdate,
+      run: () => installUpdate(before),
     });
   }
-  return { newVersion, restarting, restart, checkForUpdate };
+  const restart = () => void restartWith(ask).catch((e) => notify(problem(e).text, true));
+  return { newVersion, restarting, restart, checkForUpdate, findUpdate, restartWith };
 }
