@@ -1,5 +1,7 @@
 // Written by `cargo test` from the types in src-tauri. Do not edit.
 
+export type Back = "soft" | "mixed" | "files";
+
 /**
  * Why one repository cannot follow a branch switch.
  */
@@ -50,7 +52,7 @@ export type Call = { "cmd": "load", "args": Record<symbol, never> }
   | { "cmd": "discard", "args": { id: number, files: Array<string>, permanent: boolean, } }
   | { "cmd": "undoDiscard", "args": { id: number, undo: Undo, } }
   | { "cmd": "storeStash", "args": { id: number, hash: string, title: string, } }
-  | { "cmd": "moveBack", "args": { id: number, from: string, to: string, soft: boolean, } }
+  | { "cmd": "moveBack", "args": { id: number, from: string, to: string, how: Back, } }
   | { "cmd": "ignore", "args": { id: number, file: string, kind: IgnoreKind, } }
   | { "cmd": "commit", "args": { id: number, message: string, expected: Array<string>, options: CommitOptions, } }
   | { "cmd": "undoCommit", "args": { id: number, hash: string, } }
@@ -111,7 +113,11 @@ sub?: boolean,
 /**
  * Places that are still undecided in a file with conflicts. Missing when only a person can tell.
  */
-conflicts?: number, };
+conflicts?: number, 
+/**
+ * The side of a conflict that does not have the file.
+ */
+lacking?: Side, };
 
 export type Check = { name: string, state: CheckState, 
 /**
@@ -344,7 +350,11 @@ base: string, new: string | null, };
 /**
  * Everything the interface shows about a repository without opening it.
  */
-export type Status = { remotes: Array<Remote>, fetched: number | null, operation: Operation | null, last: Last | null, stashes: number, head: string, branch: string, detached: boolean, files: Array<Change>, unborn: boolean, upstream: string | null, ahead: number, behind: number, };
+export type Status = { remotes: Array<Remote>, fetched: number | null, operation: Operation | null, last: Last | null, stashes: number, 
+/**
+ * The remote only has commits that an amend or a rebase replaced here, so a force push is next.
+ */
+rewritten: boolean, head: string, branch: string, detached: boolean, files: Array<Change>, unborn: boolean, upstream: string | null, ahead: number, behind: number, };
 
 export type Switch = { branch: string, create?: boolean, 
 /**

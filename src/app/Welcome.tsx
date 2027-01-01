@@ -9,7 +9,7 @@ import type { Client, Dialogs, ShownView } from "../types";
 
 // Only these can open before there is a repository.
 type View = ShownView<"add" | "clone" | "create">;
-type Opened = View & { key: number; closing?: boolean };
+type Opened = View & { key: number; closing?: boolean; swap?: boolean };
 
 export default function Welcome({
   client,
@@ -28,7 +28,7 @@ export default function Welcome({
   const show = (view: View) =>
     loadDialogs().then((loaded) => {
       setDialogs(loaded);
-      setDialog({ key: performance.now(), ...view });
+      setDialog((now) => ({ key: performance.now(), swap: !!now, ...view }));
     });
   async function add(path: string) {
     try {
@@ -88,10 +88,10 @@ export default function Welcome({
             <span>Open repository</span>
           </button>
           <div className="sample-buttons">
-            <button className="sample-button" onClick={() => show({ name: "clone", props: {} })}>
+            <button className="plain" onClick={() => show({ name: "clone", props: {} })}>
               Clone
             </button>
-            <button className="sample-button" onClick={() => show({ name: "create", props: {} })}>
+            <button className="plain" onClick={() => show({ name: "create", props: {} })}>
               Create
             </button>
           </div>
@@ -102,7 +102,7 @@ export default function Welcome({
       </button>
       {error && <p role="alert">{error}</p>}
       {dialog && dialogs && (
-        <Presence value={{ closing: dialog.closing, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
+        <Presence value={{ closing: dialog.closing, swap: dialog.swap, gone: () => setDialog((now) => (now?.key === dialog.key ? null : now)) }}>
           <Shown key={dialog.key} views={dialogs.views} view={dialog} given={{ client, close, added: onAdded }} />
         </Presence>
       )}

@@ -72,7 +72,9 @@ const roles = (...names: (string | null)[]) => names.map((role) => (role ? { rol
 /** Goes to the search field above the list that is open. */
 export const listKey = "CmdOrCtrl+L";
 /** Shortcuts that are also written next to buttons. */
-export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", pulls: "CmdOrCtrl+Alt+R", stashes: "CmdOrCtrl+Alt+3" };
+export const keys = { editor: "CmdOrCtrl+Shift+A", folder: "CmdOrCtrl+Shift+F", terminal: "Ctrl+`", web: "CmdOrCtrl+Shift+G", pulls: "CmdOrCtrl+Alt+R", stashes: "CmdOrCtrl+3", project: "CmdOrCtrl+T", stash: "CmdOrCtrl+Shift+S" };
+/** Opens one of the first nine repositories. */
+export const repoKey = (place: number | string) => "CmdOrCtrl+Alt+" + place;
 
 // One list of everything the app can do. The menu bar, the shortcuts and the help all read it,
 // so they always agree. `key` is written the way native menus want it.
@@ -93,6 +95,7 @@ export function createCommands(app: App): CommandMenu[] {
   const plan = syncPlan(group);
   const together = commitPlan(group);
   const several = group.length > 1;
+  const rewritten = !all && t.rewritten;
   const blocked = !several || !together.targets.length || (!all && !!repo.amend) || app.wordless || together.targets.some(isBusy);
   const zoom = (factor: number) => setSettings({ zoom: Math.min(2, Math.max(0.6, Math.round(factor * 10) / 10)) });
   const line = null;
@@ -135,13 +138,13 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "View",
       items: [
-        command("changes", "Changes", "CmdOrCtrl+Alt+1", () => showTab("changes")),
-        command("history", "History", "CmdOrCtrl+Alt+2", () => showTab("history")),
+        command("changes", "Changes", "CmdOrCtrl+1", () => showTab("changes")),
+        command("history", "History", "CmdOrCtrl+2", () => showTab("history")),
         command("stashes", "Stashes", keys.stashes, () => showTab("stash"), !status?.stashes),
         command("allRepositories", "All Repositories", "CmdOrCtrl+Alt+0", () => app.setAll(!all), !several, all),
         line,
         command("palette", "Find an Action…", "CmdOrCtrl+K", () => openView("palette")),
-        command("project", "Projects and Repositories…", "CmdOrCtrl+P", () => setMenu((m) => (m?.name === "project" ? null : { name: "project" }))),
+        command("project", "Projects and Repositories…", keys.project, () => setMenu((m) => (m?.name === "project" ? null : { name: "project" }))),
         command("branches", "Branches…", "CmdOrCtrl+B", () => setMenu((m) => (m?.name === "branch" ? null : { name: "branch" }))),
         command("summary", "Go to Summary", "CmdOrCtrl+G", app.focusSummary),
         line,
@@ -158,16 +161,16 @@ export function createCommands(app: App): CommandMenu[] {
     {
       text: "Repository",
       items: [
-        command("push", t.published || !t.canSync ? "Push" : "Publish Branch", "CmdOrCtrl+Shift+P", () => (all ? act.syncAll(group, "push") : act.sync([repo], t.published ? "push" : "publish")), all ? !plan.push.length : locked || !t.canSync),
-        command("pull", "Pull", "CmdOrCtrl+Shift+L", () => (all ? act.syncAll(group, "pull") : t.ahead && t.behind ? act.integrate(repo) : act.sync([repo], "pull")), all ? !plan.pull.length : locked || !t.canSync),
+        command("push", rewritten ? "Force Push…" : t.published || !t.canSync ? "Push" : "Publish Branch", "CmdOrCtrl+P", () => (all ? act.syncAll(group, "push") : rewritten ? act.force(repo) : act.sync([repo], t.published ? "push" : "publish")), all ? !plan.push.length : locked || !t.canSync),
+        command("pull", "Pull", "CmdOrCtrl+Shift+P", () => (all ? act.syncAll(group, "pull") : act.sync([repo], "pull")), all ? !plan.pull.length : locked || !t.canSync),
         command("fetch", group.length > 1 ? "Fetch All" : "Fetch", "CmdOrCtrl+Shift+T", () => act.sync(group, "fetch"), !group.some((r) => tracking(r).remote)),
         command("pushAll", "Push All", "CmdOrCtrl+Alt+P", () => act.syncAll(group, "push"), !several || !plan.push.length),
         command("pullAll", "Pull All", "CmdOrCtrl+Alt+L", () => act.syncAll(group, "pull"), !several || !plan.pull.length),
         command("force", "Force Push…", null, () => act.force(repo), locked || !t.published),
         line,
-        command("discardAll", "Discard All Changes", "CmdOrCtrl+Shift+Backspace", () => act.discard(repo, files), locked || !files.length),
-        command("undoLast", "Undo Last Discard or Reset", null, () => repo.undo?.(), locked || !repo.undo),
-        real(command("stashAll", "Stash All Changes…", "CmdOrCtrl+Shift+H", () => act.stash(repo), busy || !files.length || status?.unborn)),
+        command("discardAll", settings.silent.discard ? "Discard All Changes" : "Discard All Changes…", "CmdOrCtrl+Shift+Backspace", () => act.discard(repo, files), locked || !files.length),
+        command("undoLast", "Undo Last Action", null, () => repo.undo?.(), locked || !repo.undo),
+        real(command("stashAll", "Stash All Changes…", keys.stash, () => act.stash(repo), busy || !files.length || status?.unborn)),
         line,
         real(command("web", "View on the Web", keys.web, () => act.browse(repo, branch && t.published ? { branch: status.branch } : {}), !webAddress(repo))),
         real(command("terminal", "Open in Terminal", keys.terminal, () => act.openTerminal(repo))),
@@ -189,11 +192,11 @@ export function createCommands(app: App): CommandMenu[] {
         line,
         real(command("update", "Update from Default Branch…", "CmdOrCtrl+Shift+U", () => act.updateFromMain(repo), busy || !branch)),
         real(command("pulls", "Pull Requests…", keys.pulls, () => openView("pulls"), !group.some(hostOf))),
-        real(command("newPull", "New Pull Request…", null, () => openView("newPull", { repo }), busy || !branch || !hostOf(repo))),
+        real(command("newPull", "New Pull Request…", "CmdOrCtrl+R", () => openView("newPull", { repo }), busy || !branch || !hostOf(repo))),
         line,
         real(command("compare", "Compare with a Branch…", "CmdOrCtrl+Shift+B", () => pickBranch("compare"), !status || status.unborn)),
         real(command("merge", "Merge into Current Branch…", "CmdOrCtrl+Shift+M", () => pickBranch("merge"), busy || !branch)),
-        real(command("squash", "Squash and Merge into Current Branch…", "CmdOrCtrl+Shift+K", () => pickBranch("squash"), busy || !branch)),
+        real(command("squash", "Squash and Merge into Current Branch…", "CmdOrCtrl+Shift+H", () => pickBranch("squash"), busy || !branch)),
         real(command("rebase", "Rebase Current Branch…", "CmdOrCtrl+Shift+E", () => pickBranch("rebase"), busy || !branch)),
       ],
     },
@@ -206,7 +209,7 @@ export function createCommands(app: App): CommandMenu[] {
         real(command("emptyCommit", "Empty Commit…", null, () => act.emptyCommit(repo), busy || (!repo.assumed && files.some((f) => f.staged)))),
         command("undoCommit", "Undo Last Commit", "CmdOrCtrl+Shift+Z", () => act.undoCommit(repo), busy || !status?.last),
         line,
-        command("discardFile", "Discard Selected File", null, () => act.discard(repo, [selected!]), locked || !selected),
+        command("discardFile", settings.silent.discard ? "Discard Selected File" : "Discard Selected File…", null, () => act.discard(repo, [selected!]), locked || !selected),
         real({ ...command("openFile", `Open Selected File in ${editor}`, null, () => act.openEditor(repo, selected!.name), !selected), also: "editor" }),
       ],
     },

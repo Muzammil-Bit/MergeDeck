@@ -12,7 +12,7 @@ use crate::{
     log,
     repositories::{self, Project, Repositories},
     setup, shell, signin, task,
-    undo::{self, Undo},
+    undo::{self, Back, Undo},
 };
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -142,7 +142,7 @@ pub enum Call {
         id: usize,
         from: String,
         to: String,
-        soft: bool,
+        how: Back,
     },
     Ignore {
         id: usize,
@@ -383,6 +383,8 @@ pub struct Overview {
     operation: Option<Operation>,
     last: Option<history::Last>,
     stashes: usize,
+    /// The remote only has commits that an amend or a rebase replaced here, so a force push is next.
+    rewritten: bool,
 }
 
 fn overview(root: &std::path::Path) -> R<Overview> {
@@ -393,6 +395,7 @@ fn overview(root: &std::path::Path) -> R<Overview> {
         conflict::count(root, &mut snapshot.files);
         let stashes = std::fs::read(git::dirs(root).1.join("logs/refs/stash"));
         Ok(Overview {
+            rewritten: branches::rewritten(root, &snapshot),
             snapshot,
             remotes: remotes.join().unwrap()?,
             fetched: setup::last_fetch(root),
@@ -507,7 +510,7 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         } => json(undo::discard(&at(id)?, &files, permanent)?),
         Call::UndoDiscard { id, undo } => json(undo::undo(&at(id)?, &undo)?),
         Call::StoreStash { id, hash, title } => json(undo::store_stash(&at(id)?, &hash, &title)?),
-        Call::MoveBack { id, from, to, soft } => json(undo::move_back(&at(id)?, &from, &to, soft)?),
+        Call::MoveBack { id, from, to, how } => json(undo::move_back(&at(id)?, &from, &to, how)?),
         Call::Ignore { id, file, kind } => json(changes::ignore(&at(id)?, &file, kind)?),
         Call::Commit {
             id,

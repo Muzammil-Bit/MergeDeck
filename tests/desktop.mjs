@@ -29,6 +29,7 @@ const statusOf = (branch, files = [], more = {}) => ({
   detached: false,
   files,
   unborn: false,
+  rewritten: false,
   upstream: "origin/" + branch,
   ahead: 0,
   behind: 0,
@@ -242,7 +243,16 @@ await until(() => !$(".palette"));
 press("b", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".popup .option", "topic/search").click();
-await until(() => segment() === "topic/search" && !$(".popup"));
+// Uncommitted changes can stay on this branch, which comes first, or come along.
+const bring = async () => {
+  await until(() => $(".dialog .choice"));
+  assert.match($(".dialog .choice label").textContent, /^Leave my changes on /);
+  assert.ok($(".dialog .choice input").checked);
+  $$(".dialog .choice input")[1].click();
+  $(".dialog .primary").click();
+};
+await bring();
+await until(() => segment() === "topic/search" && !$(".popup") && !$(".dialog"));
 assert.deepEqual(plain(last("switch")), {
   ids: [0],
   to: { branch: "topic/search", create: false, base: null, stash: false },
@@ -255,6 +265,7 @@ await until(() => !$('.branch-name[aria-busy="true"]'));
 press("b", { metaKey: true });
 await until(() => byText(".popup .option", "trunk"));
 byText(".popup .option", "trunk").click();
+await bring();
 await until(() => segment() === "trunk" && !$(".popup"));
 assert.match($(".branch-name").title, /Switching branch…/);
 assert.ok($(".branch-name .spin"));
@@ -441,6 +452,41 @@ $('[data-tab="diffs"]').click();
 await until(() => $("#setting-signs"));
 $('label[for="setting-signs"]').click();
 await until(() => !$(".pane .code.signs") && settings.signs === false);
+// Only installed fonts are offered, and a chosen one that is missing stays in the list.
+const offers = async (...fonts) => {
+  $("#setting-codeFont").click();
+  await until(() => $$(".picker[data-open] .option").map((row) => row.textContent).join() === fonts.join());
+};
+const chooseFont = async (font) => {
+  byText(".picker[data-open] .option", font).click();
+  await until(() => !$(".picker[data-open]") && $("#setting-codeFont").textContent === font);
+};
+const withFonts = async (...installed) => {
+  Object.defineProperty(window.HTMLSpanElement.prototype, "offsetWidth", {
+    configurable: true,
+    get() {
+      return installed.some((font) => this.style.fontFamily.includes(font)) ? 2 : 1;
+    },
+  });
+  $('[data-tab="tools"]').click();
+  await until(() => !$("#setting-codeFont"));
+  $('[data-tab="diffs"]').click();
+  await until(() => $("#setting-codeFont"));
+};
+const codeFont = () => window.document.documentElement.style.getPropertyValue("--code-font");
+await withFonts("Menlo", "Fira Code");
+const standard = $("#setting-codeFont").textContent;
+assert.match(standard, /^Standard/);
+await offers(standard, "Menlo", "Fira Code");
+await chooseFont("Fira Code");
+assert.equal(settings.codeFont, "Fira Code");
+assert.equal(codeFont(), '"Fira Code"');
+await withFonts("Menlo");
+await offers(standard, "Fira Code", "Menlo");
+await chooseFont(standard);
+assert.equal(settings.codeFont, "");
+assert.equal(codeFont(), "");
+delete window.HTMLSpanElement.prototype.offsetWidth;
 $('[data-tab="tools"]').click();
 await until(() => /Automatic \(Zed\)/.test($("#setting-editor")?.textContent));
 const pick = async (text) => {
@@ -538,7 +584,7 @@ await until(() => $(".prefs"));
 type($('[aria-label="Search settings"]'), "commit");
 await until(() => $(".hit-page").textContent === "Commits");
 finding = $('[aria-label="Search settings"]');
-type(finding, "stash");
+type(finding, "bring local");
 await until(() => $$(".hit").length === 1);
 press("Enter", {}, finding);
 await until(() => $(".target #setting-switching") && window.document.activeElement.id === "setting-switching");
@@ -555,8 +601,8 @@ press("Escape", {}, finding);
 await until(() => finding.value === "" && $("[data-tab]"));
 assert.ok($(".prefs"));
 byText(".prefs button", "Restore defaults").click();
-await until(() => $(".restore .link"));
-$(".restore .link").click();
+await until(() => $(".restore .plain"));
+$(".restore .plain").click();
 await until(() => settings.signs);
 $('[aria-label="Close settings"]').click();
 await until(() => !$(".prefs"));
@@ -576,7 +622,7 @@ assert.match($(".adding .option").textContent, /OneAdded/);
 await find("/src/two", "Two");
 await until(() => $(".project b").textContent === "Two" && !$(".dialog"));
 await until(() => count("unwatch") === 1);
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".menu-foot button", "Add").click();
 await until(() => byText('[role="menuitem"]', "New project"));
@@ -614,23 +660,18 @@ await until(() => byText(".scope [aria-selected='true']", "One"));
 byText(".scope button", "All repositories").click();
 await until(() => byText(".popup .option", "topic/search")?.querySelectorAll(".which .avatar").length === 2);
 byText(".popup .option", "topic/search").click();
-await until(() => $('.notice[role="alert"]'));
-assert.match($(".notice").textContent, /No branches were switched.\s*Two: Uncommitted/);
-assert.equal(byText(".notice .link", "Stash changes and switch"), undefined);
+await bring();
+await until(() => $('.dialog [role="alert"]'));
+assert.match($('.dialog [role="alert"]').textContent, /No branches were switched.\s*Two: Uncommitted/);
 assert.deepEqual([branch(0), branch(1)], ["external-change", "side"]);
-// Local changes in the way can be put aside from the message.
-refuse = [{ id: 1, reason: "Uncommitted changes would be overwritten.", dirty: true }];
-press("b", { metaKey: true });
-await until(() => byText(".scope button", "All repositories"));
-byText(".scope button", "All repositories").click();
-await until(() => byText(".popup .option", "topic/search"));
-byText(".popup .option", "topic/search").click();
-await until(() => byText(".notice .link", "Stash changes and switch"));
+// The question is still open, so the changes can stay behind instead.
 refuse = null;
-byText(".notice .link", "Stash changes and switch").click();
+$(".dialog .choice input").click();
+await until(() => $(".dialog .choice input").checked && $(".dialog .primary:enabled"));
+$(".dialog .primary").click();
 await until(() => last("switch").to.stash);
 await until(() => branch(0) === "topic/search" && branch(1) === "topic/search");
-await until(() => !$(".popup"));
+await until(() => !$(".popup") && !$(".dialog"));
 
 // The session is remembered.
 await until(() => window.localStorage.getItem("relay.session.v2")?.includes('"project":0'));
@@ -638,7 +679,7 @@ const session = window.localStorage.getItem("relay.session.v2");
 const savedProjects = plain(projects);
 
 // The settings manage every project and repository, and none of it changes what is open.
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 byText(".menu-foot button", "Manage").click();
 await until(() => $$(".manage-row").length === 3);
@@ -816,54 +857,81 @@ assert.equal(back.w.document.documentElement.dataset.theme, "dark");
 await back.until(() => /Can't read repository/.test(back.$("[data-repo]").textContent));
 assert.match(back.$(".pane").textContent, /Can’t read.*Folder is gone/);
 assert.ok(back.byText(".pane .empty button", "Locate the folder…"));
-back.press("2", { metaKey: true });
-await back.until(() => /Everything in Second is committed/.test(back.$(".pane").textContent));
-await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
+back.press("2", { metaKey: true, altKey: true, code: "Digit2" });
+await back.until(() => back.$(".pane").getAttribute("aria-label") === "Second" && /Nothing to commit/.test(back.$(".pane").textContent));
+await gaps.until(() => gaps.$(".pane")?.textContent.includes("Nothing to commit"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
 // With nothing to commit there is still somewhere to go, but nothing that needs a remote.
 assert.deepEqual(gaps.$$(".tiles button").map((button) => button.ariaLabel).slice(2), ["Open in Terminal"]);
-assert.equal(gaps.$(".now button"), null);
+assert.equal(gaps.$(".now button:enabled"), null);
 gaps.$$(".tiles button")[1].click();
 await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
-// The most useful step comes first: combine, pull, push or publish.
+// The most useful step comes first: replace, combine, pull, push or publish.
 const github = { remotes: [{ name: "origin", url: "https://github.com/a/b.git" }], upstream: "origin/trunk" };
-for (const [status, title, text, asks] of [
-  [{ ahead: 2, behind: 3 }, "3 to pull, 2 to push", "Pull and combine…"],
-  [{ behind: 3 }, "3 commits to pull", "Pull", "pull"],
-  [{ ahead: 1 }, "1 commit to push", "Push", "push"],
-  [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
-  [{ stashes: 2 }, "Up to date", "Fetch", "fetch"],
+for (const [status, count, text, asks] of [
+  [{ ahead: 2, behind: 3, rewritten: true }, "2 commits", "Force push…"],
+  [{ ahead: 2, behind: 3 }, "32", "Pull", "pull"],
+  [{ behind: 3 }, "3 commits", "Pull", "pull"],
+  [{ ahead: 1 }, "1 commit", "Push", "push"],
+  [{ upstream: null }, "", "Publish branch", "publish"],
+  [{ stashes: 2 }, "", "Up to date"],
 ]) {
-  const waiting = Array.from({ length: status.behind ?? status.ahead ?? 5 }, (_, i) => ({ hash: hashOf(i), title: "Waiting " + i, time: 1700000000, author: "Sam", email: "", parents: 1, tags: [] }));
-  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status }, answers: { history: () => ({ commits: waiting, local: [], more: false }) } });
-  await calm.until(() => calm.$(".now h2")?.textContent === title);
-  assert.equal(calm.$(".now button").textContent, text);
-  // It names the commits, unless both sides have some.
-  if ((status.ahead ?? 0) !== (status.behind ?? 0) && !(status.ahead && status.behind)) {
-    await calm.until(() => calm.$$(".waiting li").filter((li) => /Waiting/.test(li.textContent)).length === waiting.length);
-    const { tip, without } = calm.heard.find(([cmd]) => cmd === "history")[1];
-    assert.deepEqual([tip, without], status.behind ? ["refs/remotes/origin/trunk", "HEAD"] : ["HEAD", "refs/remotes/origin/trunk"]);
-  }
+  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status } });
+  await calm.until(() => calm.$(".now b")?.textContent === text);
+  assert.equal(calm.$(".now small").textContent, count);
+  assert.equal(calm.$(".now h2"), null, "The key says it all");
+  assert.equal(!calm.$(".now button").disabled, text !== "Up to date");
   assert.ok(calm.$('.tiles [aria-label="View on GitHub"]'));
   const before = calm.heard.length;
-  calm.$(".now button").click();
+  calm.$(".now button:enabled")?.click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
-  else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
-  if (asks === "fetch") {
-    // The answer stays, and asking again has to wait.
-    await calm.until(() => /Checked just now/.test(calm.$(".now").textContent));
-    assert.equal(calm.$(".now button"), null);
-    assert.equal(calm.$(".sync b").textContent, "Up to date");
-  }
+  else if (!status.stashes) await calm.until(() => /Force push to origin.trunk/.test(calm.$('[role="dialog"]')?.textContent));
   if (status.stashes) {
-    // With nothing waiting it shows the latest commits, and asks for them once.
-    await calm.until(() => calm.$$(".waiting li").map((li) => li.querySelector("span:not(.person)")?.textContent).join() === "Waiting 0,Waiting 1,Waiting 2");
-    assert.equal(calm.heard.filter(([cmd]) => cmd === "history").length, 1);
-    assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
-    calm.$('.tiles [aria-label="Show stashes"]').click();
+    assert.equal(calm.$(".stash-row").textContent, "2 stashes");
+    calm.$(".stash-row").click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
   }
   calm.w.close();
+}
+// A pull that local changes stop puts them aside first, once somebody agrees.
+{
+  const files = [{ name: "a.txt", code: "M", staged: false, unstaged: true }];
+  const done = [];
+  const answers = {
+    sync({ action }) {
+      if (action !== "pull") return;
+      done.push("pull");
+      if (!done.includes("stash")) throw "[dirty] Your local changes to a.txt would be overwritten by merge.";
+    },
+    stash: () => void done.push("stash"),
+  };
+  const held = await reopen(null, ["/src/One"], [], { answers, status: { ...github, behind: 1, files } });
+  await held.until(() => held.byText(".sync button:enabled", "Pull"));
+  held.byText(".sync button", "Pull").click();
+  await held.until(() => /Stash your changes first/.test(held.$('[role="dialog"]')?.textContent));
+  assert.deepEqual(done, ["pull"]);
+  held.$('[role="dialog"] .primary').click();
+  await held.until(() => done.length === 3);
+  assert.deepEqual(done, ["pull", "stash", "pull"]);
+  held.w.close();
+}
+// Without the question, local changes that are in the way can be put aside from the message.
+{
+  const files = [{ name: "a.txt", code: "M", staged: false, unstaged: true }];
+  const answers = {
+    branches: () => ({ main: "trunk", list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }] }),
+    switch: ({ to }) => (to.stash ? [] : [{ id: 0, reason: "Uncommitted changes would be overwritten.", dirty: true }]),
+  };
+  const mover = await reopen(null, ["/src/One"], [], { answers, settings: { switching: "bring" }, status: { files } });
+  await mover.until(() => mover.$(".segment.branch-name"));
+  mover.$(".segment.branch-name").click();
+  await mover.until(() => mover.byText(".popup .option", "topic"));
+  mover.byText(".popup .option", "topic").click();
+  await mover.until(() => mover.byText(".notice button", "Stash changes and switch"));
+  assert.match(mover.$(".notice").textContent, /Could not switch to topic/);
+  mover.byText(".notice button", "Stash changes and switch").click();
+  await mover.until(() => mover.heard.some(([cmd, args]) => cmd === "switch" && args.to.stash));
+  mover.w.close();
 }
 // A look at the remote that failed must not pass for good news.
 {
@@ -872,15 +940,34 @@ for (const [status, title, text, asks] of [
     if (down) throw "[auth] Authentication failed";
   };
   const blind = await reopen(null, ["/src/One"], [], { status: github, answers: { sync } });
-  await blind.until(() => blind.$(".now h2")?.textContent === "Up to date");
-  blind.$(".now button").click();
-  await blind.until(() => blind.$(".now h2").textContent === "Could not look for new commits");
+  await blind.until(() => blind.$(".now b")?.textContent === "Up to date");
+  blind.press("t", { metaKey: true, shiftKey: true });
+  await blind.until(() => blind.$(".now h2")?.textContent === "Could not look for new commits");
   assert.match(blind.$(".now").textContent, /origin did not accept your sign-in/);
   assert.equal(blind.$(".sync b").textContent, "Fetch failed");
   down = false;
+  await blind.until(() => blind.$(".now button:enabled b")?.textContent === "Try again");
   blind.$(".now button").click();
-  await blind.until(() => blind.$(".now h2").textContent === "Up to date");
+  await blind.until(() => blind.$(".now b").textContent === "Up to date");
   blind.w.close();
+}
+// The list names the branch of every repository, what there is to pull, and where nobody could look.
+{
+  const status = ({ id }) =>
+    id === 1 ? statusOf("trunk", [], { behind: 3 }) : statusOf("", [], { branch: null, detached: true, operation: conflicts.operation });
+  const sync = ({ id }) => {
+    if (id === 1) throw "[auth] Authentication failed";
+  };
+  const list = await reopen(null, ["/src/One", "/src/Two"], [{ id: 0, name: "Pair", repos: [0, 1] }], { answers: { status, sync } });
+  const texts = (selector) => list.$$(selector).map((el) => el.textContent);
+  await list.until(() => texts(".repo .branch").join() === "2 branches,topic,trunk");
+  assert.deepEqual(texts(".repo .to-pull"), ["3", "3"], "The project and the repository both say it");
+  assert.equal(list.$(".repo .missed"), null);
+  list.press("t", { metaKey: true, shiftKey: true });
+  await list.until(() => list.$('[data-repo="1"] .missed'));
+  assert.match(list.$(".repo .missed").title, /origin did not accept your sign-in/);
+  assert.equal(list.$('[data-repo="0"] .missed'), null);
+  list.w.close();
 }
 // Git asks for a name and a password in one dialog, and says when the server refused them.
 {
@@ -1088,6 +1175,9 @@ for (const [status, title, text, asks] of [
   assert.ok(!button().disabled, "It can be tried again");
   // Undoing a discard only works until the restart.
   await choose("Discard All Changes");
+  await app.until(() => app.byText('[role="dialog"] button:enabled', "Discard changes"));
+  assert.ok(!app.heard.some(([cmd]) => cmd === "discard"), "It asks first");
+  app.byText('[role="dialog"] button', "Discard changes").click();
   await notice("Undo");
   button().click();
   await app.until(() => /no longer be undone.*One/.test(app.$('[role="dialog"]')?.textContent));
@@ -1148,21 +1238,25 @@ assert.deepEqual(plain(resolved), { id: 0, file: "a.txt", tag: "c1", choices: ["
 stuck.byText(".notice button", "Undo").click();
 await stuck.until(() => stuck.heard.some(([cmd]) => cmd === "reopen"));
 // Merging starts in the branch menu, stops at the conflicts and ends once every file is decided.
-const merging = { files: [], operation: null };
+const merging = { files: [], operation: null, head: "f".repeat(40) };
 const conflicted = (name, conflicts) => ({ name, code: "Conflict", staged: false, unstaged: true, conflicts });
 const join = await reopen(null, ["/src/One"], [], {
   answers: {
     branches: () => ({ main: "trunk", list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }] }),
     compare: () => ({ hash: "", ahead: 1, behind: 2, conflicts: ["b.txt", "c.bin"] }),
-    status: () => statusOf("trunk", merging.files, { upstream: null, remotes: [], operation: merging.operation }),
+    status: () => statusOf("trunk", merging.files, { upstream: null, remotes: [], operation: merging.operation, head: merging.head }),
     merge() {
       merging.files = [{ name: "a.txt", code: "M", staged: true, unstaged: false }, conflicted("b.txt", 2), conflicted("c.bin")];
       merging.operation = { kind: "merge", name: "Merge branch 'topic' into trunk", branch: null, step: 0, total: 0 };
     },
     resolve: () => void merging.files.pop(),
+    finish() {
+      Object.assign(merging, { files: [], operation: null, head: "e".repeat(40) });
+      return "f".repeat(40);
+    },
   },
 });
-await join.until(() => /Everything in One/.test(join.$(".pane")?.textContent));
+await join.until(() => /Nothing to commit/.test(join.$(".pane")?.textContent));
 // The same menu creates a branch.
 join.$(".segment.branch-name").click();
 await join.until(() => join.byText(".menu-foot .option", "New branch…"));
@@ -1202,6 +1296,11 @@ join.byText(".pane .conflict button", "Use topic").click();
 await join.until(() => finishMerge() && !finishMerge().disabled);
 finishMerge().click();
 await join.until(() => join.heard.some(([cmd, args]) => cmd === "finish" && args.action === "continue"));
+// What was before the merge is one click away.
+await join.until(() => /Committed the merge/.test(join.$(".notice:not(.leaving)")?.textContent));
+join.byText(".notice:not(.leaving) button", "Undo").click();
+await join.until(() => join.heard.some(([cmd]) => cmd === "moveBack"));
+assert.deepEqual(plain(join.heard.find(([cmd]) => cmd === "moveBack")[1]), { id: 0, from: "e".repeat(40), to: "f".repeat(40), how: "files" });
 // Reverting and moving commits can stop at a conflict too. That leads to it instead of staying in the history.
 for (const [cmd, item, kind] of [["revert", "Revert changes", "revert"], ["rewrite", "Move down", "rebase"]]) {
   const now = { files: [], operation: null };
@@ -1212,18 +1311,22 @@ for (const [cmd, item, kind] of [["revert", "Revert changes", "revert"], ["rewri
       history: () => ({ commits, local: ["abc0", "abc1"], more: false }),
       details: () => ({ files: [], message: "Newer work", committer: "A", email: "", time: 1 }),
       [cmd]() {
-        now.files = [conflicted("b.txt", 1)];
+        now.files = [{ ...conflicted("b.txt"), lacking: "theirs" }];
         now.operation = { kind, name: "Newer work", branch: null, step: 0, total: 0 };
       },
     },
   });
-  await past.until(() => /Everything in One/.test(past.$(".pane")?.textContent));
+  await past.until(() => /Nothing to commit/.test(past.$(".pane")?.textContent));
   past.byText(".tabs button", "History").click();
   await past.until(() => past.$$(".entry").length === 2);
   past.$(".entry").dispatchEvent(new past.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   await past.until(() => past.byText('[role="menuitem"]', item));
   past.byText('[role="menuitem"]', item).click();
   await past.until(() => past.$(".operation") && past.$(".file.on")?.textContent.includes("b.txt"));
+  // One side deleted the file, so the choice is whether it stays.
+  await past.until(() => /This file does not exist on/.test(past.$(".pane .conflict")?.textContent));
+  past.byText(".pane .conflict button", "Leave the file out").click();
+  await past.until(() => past.heard.some(([cmd, args]) => cmd === "resolve" && args.side === "theirs"));
   past.w.close();
 }
 // When the branches can't be read, merging and deleting say so.
@@ -1241,7 +1344,7 @@ const lost = await reopen(null, ["/src/One"], [], {
     config: () => ({ ...saved, global: saved.person, lfs: { installed: false, patterns: [] } }),
   },
 });
-await lost.until(() => /Everything in One/.test(lost.$(".pane")?.textContent));
+await lost.until(() => /Nothing to commit/.test(lost.$(".pane")?.textContent));
 const refused = () => /Cannot read the branches/.test(lost.$(".notice:not(.leaving)")?.textContent);
 const topicMenu = async (text) => {
   lost.$(".segment.branch-name").click();

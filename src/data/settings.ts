@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { SavedSettings } from "./api";
+import { fontFamily } from "./fonts";
 
 /** The look of a repository: a picture from inside of it, or an icon in a colour. */
 export interface AvatarChoice {
@@ -50,7 +51,7 @@ export const defaults: Settings = {
   theme: "system",
   dates: "relative",
   // What happens to local changes on a branch switch: bring, stash or ask.
-  switching: "bring",
+  switching: "ask",
   // Minutes between two looks at the remotes. Zero never looks.
   fetchEvery: 10,
   // Ask GitHub for the profile pictures of commit authors.
@@ -87,8 +88,8 @@ function applyLook(s: Settings) {
   root.style.setProperty("--zoom", String(s.zoom));
   root.style.setProperty("--code-size", s.codeSize + "px");
   root.style.setProperty("--code-row", rowHeight(s) + "px");
-  const font = s.codeFont.replace(/["\\;{}]/g, "").trim();
-  if (font) root.style.setProperty("--code-font", `"${font}"`);
+  const font = fontFamily(s.codeFont);
+  if (font) root.style.setProperty("--code-font", font);
   else root.style.removeProperty("--code-font");
 }
 

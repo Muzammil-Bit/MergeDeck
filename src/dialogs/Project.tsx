@@ -20,7 +20,7 @@ export const projectRemoval = (manage: Manage, project: Project): FormConfig => 
 });
 
 type Next = ShownView<"add" | "clone" | "create">;
-type Opened = Next & { key: number; closing?: boolean };
+type Opened = Next & { key: number; closing?: boolean; swap?: boolean };
 
 // Creates or edits a project. Repositories that Merge Deck does not know yet can be added on the way.
 export default function ProjectView({
@@ -62,7 +62,7 @@ export default function ProjectView({
   }
   const show = (next: Next) => {
     setErrors([]);
-    setOver({ key: performance.now(), ...next });
+    setOver((now) => ({ key: performance.now(), swap: !!now, ...next }));
   };
 
   async function addFolders(paths: string[]) {
@@ -187,7 +187,7 @@ export default function ProjectView({
       </form>
       {/* Outside of the form, because React hands its submit on to every form around it. */}
       {over && manage.dialogs && (
-        <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
+        <Presence value={{ over: true, closing: over.closing, swap: over.swap, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
           <Shown key={over.key} views={manage.dialogs.views} view={over} given={{ client, added, manage, close: closeOver }} />
         </Presence>
       )}

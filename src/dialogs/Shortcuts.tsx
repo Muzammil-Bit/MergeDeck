@@ -1,10 +1,10 @@
 import { Frame } from "./Dialog";
-import { flat, showKey } from "../app/commands";
+import { flat, repoKey, showKey } from "../app/commands";
 import type { ViewProps } from "../types";
 
 export default function Shortcuts({ commands, close }: Pick<ViewProps, "commands" | "close">) {
   const more = [
-    ["Open the first to ninth repository", "CmdOrCtrl+1–9"],
+    ["Open the first to ninth repository", repoKey("1–9")],
     ["Commit from the summary", "CmdOrCtrl+Enter"],
     ["Include the selected files", "Space"],
     ["Discard the selected files", "CmdOrCtrl+Backspace"],

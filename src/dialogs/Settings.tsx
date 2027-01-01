@@ -5,10 +5,12 @@ import Projects from "./Projects";
 import { useSaving } from "./saving";
 import Shown from "./Shown";
 import { Target, useTarget } from "./target";
+import { icons } from "../app/icons";
 import { keysOf } from "../data/keys";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
 import Picker from "../ui/Select";
+import { findFonts, fontFamily, foundFonts, standardFont } from "../data/fonts";
 import { homely } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
 import type { Identity } from "../data/api";
@@ -84,9 +86,12 @@ const catalog = {
     hint: "From GitHub, when you restart",
     words: "updates version upgrade privacy merge deck",
   },
-  // Which actions ask first. What can be taken back with "Undo" never asks. After "ask-" comes the `remember` name of the question.
+  // Which actions ask first. After "ask-" comes the `remember` name of the question.
+  "ask-discard": { tab: "confirmations", label: "Discarding changes", words: "ask before confirm delete trash" },
+  "ask-dropStash": { tab: "confirmations", label: "Discarding a stash", words: "ask before confirm delete" },
+  "ask-undoCommit": { tab: "confirmations", label: "Undoing a commit with other changes", words: "ask before confirm" },
   "ask-force": { tab: "confirmations", label: "Force pushing", words: "ask before confirm" },
-  "ask-reset": { tab: "confirmations", label: "Resetting pushed commits", words: "ask before confirm" },
+  "ask-reset": { tab: "confirmations", label: "Resetting with changes or pushed commits", words: "ask before confirm" },
   "ask-rewrite": { tab: "confirmations", label: "Reordering pushed commits", words: "ask before confirm squash rebase" },
   "ask-amendPushed": { tab: "confirmations", label: "Amending a pushed commit", words: "ask before confirm" },
   "ask-checkout": { tab: "confirmations", label: "Checking out a commit", words: "ask before confirm detached" },
@@ -285,8 +290,31 @@ function Appearance() {
   );
 }
 
+function Fonts() {
+  const { codeFont } = useSettings();
+  const [found, setFound] = useState(foundFonts);
+  useEffect(() => void findFonts().then(setFound), []);
+  const row = about("codeFont");
+  // Earlier versions took any name, and a font can be removed while it is chosen.
+  const fonts = codeFont && !found.includes(codeFont) ? [codeFont, ...found] : found;
+  return (
+    <Row {...row} picks>
+      <Picker
+        id={row.id}
+        align="end"
+        value={codeFont}
+        options={[
+          { value: "", label: standardFont, font: "var(--mono)" },
+          ...fonts.map((font) => ({ value: font, label: font, font: fontFamily(font) + ", var(--mono)" })),
+        ]}
+        onChange={(codeFont) => setSettings({ codeFont })}
+      />
+    </Row>
+  );
+}
+
 function Diffs() {
-  const { codeFont, colours, signs, tabSize } = useSettings();
+  const { colours, signs, tabSize } = useSettings();
   const k = colours ? "k" : "";
   const f = colours ? "f" : "";
   return (
@@ -304,12 +332,7 @@ function Diffs() {
       </div>
       <Group title="Text">
         <Select name="codeSize" options={sizes} />
-        <Write
-          {...about("codeFont")}
-          placeholder="Standard"
-          value={codeFont}
-          onChange={(codeFont) => setSettings({ codeFont })}
-        />
+        <Fonts />
         <Select name="tabSize" options={tabs} />
         <Switch name="colours" />
       </Group>
@@ -441,18 +464,49 @@ function Tools({ client }: SectionProps) {
   );
 }
 
-function Confirmations() {
+const askIcons = {
+  "ask-discard": icons.discardAll,
+  "ask-dropStash": icons.stashAll,
+  "ask-undoCommit": icons.undoCommit,
+  "ask-force": icons.force,
+  "ask-reset": icons.undoCommit,
+  "ask-rewrite": icons.rebase,
+  "ask-amendPushed": icons.amend,
+  "ask-checkout": icons.commit,
+  "ask-hidden": icons.filter,
+};
+
+function AskKey({ name }: { name: keyof typeof askIcons }) {
   const { silent } = useSettings();
+  const { id, label } = about(name);
+  const Icon = askIcons[name];
+  const key = name.slice(4);
   return (
-    <Group title="Ask before">
-      {names.map((name) => {
-        if (!name.startsWith("ask-")) return;
-        const key = name.slice(4);
-        return (
-          <Flip key={key} {...about(name)} checked={!silent[key]} onChange={(on) => setSettings({ silent: { ...silent, [key]: !on } })} />
-        );
-      })}
-    </Group>
+    <label className={"keycap" + useTarget(id)}>
+      <Icon />
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={!silent[key]}
+        onChange={(e) => setSettings({ silent: { ...silent, [key]: !e.target.checked } })}
+      />
+      <b>{label}</b>
+    </label>
+  );
+}
+
+function Confirmations() {
+  return (
+    <section>
+      <h3 id="ask-before">Ask before</h3>
+      <div className="ask-keys" role="group" aria-labelledby="ask-before">
+        {keysOf(askIcons).map((name) => (
+          <AskKey key={name} name={name} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -603,7 +657,7 @@ export default function Settings({
     if (page) turn(page);
   }
   const [title, , Section] = sections[tab];
-  const openOver = (next: NextOver) => setOver({ key: performance.now(), ...next });
+  const openOver = (next: NextOver) => setOver((now) => ({ key: performance.now(), swap: !!now, ...next }));
   const closeOver = (next: Next) =>
     next && next.title ? openOver({ config: next }) : setOver((now) => (now?.key === over?.key ? now && { ...now, closing: true } : now));
   return (
@@ -658,7 +712,7 @@ export default function Settings({
             {!results.length && <NoMatch text={query} />}
           </div>
         ) : (
-          <div className="prefs-list" key="pages" role="tablist" aria-label="Settings" aria-orientation="vertical">
+          <div className="prefs-list" key="pages" role="tablist" aria-label="Settings" aria-orientation="vertical" style={{ "--at": order.indexOf(tab) }}>
             {order.map((key) => {
               const [name, Icon] = sections[key];
               return (
@@ -673,15 +727,15 @@ export default function Settings({
         {asking ? (
           <div className="restore">
             <small>Restore every page? Your name and email stay.</small>
-            <button className="link" onClick={() => (resetSettings(), setAsking(false))}>
+            <button className="plain" onClick={() => (resetSettings(), setAsking(false))}>
               Restore
             </button>
-            <button className="link" onClick={() => setAsking(false)}>
+            <button className="plain" onClick={() => setAsking(false)}>
               Cancel
             </button>
           </div>
         ) : (
-          <button className="quiet" onClick={() => setAsking(true)}>
+          <button className="plain" onClick={() => setAsking(true)}>
             Restore defaults…
           </button>
         )}
@@ -707,7 +761,7 @@ export default function Settings({
         )}
       </div>
       {over && (
-        <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
+        <Presence value={{ over: true, closing: over.closing, swap: over.swap, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
           {over.config ? (
             <Form key={over.key} config={over.config} client={client} close={closeOver} />
           ) : (

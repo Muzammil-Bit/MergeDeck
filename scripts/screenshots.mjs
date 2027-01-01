@@ -59,7 +59,7 @@ const shots = [
     theme: "light",
     layout: { root: { key: 0, id: 3 }, focus: 0 },
     steps: () => {},
-    ready: () => /2 commits to pull/.test(document.querySelector(".now")?.textContent),
+    ready: () => /2 commits/.test(document.querySelector(".now")?.textContent),
   },
 ];
 
@@ -154,9 +154,9 @@ body { margin: 0; height: 100vh; background: ${glows[theme]}; }
 div { position: absolute; left: 80px; top: 60px; width: ${app.width}px; height: ${app.height}px; overflow: hidden; border-radius: 12px;
   box-shadow: 0 0 0 1px ${theme === "dark" ? "#ffffff2e" : "#00000024"}, 0 28px 70px ${theme === "dark" ? "#0009" : "#26346640"}, 0 6px 18px #0003; }
 img { width: 100%; display: block; }
-i { position: absolute; top: 16px; width: 13px; height: 13px; border-radius: 50%; }
+i { position: absolute; top: 16px; width: 14px; height: 14px; border-radius: 50%; }
 </style><div><img src="data:image/png;base64,${image}">
-<i style="left:16px;background:#ff5f57"></i><i style="left:39px;background:#febc2e"></i><i style="left:62px;background:#28c840"></i></div>`;
+<i style="left:18px;background:#ff5f57"></i><i style="left:41px;background:#febc2e"></i><i style="left:64px;background:#28c840"></i></div>`;
 
 const profile = await mkdtemp(join(tmpdir(), "mergedeck-screenshots-"));
 const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", "--no-first-run", "--hide-scrollbars", "--user-data-dir=" + profile, "about:blank"], { stdio: "ignore" });

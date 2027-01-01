@@ -523,7 +523,9 @@ export default function App({ client, initial, onExitSample }: { client: Client;
   useLayoutEffect(() => {
     function keys(e: KeyboardEvent) {
       if (moving || e.isComposing || e.defaultPrevented || blocked) return;
-      const digit = /^[1-9]$/.test(e.key) && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey ? ids[Number(e.key) - 1] : undefined;
+      // Option changes the digit on a Mac. On other systems, AltGr writes characters and says Ctrl and Alt are down.
+      const place = (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && !e.getModifierState("AltGraph") ? /^Digit([1-9])$/.exec(e.code)?.[1] : undefined;
+      const digit = place === undefined ? undefined : ids[Number(place) - 1];
       if (digit !== undefined) {
         e.preventDefault();
         setMenu(null);

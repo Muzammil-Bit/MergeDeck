@@ -53,12 +53,13 @@ const shift = (name) =>
   row(name).querySelector("button").dispatchEvent(new w.MouseEvent("click", { bubbles: true, shiftKey: true }));
 const button = (label) => $(`[aria-label="${label}"]`);
 await until(() => $$("[data-repo]").length === 3 && $(".line"));
-assert.equal($(".repo kbd").textContent, "Ctrl+1");
+assert.equal($(".repo kbd").textContent, "Ctrl+Alt+1");
 await until(() => row("Mobile app").querySelector(".meta b")?.textContent === "4");
 assert.equal($(".branches b").textContent, "feature/scan-history");
-// Only a branch that differs from the others is worth a word in the list.
-assert.equal(row("Admin panel").querySelector(".branch").textContent, "");
+// Every repository names its branch, also when the others are on the same one.
+assert.equal(row("Admin panel").querySelector(".branch").textContent, "feature/scan-history");
 assert.equal(row("Landing page").querySelector(".branch").textContent, "main");
+assert.equal($(".every .branch").textContent, "2 branches");
 assert.equal($(".every.on"), null, "One repository at a time is where people start");
 // Every repository has an avatar, and neighbours never share a colour.
 const tones = $$(".repo .avatar").map((el) => el.style.getPropertyValue("--tone"));
@@ -68,9 +69,10 @@ assert.deepEqual(panes(), ["Admin panel"]);
 
 // Every repository keeps its own place and its own draft.
 type($(".commit input"), "Admin draft");
-press("2", { metaKey: true });
+press("2", { metaKey: true, altKey: true, code: "Digit2" });
 await until(() => panes()[0] === "Mobile app");
 assert.equal($(".commit input").value, "");
+assert.equal($(".repos").style.getPropertyValue("--at"), String($$(".repo").indexOf(row("Mobile app"))), "The highlight is behind the open repository");
 $('.file[title="lib/router.dart"]').click();
 await until(() => $(".head").textContent.includes("router.dart"));
 type($(".commit input"), "Mobile draft");
@@ -81,7 +83,7 @@ await until(() => $(".commit input").value === "Mobile draft");
 assert.match($(".head").textContent, /router\.dart/);
 press("ArrowDown", {}, $(".list"));
 await until(() => $(".head").textContent.includes("pubspec.yaml"));
-press("9", { metaKey: true });
+press("9", { metaKey: true, altKey: true, code: "Digit9" });
 assert.deepEqual(panes(), ["Mobile app"]);
 
 // Part of a file can be staged, and the file says so.
@@ -206,13 +208,16 @@ await until(() => $(".popup .option"));
 type($(".popup input"), "feature/new idea");
 await until(() => byText(".option", "in all 3"));
 byText(".option", "in all 3").click();
+await until(() => /Leave my changes on /.test($(".dialog .choice")?.textContent));
+$$(".dialog .choice input")[1].click();
+$(".dialog .primary").click();
 await until(() => ["Admin panel", "Mobile app", "Landing page"].every((name) => branchIn(name) === "feature/new-idea"));
 await until(() => $(".sync b").textContent === "Publish branch" && !$(".popup"));
 $(".sync button").click();
 await until(() => $(".sync b").textContent === "Fetch");
 
 // Find a repository inside a project, and one outside of any project.
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "dotf");
 await until(() => $$(".popup .options .option").length === 1);
@@ -220,7 +225,7 @@ press("Enter", {}, $(".popup input"));
 await until(() => $(".project b").textContent === "Dotfiles");
 assert.equal($(".repos"), null);
 assert.deepEqual(panes(), ["Dotfiles"]);
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "landing");
 await until(() => byText(".options .option", "Halal Scanner"));
@@ -230,15 +235,15 @@ await until(() => active() === "Landing page");
 assert.equal(panes().length, 3);
 
 // The open project shows its repositories in the menu. It stays folded once somebody folds it.
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $$(".popup .members .option").length === 3);
 assert.match($(".popup .option.current").textContent, /Landing page/);
 $(".popup .unfold").click();
 await until(() => !$(".popup .members"));
 assert.match($(".popup .option.current").textContent, /Halal Scanner/);
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => !$(".popup"));
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .unfold"));
 assert.equal($(".popup .members"), null);
 press("ArrowRight", {}, $(".popup .line-option .option"));
@@ -246,13 +251,13 @@ await until(() => $$(".popup .members .option").length === 3);
 // The name of a project opens all of its repositories together. One of them opens alone.
 $(".popup .line-option .option").click();
 await until(() => $(".every.on") && !$(".popup"));
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .members"));
 byText(".popup .members .option", "Landing page").click();
 await until(() => !$(".every.on") && active() === "Landing page" && !$(".popup"));
 
 // Editing a project changes the list. Removing it keeps the repositories.
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "edit");
 await until(() => byText(".option", "Edit Halal Scanner"));
@@ -262,7 +267,7 @@ $$(".pick input")[0].click();
 await until(() => !$$(".pick input")[0].checked);
 $(".dialog .primary").click();
 await until(() => $$("[data-repo]").length === 2 && !$(".dialog"));
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "edit");
 await until(() => byText(".option", "Edit Halal Scanner"));
@@ -272,7 +277,7 @@ byText(".dialog button", "Remove project").click();
 await until(() => $(".dialog .danger"));
 $(".dialog .danger").click();
 await until(() => !$(".repos") && !$(".dialog"));
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $(".popup .option"));
 type($(".popup input"), "dotf");
 await until(() => $$(".popup .options .option").length === 1);
@@ -280,7 +285,7 @@ press("Enter", {}, $(".popup input"));
 // Reopen before the menu has finished closing. It starts over instead of showing the old search.
 for (let i = 0; i < 500 && $(".project b").textContent !== "Dotfiles"; i++) await Promise.resolve();
 assert.ok($(".popup") && $(".project b").textContent === "Dotfiles", "The menu is still closing");
-press("p", { metaKey: true });
+press("t", { metaKey: true });
 await until(() => $$(".popup .options .option").length === 4);
 // Holding Command shows the numbers.
 press("Escape", {}, $(".popup input"));
@@ -356,6 +361,14 @@ w.close();
   row("Mobile app").querySelector("button").click();
   await until(() => $(".last button"));
   $(".last button").click();
+  // The commit would end up among the other changes.
+  const agree = async (title, silent) => {
+    await until(() => $(".dialog .primary:enabled") && $(".dialog").textContent.includes(title));
+    if (silent) byText(".dialog label", "Do not ask again").querySelector("input").click();
+    $(".dialog .primary").click();
+    await until(() => !$(".dialog"));
+  };
+  await agree("Undo “Add scan history”?");
   await until(() => /Took back “Add scan history”/.test($(".notice")?.textContent) && $(".commit input").value === "Add scan history");
   assert.equal(meta("Mobile app"), "4");
   byText(".notice button", "Undo").click();
@@ -367,18 +380,21 @@ w.close();
   await until(() => $(".palette .option b")?.textContent === "Push All");
   press("Enter", {}, $(".palette input"));
   await until(() => meta("Admin panel") === "2" && meta("Mobile app") === "3");
-  // Discarding and taking back a commit need no question, because both can be undone.
+  // Discarding asks until somebody turns the question off, and can be undone either way.
   const menuOf = async (el, item) => {
     el.dispatchEvent(new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     await until(() => byText('[role="menuitem"]', item));
     byText('[role="menuitem"]', item).click();
   };
   await until(() => !$('.filter-row input[aria-disabled]'));
-  await menuOf($('.file[title="lib/router.dart"]'), "Discard changes");
-  await until(() => /Discarded changes to router.dart/.test($(".notice")?.textContent) && !$('.file[title="lib/router.dart"]'));
-  assert.equal($('[role="dialog"]'), null);
-  byText(".notice button", "Undo").click();
-  await until(() => $('.file[title="lib/router.dart"]') && !$(".notice"));
+  for (const asks of [true, false]) {
+    await menuOf($('.file[title="lib/router.dart"]'), asks ? "Discard changes…" : "Discard changes");
+    if (asks) await agree("Discard", true);
+    await until(() => /Discarded changes to router.dart/.test($(".notice")?.textContent) && !$('.file[title="lib/router.dart"]'));
+    assert.equal($('[role="dialog"]'), null);
+    byText(".notice button", "Undo").click();
+    await until(() => $('.file[title="lib/router.dart"]') && !$(".notice"));
+  }
   await until(() => $(".last button") === null);
 
   // The palette finds actions, repositories and branches, and Enter takes the first match.
@@ -393,6 +409,7 @@ w.close();
   await find("admin", "Admin panel");
   await until(() => $(".pane.active").getAttribute("aria-label") === "Admin panel");
   await find("devel", "develop");
+  await agree("Switch to develop");
   await until(() => row("Admin panel").querySelector("button").title.endsWith("develop"));
   await find("go sum", "Go to Summary");
   await until(() => window.document.activeElement === $(".commit input"));
@@ -441,11 +458,11 @@ w.close();
   const { window } = boot();
   const { $, $$, until, press, byText } = driver(window);
   await until(() => $$("[data-repo]").length === 3);
-  press("p", { metaKey: true });
+  press("t", { metaKey: true });
   await until(() => byText(".options .option", "Dotfiles"));
   byText(".options .option", "Dotfiles").click();
   await until(() => $(".project b").textContent === "Dotfiles" && !$(".popup"));
-  press("p", { metaKey: true });
+  press("t", { metaKey: true });
   await until(() => byText(".options .option", "Dotfiles"));
   byText(".options .option", "Dotfiles").dispatchEvent(
     new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }),

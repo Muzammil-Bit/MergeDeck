@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 
 // A search field above a list. Arrows walk through the list, Enter takes the first match.
 export function Finder({
@@ -40,6 +40,13 @@ export function Finder({
   );
 }
 
+// A tooltip that repeats what can be read anyway only covers the rows around it.
+function nameWhenCut({ target }: PointerEvent) {
+  if (!(target instanceof HTMLElement)) return;
+  if (target.scrollWidth > target.clientWidth) target.title = target.textContent;
+  else target.removeAttribute("title");
+}
+
 export function Option({
   icon,
   name,
@@ -69,8 +76,8 @@ export function Option({
       onClick={onClick}
     >
       {icon}
-      <span className="names">
-        <b title={title ? undefined : name}>{name}</b>
+      <span className="names" onPointerOver={title ? undefined : nameWhenCut}>
+        <b>{name}</b>
         {note && <small>{note}</small>}
       </span>
       {children}

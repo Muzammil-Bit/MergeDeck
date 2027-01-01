@@ -6,7 +6,7 @@ import Rows from "../ui/Rows";
 import { Loading } from "../ui/Steady";
 import ImageDiff, { type Pictures, isPicture } from "./ImageDiff";
 import { problem, short } from "../data/repo";
-import { rowHeight, setSettings, useSettings } from "../data/settings";
+import { getSettings, rowHeight, setSettings, useSettings } from "../data/settings";
 import type { Patch, Range, View } from "../data/api";
 import type { Client, Memory, OpenMenu, Problem } from "../types";
 import { type Coloured, type Rules, type Token, languageOf, pieces, tokenize } from "./highlight";
@@ -412,12 +412,13 @@ export default function DiffView({
     };
     const only = (list: number[]) => rangesOf(toggle(list, true).map((_, i) => (list.includes(i) ? 1 : 0)));
     const whole = block.every((i) => marks[i]);
+    const more = getSettings().silent.discard ? "" : "…";
     openMenu(e, [
       { text: marks[at] ? "Leave out line" : "Include line", off: lines.locked, run: () => stage(toggle([at], !marks[at])) },
       { text: whole ? "Leave out hunk" : "Include hunk", off: lines.locked, run: () => stage(toggle(block, !whole)) },
       null,
-      { text: "Discard line", off: lines.locked || !lines.discard, run: () => lines.discard?.("line", only([at]), patch.tag, view) },
-      { text: "Discard hunk", off: lines.locked || !lines.discard, run: () => lines.discard?.("hunk", only(block), patch.tag, view) },
+      { text: "Discard line" + more, off: lines.locked || !lines.discard, run: () => lines.discard?.("line", only([at]), patch.tag, view) },
+      { text: "Discard hunk" + more, off: lines.locked || !lines.discard, run: () => lines.discard?.("hunk", only(block), patch.tag, view) },
     ]);
   }
 

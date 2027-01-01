@@ -2,6 +2,7 @@ import { useState } from "react";
 import { GitBranchPlus, X } from "lucide-react";
 import { Frame, Title } from "./Dialog";
 import { useSaving } from "./saving";
+import Slider from "../ui/Slider";
 import type { ViewArgs, ViewProps } from "../types";
 
 // The name is the only thing to think about, so everything else stays small.
@@ -48,13 +49,13 @@ export default function NewBranch({ act, repo, commit, starts, taken, close }: P
             {commit || starts.length < 2 ? (
               <b title={commit?.title ?? starts[0].label}>{commit?.title ?? starts[0].label}</b>
             ) : (
-              <span className="modes" role="group" aria-label="Start from">
+              <Slider picked={base} className="modes" role="group" aria-label="Start from">
                 {starts.map(({ value, label }) => (
                   <button key={value} type="button" title={label} aria-pressed={base === value} disabled={busy} onClick={() => setBase(value)}>
                     {label}
                   </button>
                 ))}
-              </span>
+              </Slider>
             )}
           </span>
           <button className="primary" disabled={busy || !name || exists} aria-busy={busy}>

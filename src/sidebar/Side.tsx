@@ -1,18 +1,19 @@
-import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Archive, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
+import { Archive, ArrowDown, CloudAlert, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import { FileName, Kind, mark } from "../ui/File";
 import Check from "../ui/Check";
 import Rows from "../ui/Rows";
+import Slider from "../ui/Slider";
 import { Dnd } from "../app/dnd";
 import { type Selection, useSelection } from "../data/selection";
-import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
+import { type Part, leftOut, timeline } from "../data/together";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
-import { listKey, showKey } from "../app/commands";
+import { listKey, repoKey, showKey } from "../app/commands";
 import { headings, whenIn } from "./days";
-import { editorName, showDate, fullDate, useEditorName, useSettings } from "../data/settings";
+import { editorName, showDate, fullDate, getSettings, useEditorName, useSettings } from "../data/settings";
 import type { Change, Comparison, OperationKind } from "../data/api";
 import type {
   Act,
@@ -65,15 +66,40 @@ interface Props {
 // Parts of the side column that are only there once the repository was read.
 const statusOf = (repo: Repo): Status => repo.status!;
 
-function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number; ahead?: number; behind?: number }) {
+function Meta({ changes = 0, ahead = 0, behind = 0, missed }: { changes?: number; ahead?: number; behind?: number; missed?: string | null }) {
   return (
     <span className="meta">
-      {behind > 0 && <span title={plural(behind, "commit") + " to pull"}>↓{behind}</span>}
       {ahead > 0 && <span title={plural(ahead, "commit") + " to push"}>↑{ahead}</span>}
       {changes > 0 && <b title={plural(changes, "changed file")}>{changes}</b>}
+      {missed && (
+        <span className="missed" role="img" aria-label="Fetch failed" title={"Fetch failed, so there may be more to pull.\n" + missed}>
+          <CloudAlert />
+        </span>
+      )}
+      {behind > 0 && (
+        <span className="to-pull" title={plural(behind, "commit") + " to pull"}>
+          <ArrowDown />
+          {behind.toLocaleString()}
+        </span>
+      )}
     </span>
   );
 }
+
+function Named({ name, branch, icon = true }: { name: string; branch: string; icon?: boolean }) {
+  return (
+    <span className="named">
+      <b>{name}</b>
+      <small className="branch">
+        {icon && <GitBranch />}
+        <span>{branch}</span>
+      </small>
+    </span>
+  );
+}
+
+// A rebase detaches the branch it works on, but that is still the one people are on.
+const branchNow = (repo: Repo) => repo.switching ?? repo.status?.operation?.branch ?? branchOf(repo);
 
 function RepoList({
   repos,
@@ -86,21 +112,26 @@ function RepoList({
   openMenu,
   repoMenu,
 }: Pick<Props, "repos" | "visible" | "open" | "beside" | "all" | "setAll" | "openMenu" | "repoMenu"> & { current: number }) {
-  const shared = sharedBranch(repos)?.name;
+  const branches = [...new Set(repos.filter((r) => r.status).map(branchNow))];
   const sum = (of: (repo: Repo) => number) => repos.reduce((n, r) => n + of(r), 0);
+  // "All repositories" is the first row.
+  const at = all ? 0 : repos.findIndex((r) => r.id === current) + 1;
   return (
-    <div className="repos" role="group" aria-label="Repositories">
+    <div className="repos" role="group" aria-label="Repositories" style={{ "--at": at }}>
       <div className={"repo every" + (all ? " on" : "")}>
         <button aria-current={all ? "true" : undefined} onClick={() => setAll(true)}>
           <Layers />
-          <b>All repositories</b>
-          <span className="grow" />
+          <Named
+            name="All repositories"
+            branch={branches.length > 1 ? `${branches.length} branches` : (branches[0] ?? "…")}
+            icon={branches.length === 1}
+          />
           <Meta changes={sum((r) => r.status?.files.length ?? 0)} ahead={sum((r) => tracking(r).ahead)} behind={sum((r) => tracking(r).behind)} />
         </button>
       </div>
       {repos.map((repo, i) => {
-        const { ahead, behind } = tracking(repo);
-        const branch = repo.switching ?? branchOf(repo);
+        const { ahead, behind, remote } = tracking(repo);
+        const branch = branchNow(repo);
         const operation = repo.status?.operation;
         return (
           <Dnd key={repo.id} drag={{ id: "repo:" + repo.id, data: { type: "repo", id: repo.id } }}>
@@ -122,20 +153,11 @@ function RepoList({
                   title={repo.path + "\n" + branch}
                   onClick={(e) => (e.shiftKey ? beside : open)(repo.id)}
                 >
-                  <Avatar repo={repo} size={20} />
-                  <b>{repo.name}</b>
-                  {/* The branch most of them are on is in the bar above. */}
-                  <span className="branch">
-                    {branch !== shared && (
-                      <small className="chip">
-                        <GitBranch />
-                        <span>{branch}</span>
-                      </small>
-                    )}
-                  </span>
+                  <Avatar repo={repo} size={26} />
+                  <Named name={repo.name} branch={branch} icon={!!repo.status} />
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
-                  <Meta changes={repo.status?.files.length} {...(!operation && { ahead, behind })} />
-                  {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
+                  <Meta changes={repo.status?.files.length} missed={remote && repo.unchecked} {...(!operation && { ahead, behind })} />
+                  {i < 9 && <kbd>{showKey(repoKey(i + 1))}</kbd>}
                 </button>
               </div>
             )}
@@ -266,6 +288,10 @@ function Message({
   const matches = people
     .filter((name) => name.toLowerCase().includes(typed) && name.toLowerCase() !== typed && !already.some((other) => other.trim() === name))
     .slice(0, 50);
+  const [suggesting, setSuggesting] = useState(false);
+  // The last names stay in the list while it fades out.
+  const listed = useRef(matches);
+  if (matches.length) listed.current = matches;
   const note = notes.filter(Boolean).join(", ");
   return (
     <div className="box">
@@ -306,6 +332,8 @@ function Message({
           <Autocomplete.Root
             mode="none"
             items={matches}
+            open={suggesting && matches.length > 0}
+            onOpenChange={setSuggesting}
             itemToStringValue={(name) => start + name}
             value={coauthors}
             onValueChange={(coauthors) => change({ coauthors })}
@@ -313,9 +341,9 @@ function Message({
             <Autocomplete.Input aria-label="Co-authors" placeholder="Name <email>, separated by commas" />
             <Autocomplete.Portal>
               <Autocomplete.Positioner className="positioner" align="start" sideOffset={6} collisionPadding={6}>
-                <Autocomplete.Popup className="popup menu floating picker" hidden={!matches.length}>
+                <Autocomplete.Popup className="popup menu floating picker">
                   <Autocomplete.List>
-                    {matches.map((name) => (
+                    {listed.current.map((name) => (
                       <Autocomplete.Item key={name} value={name} className="option">
                         {name}
                       </Autocomplete.Item>
@@ -559,7 +587,7 @@ function LastCommit({ repo, act }: Pick<Props, "repo" | "act">) {
       <span className="names" title={`${last.title}\n${showDate(last.time)}`}>
         <small>Committed “{last.title}”</small>
       </span>
-      <button className="link" disabled={isBusy(repo)} onClick={() => act.undoCommit(repo)}>
+      <button className="plain" disabled={isBusy(repo)} onClick={() => act.undoCommit(repo)}>
         Undo
       </button>
     </div>
@@ -691,7 +719,7 @@ function Changes(props: Props & { selected?: Change }) {
     const extension = name.lastIndexOf(".") > 0 && name.slice(name.lastIndexOf("."));
     const gone = file.code === "D";
     openMenu(e, [
-      { text: one ? "Discard changes" : `Discard changes to ${group.length} files`, off: locked, danger: true, run: () => act.discard(r, group) },
+      { text: (one ? "Discard changes" : `Discard changes to ${group.length} files`) + (getSettings().silent.discard ? "" : "…"), off: locked, danger: true, run: () => act.discard(r, group) },
       { text: one ? "Stash this file…" : `Stash ${group.length} files…`, off: locked || status.files.some(isConflict) || status.unborn || group.some((f) => f.from), run: () => act.stash(r, group.map((f) => f.name)) },
       null,
       one && {
@@ -938,10 +966,10 @@ function Compare({ repo, act, update, client }: Pick<Props, "repo" | "act" | "up
           <X />
         </button>
       </div>
-      <div className="modes" role="tablist" aria-label={"Compared with " + compare.name}>
+      <Slider picked={compare.side} className="modes" role="tablist" aria-label={"Compared with " + compare.name}>
         {side("behind", "behind")}
         {side("ahead", "ahead")}
-      </div>
+      </Slider>
     </div>
   );
 }
@@ -1257,7 +1285,7 @@ function Stashes({
               onContextMenu={(e) =>
                 openMenu(e, [
                   { text: "Restore stash", off: isBusy(repo), run: () => act.restoreStash(repo, item) },
-                  { text: "Discard stash", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
+                  { text: getSettings().silent.dropStash ? "Discard stash" : "Discard stash…", danger: true, off: isBusy(repo), run: () => act.dropStash(repo, item) },
                 ])
               }
             >
