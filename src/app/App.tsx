@@ -30,6 +30,7 @@ import { commitPlan, nameOf, newRepo, problem, tracking } from "../data/repo";
 import { selection } from "../data/selection";
 import { getSettings, setSettings, useEditorName, useSettings } from "../data/settings";
 import { elsewhere } from "../data/together";
+import { trash } from "../data/platform";
 import Shown from "../dialogs/Shown";
 import DiffPane from "../diff/DiffPane";
 import Side from "../sidebar/Side";
@@ -279,11 +280,11 @@ export default function App({ client, initial, onExitSample }: { client: Client;
     return {
       title: `Remove ${target.name}?`,
       text: "Merge Deck forgets this repository. Its files stay where they are.",
-      fields: target.missing || target.error ? [] : [{ name: "trash", type: "check", label: "Also move the folder to the Trash", value: false }],
+      fields: target.missing || target.error ? [] : [{ name: "trash", type: "check", label: `Also move the folder to the ${trash}`, value: false }],
       confirm: "Remove repository",
       danger: true,
-      run: async ({ trash = false }) => {
-        await client.git("removeRepository", { id: target.id, trash });
+      run: async ({ trash: gone = false }) => {
+        await client.git("removeRepository", { id: target.id, trash: gone });
         forget(target.id);
       },
     };

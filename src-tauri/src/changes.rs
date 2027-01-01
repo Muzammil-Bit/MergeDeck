@@ -61,9 +61,10 @@ fn bin(paths: &[PathBuf], permanent: bool) -> R {
         // The other method drives the Finder and asks for permission first.
         context.set_delete_method(DeleteMethod::NsFileManager);
     }
+    let name = if cfg!(windows) { "Recycle Bin" } else { "Trash" };
     context
         .delete_all(paths)
-        .map_err(|e| Code::Trash.with(&format!("Could not move the files to the Trash ({e})")))
+        .map_err(|e| Code::Trash.with(&format!("Could not move the files to the {name} ({e})")))
 }
 
 pub fn trash_folder(path: &Path) -> R {
