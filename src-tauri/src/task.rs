@@ -79,7 +79,7 @@ impl Task {
         let child = self.child.load(Ordering::SeqCst).to_string();
         if child != "0" {
             let _ = if cfg!(windows) {
-                std::process::Command::new("taskkill")
+                crate::git::quiet("taskkill")
                     .args(["/T", "/F", "/PID", &child])
                     .status()
             } else {

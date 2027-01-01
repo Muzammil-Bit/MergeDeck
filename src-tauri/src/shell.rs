@@ -1,4 +1,5 @@
 //! The user's own environment, editors and terminals.
+use crate::git::quiet;
 use serde::Serialize;
 use std::{
     io::{BufRead, BufReader},
@@ -114,9 +115,16 @@ const TERMINALS: &[(&str, &str, &str)] = &[
     ("Tabby", "Tabby", "tabby"),
     ("Windows Terminal", "", "wt"),
     ("PowerShell", "", "powershell"),
+    ("Command Prompt", "", "cmd"),
+    ("PowerShell Core", "", "pwsh"),
+    ("Git Bash", "", "git-bash"),
+    ("WSL", "", "wsl"),
     ("GNOME Terminal", "", "gnome-terminal"),
     ("Konsole", "", "konsole"),
 ];
+
+// Windows shells that draw no window themselves.
+const CONSOLE: &[&str] = &["cmd", "powershell", "pwsh", "wsl"];
 
 fn mac_app(name: &str) -> Option<PathBuf> {
     if name.is_empty() {
@@ -152,20 +160,42 @@ pub fn on_path(name: &str) -> Option<PathBuf> {
         .find(|file| file.is_file())
 }
 
-fn installed(list: &'static [(&str, &str, &str)]) -> Vec<&'static str> {
-    list.iter()
-        .filter(|(_, app, bin)| {
-            if cfg!(target_os = "macos") {
-                mac_app(app).is_some()
-            } else {
-                on_path(bin).is_some()
+// Finds where programs are, except on macOS.
+fn finder() -> impl Fn(&str) -> Option<PathBuf> {
+    // The installed program comes first. On PATH there is often only a script that starts it.
+    #[cfg(windows)]
+    let installed = crate::installed::Installed::read();
+    move |bin| {
+        #[cfg(windows)]
+        {
+            if bin == "wsl" && !crate::installed::has_linux() {
+                return None;
             }
-        })
-        .map(|(name, ..)| *name)
-        .collect()
+            if let Some(path) = installed.find(bin) {
+                return Some(path);
+            }
+        }
+        if CONSOLE.contains(&bin) && !cfg!(windows) {
+            return None;
+        }
+        on_path(bin)
+    }
 }
 
 pub fn tools() -> Tools {
+    let find = finder();
+    let installed = |list: &'static [(&str, &str, &str)]| {
+        list.iter()
+            .filter(|(_, app, bin)| {
+                if cfg!(target_os = "macos") {
+                    mac_app(app).is_some()
+                } else {
+                    find(bin).is_some()
+                }
+            })
+            .map(|(name, ..)| *name)
+            .collect()
+    };
     Tools {
         editors: installed(EDITORS),
         terminals: installed(TERMINALS),
@@ -177,6 +207,24 @@ fn start(mut command: Command) -> Result<(), String> {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    spawn(command)
+}
+
+// Windows shells need a console of their own, and close at once when their input is empty.
+#[cfg(windows)]
+fn start_console(mut command: Command) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x10;
+    command.creation_flags(CREATE_NEW_CONSOLE);
+    spawn(command)
+}
+
+#[cfg(not(windows))]
+fn start_console(command: Command) -> Result<(), String> {
+    start(command)
+}
+
+fn spawn(mut command: Command) -> Result<(), String> {
     let mut child = command
         .spawn()
         .map_err(|e| format!("Could not open the app ({e})"))?;
@@ -187,6 +235,8 @@ fn start(mut command: Command) -> Result<(), String> {
 
 /// Opens a folder or file. A custom command gets the path in place of "%", or at its end.
 pub fn open(app: &str, target: &Path, terminal: bool) -> Result<(), String> {
+    // Git writes paths with forward slashes, also on Windows.
+    let target = &target.components().collect::<PathBuf>();
     let list = if terminal { TERMINALS } else { EDITORS };
     let Some((_, mac, bin)) = list.iter().find(|(name, ..)| *name == app) else {
         let mut words = split(app).into_iter();
@@ -203,19 +253,23 @@ pub fn open(app: &str, target: &Path, terminal: bool) -> Result<(), String> {
             open.args(["-a", &program]);
             open
         } else {
-            Command::new(program)
+            quiet(program)
         };
         command.args(args);
         if let Some(path) = path() {
             command.env("PATH", path);
         }
-        return start(command);
+        return if terminal {
+            command.current_dir(target);
+            start_console(command)
+        } else {
+            start(command)
+        };
     };
     let folder: Option<&[&str]> = match *bin {
         "kitty" => Some(&["--directory"]),
         "alacritty" => Some(&["--working-directory"]),
         "wezterm" => Some(&["start", "--cwd"]),
-        "wt" => Some(&["-d"]),
         "konsole" => Some(&["--workdir"]),
         _ => None,
     };
@@ -233,17 +287,34 @@ pub fn open(app: &str, target: &Path, terminal: bool) -> Result<(), String> {
         };
         return start(command);
     }
-    let program = on_path(bin).ok_or_else(|| format!("{app} is not installed."))?;
-    let mut command = Command::new(program);
+    let program = finder()(bin).ok_or_else(|| format!("{app} is not installed."))?;
+    // Many editors are started by a .cmd file, which would show a console first.
+    let mut command = quiet(program);
     if terminal {
         command.current_dir(target);
-        if let Some(args) = folder {
-            command.args(args).arg(target);
-        }
+        let place = target.to_string_lossy();
+        match *bin {
+            // Windows Terminal reads a semicolon in a path as the start of another command.
+            "wt" => command.args(["-d", "."]),
+            "pwsh" => command.arg("-WorkingDirectory").arg(target),
+            "git-bash" => command.arg(format!("--cd={place}")),
+            "hyper" if cfg!(windows) => command.arg(target),
+            "warp-terminal" if cfg!(windows) => {
+                command.arg(format!("warp://action/new_tab?path={place}"))
+            }
+            _ => match folder {
+                Some(args) => command.args(args).arg(target),
+                None => &mut command,
+            },
+        };
     } else {
         command.arg(target);
     }
-    start(command)
+    if CONSOLE.contains(bin) {
+        start_console(command)
+    } else {
+        start(command)
+    }
 }
 
 // Words separated by spaces. Quotes keep a path with spaces together.
@@ -297,6 +368,14 @@ pub fn launch(target: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn offers_the_windows_shells() {
+        let found = tools().terminals;
+        assert!(found.contains(&"PowerShell"));
+        assert!(found.contains(&"Command Prompt"));
+    }
 
     #[test]
     fn splits_custom_commands_and_finds_the_shell_path() {
