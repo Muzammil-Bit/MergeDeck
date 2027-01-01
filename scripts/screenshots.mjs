@@ -59,7 +59,7 @@ const shots = [
     theme: "light",
     layout: { root: { key: 0, id: 3 }, focus: 0 },
     steps: () => {},
-    ready: () => /2 commits to pull/.test(document.querySelector(".now")?.textContent),
+    ready: () => /2 commits/.test(document.querySelector(".now")?.textContent),
   },
 ];
 

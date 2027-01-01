@@ -9,50 +9,55 @@ const folders = mac ? "Finder" : windows ? "Explorer" : "Files";
 const hosts: Record<string, string> = { "github.com": "GitHub", "gitlab.com": "GitLab", "bitbucket.org": "Bitbucket", "dev.azure.com": "Azure" };
 
 interface Now {
-  title: string;
-  /** Only for what the title and the key cannot say. */
+  /** Only when the key cannot say what is going on. */
+  title?: string;
   text?: string;
-  /** The next step. Without one, there is nothing left to do. */
-  step?: { icon: LucideIcon; text: string; hint: string; run: () => unknown };
-  /** No key at all, because the next step is somewhere else. */
-  elsewhere?: boolean;
+  /** What the big key says. Without `run` there is nothing left to do. */
+  step?: { icon: LucideIcon; text: string; count?: { behind?: number; ahead?: number }; hint?: string; run?: () => unknown };
 }
 
 function describe(repo: Repo, act: Act): Now {
   // A repository is only clean once it was read.
   const status = repo.status!;
   const t = tracking(repo);
-  if (status.unborn) return { title: "No commits yet", text: `Add some files to ${repo.name} and they show up here.`, elsewhere: true };
-  if (status.operation) return { title: "Nothing left to commit", text: "Continue or stop in the column on the left.", elsewhere: true };
-  if (t.ahead && t.behind)
-    return {
-      title: `${t.behind.toLocaleString()} to pull, ${t.ahead.toLocaleString()} to push`,
-      step: { icon: ArrowDownUp, text: "Pull and combine…", hint: `You and ${t.target} both have new commits`, run: () => act.integrate(repo) },
-    };
-  if (t.behind)
-    return { title: plural(t.behind, "commit") + " to pull", step: { icon: ArrowDown, text: "Pull", hint: "From " + t.target, run: () => act.sync([repo], "pull") } };
-  if (t.ahead) return { title: plural(t.ahead, "commit") + " to push", step: { icon: ArrowUp, text: "Push", hint: "To " + t.target, run: () => act.sync([repo], "push") } };
+  const { ahead, behind } = t;
+  if (status.unborn) return { title: "No commits yet", text: `Add some files to ${repo.name} and they show up here.` };
+  if (status.operation) return { title: "Nothing left to commit", text: "Continue or stop in the column on the left." };
+  if (ahead && behind)
+    return { step: { icon: ArrowDownUp, text: "Pull and combine…", count: { ahead, behind }, hint: `You and ${t.target} both have new commits`, run: () => act.integrate(repo) } };
+  if (behind) return { step: { icon: ArrowDown, text: "Pull", count: { behind }, hint: "From " + t.target, run: () => act.sync([repo], "pull") } };
+  if (ahead) return { step: { icon: ArrowUp, text: "Push", count: { ahead }, hint: "To " + t.target, run: () => act.sync([repo], "push") } };
   if (t.canSync && !t.published)
-    return {
-      title: "Not published yet",
-      step: { icon: CloudUpload, text: "Publish branch", hint: `${status.branch} is not on ${t.remote} yet`, run: () => act.sync([repo], "publish") },
-    };
+    return { step: { icon: CloudUpload, text: "Publish branch", hint: `${status.branch} is not on ${t.remote} yet`, run: () => act.sync([repo], "publish") } };
   if (t.remote && repo.unchecked)
     return {
       title: "Could not look for new commits",
       text: `${repo.unchecked}${status.fetched ? ` Last checked ${showDate(status.fetched)}.` : ""}`,
       step: { icon: RefreshCw, text: "Try again", hint: "Fetch " + t.remote, run: () => act.sync([repo], "fetch") },
     };
-  return { title: t.published ? "Up to date" : "Nothing to commit" };
+  return { step: { icon: Check, text: t.published ? "Up to date" : "Nothing to commit" } };
+}
+
+/** The arrows are only needed to tell two numbers apart. */
+function Count({ behind = 0, ahead = 0 }: { behind?: number; ahead?: number }) {
+  if (!behind || !ahead) return plural(behind || ahead, "commit");
+  return (
+    <>
+      <ArrowDown role="img" aria-label="To pull" />
+      {behind.toLocaleString()}
+      <ArrowUp role="img" aria-label="To push" />
+      {ahead.toLocaleString()}
+    </>
+  );
 }
 
 /** With nothing to commit, the next step is usually to sync, or to go and work on the files. */
 export default function Clean({ repo, act, update, sample }: { repo: Repo; act: Act; update: Update; sample?: boolean }) {
   const editor = useEditorName("Editor");
-  const { title, text, step, elsewhere } = describe(repo, act);
+  const { title, text, step } = describe(repo, act);
   // The app also fetches on its own, and that must not take the words off the key.
   const running = repo.syncing && (repo.syncing !== "fetch" || repo.unchecked) ? repo.syncing : null;
-  const Icon = running ? LoaderCircle : (step?.icon ?? Check);
+  const Icon = running ? LoaderCircle : step?.icon;
   const status = repo.status!;
   const web = webAddress(repo);
   const host = web && (hosts[new URL(web).hostname] ?? "Website");
@@ -78,21 +83,20 @@ export default function Clean({ repo, act, update, sample }: { repo: Repo; act: 
   return (
     <div className="empty clean" style={{ "--tiles": Math.max(tiles.length, 3) }}>
       <div className="now" role="status">
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         {text && <p>{text}</p>}
-        {!elsewhere && (
+        {step && Icon && (
           // One button for every state, so it can sink when the work is done. With another repository it starts anew.
           <button
             key={repo.id}
-            className={"keycap step" + (running ? " running" : step ? "" : " done")}
-            aria-hidden={!step && !running ? true : undefined}
-            title={step?.hint}
-            disabled={!step || isBusy(repo) || !!repo.syncing}
-            onClick={step?.run}
+            className={"keycap step" + (running ? " running" : step.run ? "" : " done")}
+            title={step.hint}
+            disabled={!step.run || isBusy(repo) || !!repo.syncing}
+            onClick={step.run}
           >
             <Icon className={running ? "spin" : undefined} />
-            {running ? <span>{working[running]}</span> : step && <span>{step.text}</span>}
-            {running && repo.progress && <small>{repo.progress}</small>}
+            <small>{running ? repo.progress : step.count && <Count {...step.count} />}</small>
+            <b>{running ? working[running] : step.text}</b>
           </button>
         )}
       </div>

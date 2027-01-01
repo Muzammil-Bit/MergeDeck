@@ -2064,17 +2064,19 @@ mark {
 .now h2 {
   margin: 0;
   color: var(--text);
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  font-size: 17px;
+  font-weight: 600;
   text-wrap: balance;
 }
 .now p {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
+.now p + .step {
+  margin-top: 20px;
+}
+/* An icon and a detail in the upper corners, and the name below. */
 .keycap {
   --face: var(--on);
   --rim: color-mix(in srgb, var(--line) 85%, var(--shade));
@@ -2086,9 +2088,21 @@ mark {
     0 6px 0 var(--lip),
     0 12px 20px #0002;
   color: var(--text);
+  text-align: left;
+  display: grid;
+  grid-template: auto 1fr / auto minmax(0, 1fr);
+  align-items: center;
   transition:
     translate 0.09s ease-out,
     box-shadow 0.09s ease-out;
+}
+.keycap b {
+  grid-column: 1 / -1;
+  align-self: end;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .keycap:enabled:hover {
   --face: color-mix(in srgb, var(--on) 93%, var(--shade));
@@ -2103,17 +2117,11 @@ mark {
   --face: var(--accent);
   --rim: color-mix(in srgb, var(--accent) 75%, #fff);
   --lip: color-mix(in srgb, var(--accent) 55%, #000);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
   width: 100%;
-  height: 100px;
-  margin-top: 26px;
-  padding: 0 16px;
+  height: 112px;
+  padding: 15px 17px;
   color: #fff;
   font-size: 25px;
-  font-weight: 600;
 }
 .step:enabled:hover {
   --face: color-mix(in srgb, var(--accent) 92%, #fff);
@@ -2124,22 +2132,28 @@ mark {
   --lip: var(--rim);
   color: var(--green);
 }
-.step svg {
-  flex: none;
+.step > svg {
   width: 26px;
   height: 26px;
-  stroke-width: 2.5;
-}
-.step span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .step small {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
   color: inherit;
-  font-size: 13px;
-  font-weight: 400;
+  font-size: 16px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.step small svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.5;
+}
+.step small svg:not(:first-child) {
+  margin-left: 10px;
 }
 .tiles {
   display: flex;
@@ -2150,12 +2164,8 @@ mark {
 .tiles .keycap {
   flex: 1 1 112px;
   min-width: 0;
-  display: grid;
-  grid-template: auto 1fr / auto minmax(0, 1fr);
-  align-items: center;
   height: 104px;
   padding: 13px;
-  text-align: left;
 }
 .tiles svg {
   width: 21px;
@@ -2168,41 +2178,36 @@ mark {
   text-align: right;
   white-space: nowrap;
 }
-.tiles b {
-  grid-column: 1 / -1;
-  align-self: end;
-  overflow: hidden;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* Panes one above the other are low, so the keys are, too. */
 @container (height < 420px) {
-  .now h2 {
-    font-size: 22px;
+  .keycap {
+    grid-template: 1fr / auto minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .keycap b {
+    grid-area: 1 / 2;
+    align-self: center;
   }
   .step {
     height: 52px;
-    margin-top: 14px;
+    padding: 0 15px;
     font-size: 17px;
   }
-  .step svg {
+  .step > svg {
     width: 19px;
     height: 19px;
   }
+  .step small {
+    grid-area: 1 / 3;
+    font-size: 14px;
+  }
   .tiles .keycap {
-    grid-template: 1fr / auto minmax(0, 1fr);
-    gap: 9px;
     height: 42px;
     padding: 0 12px;
   }
   .tiles svg {
     width: 17px;
     height: 17px;
-  }
-  .tiles b {
-    grid-column: auto;
-    align-self: center;
   }
   .tiles kbd {
     display: none;

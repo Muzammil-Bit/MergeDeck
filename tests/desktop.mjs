@@ -827,21 +827,23 @@ gaps.$$(".tiles button")[1].click();
 await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
 // The most useful step comes first: combine, pull, push or publish.
 const github = { remotes: [{ name: "origin", url: "https://github.com/a/b.git" }], upstream: "origin/trunk" };
-for (const [status, title, text, asks] of [
-  [{ ahead: 2, behind: 3 }, "3 to pull, 2 to push", "Pull and combine…"],
-  [{ behind: 3 }, "3 commits to pull", "Pull", "pull"],
-  [{ ahead: 1 }, "1 commit to push", "Push", "push"],
-  [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
-  [{ stashes: 2 }, "Up to date"],
+for (const [status, count, text, asks] of [
+  [{ ahead: 2, behind: 3 }, "32", "Pull and combine…"],
+  [{ behind: 3 }, "3 commits", "Pull", "pull"],
+  [{ ahead: 1 }, "1 commit", "Push", "push"],
+  [{ upstream: null }, "", "Publish branch", "publish"],
+  [{ stashes: 2 }, "", "Up to date"],
 ]) {
   const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status } });
-  await calm.until(() => calm.$(".now h2")?.textContent === title);
-  assert.equal(calm.$(".now button:enabled")?.textContent, text);
+  await calm.until(() => calm.$(".now b")?.textContent === text);
+  assert.equal(calm.$(".now small").textContent, count);
+  assert.equal(calm.$(".now h2"), null, "The key says it all");
+  assert.equal(!calm.$(".now button").disabled, text !== "Up to date");
   assert.ok(calm.$('.tiles [aria-label="View on GitHub"]'));
   const before = calm.heard.length;
   calm.$(".now button:enabled")?.click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
-  else if (text) await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
+  else if (!status.stashes) await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
   if (status.stashes) {
     assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
     calm.$('.tiles [aria-label="Show stashes"]').click();
@@ -856,15 +858,15 @@ for (const [status, title, text, asks] of [
     if (down) throw "[auth] Authentication failed";
   };
   const blind = await reopen(null, ["/src/One"], [], { status: github, answers: { sync } });
-  await blind.until(() => blind.$(".now h2")?.textContent === "Up to date");
+  await blind.until(() => blind.$(".now b")?.textContent === "Up to date");
   blind.press("t", { metaKey: true, shiftKey: true });
-  await blind.until(() => blind.$(".now h2").textContent === "Could not look for new commits");
+  await blind.until(() => blind.$(".now h2")?.textContent === "Could not look for new commits");
   assert.match(blind.$(".now").textContent, /origin did not accept your sign-in/);
   assert.equal(blind.$(".sync b").textContent, "Fetch failed");
   down = false;
-  await blind.until(() => blind.$(".now button:enabled")?.textContent === "Try again");
+  await blind.until(() => blind.$(".now button:enabled b")?.textContent === "Try again");
   blind.$(".now button").click();
-  await blind.until(() => blind.$(".now h2").textContent === "Up to date");
+  await blind.until(() => blind.$(".now b").textContent === "Up to date");
   blind.w.close();
 }
 // The list names the branch of every repository, what there is to pull, and where nobody could look.
