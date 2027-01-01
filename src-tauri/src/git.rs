@@ -379,6 +379,11 @@ pub fn run_files(root: &Path, args: &[&str], files: &[String]) -> R<String> {
     run_with(root, &args, options)
 }
 
+/// The way the system writes a path. Git uses forward slashes, also on Windows.
+pub fn native(path: impl AsRef<Path>) -> PathBuf {
+    path.as_ref().components().collect()
+}
+
 pub fn root(folder: &Path) -> R<PathBuf> {
     let path = run(folder, &["rev-parse", "--show-toplevel"]).map_err(|e| {
         if e.contains("not a git repository") {
@@ -387,7 +392,7 @@ pub fn root(folder: &Path) -> R<PathBuf> {
             e
         }
     })?;
-    Ok(PathBuf::from(path.trim_end_matches(['\r', '\n'])))
+    Ok(native(path.trim_end_matches(['\r', '\n'])))
 }
 
 /// The folders with this worktree's state and with the shared repository, without starting Git.

@@ -3,7 +3,7 @@ import { ArrowUp, ChevronRight, CloudDownload, Folder, FolderGit2 } from "lucide
 import { Finder, Option } from "../ui/Finder";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
-import { guessName, homely, nameOf, parentOf, problem } from "../data/repo";
+import { guessName, homely, joinPath, nameOf, parentOf, problem } from "../data/repo";
 import { mac } from "../data/platform";
 import { Frame, Title } from "./Dialog";
 import Clone from "./Clone";
@@ -76,7 +76,7 @@ export default function Add({
     .filter(({ low }) => !ready || ((typed.startsWith(".") || !low.startsWith(".")) && low.includes(typed)))
     .sort((a, b) => (ready ? rank(a.low) - rank(b.low) : 0) || Number(b.repo) - Number(a.repo));
   const known = new Set(manage?.repos.map((r) => r.path));
-  const pathOf = (name: string) => list!.path.replace(/[\\/]+$/, "") + "/" + name;
+  const pathOf = (name: string) => joinPath(list!.path, name);
 
   function walk(to: string) {
     setQuery(to);

@@ -6,14 +6,18 @@ export const plural = (n: number, word: string) =>
   `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 export const nameOf = (path: string) => path.split(/[\\/]/).pop() || path;
+// Windows writes folders with backslashes, and Git writes names with slashes everywhere.
+const slashOf = (folder: string) => (/^([a-z]:|~)?\\/i.test(folder) ? "\\" : "/");
 /** A folder that was typed may already end in a slash. */
-export const joinPath = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + "/" + name : folder);
+export const joinPath = (folder: string, name: string) => (folder && name ? folder.replace(/[\\/]+$/, "") + slashOf(folder) + name : folder);
+/** Where a file of a repository is on disk. */
+export const pathIn = (root: string, file: string) => joinPath(root, file.replaceAll("/", slashOf(root)));
 export const parentOf = (path: string) => path.replace(/[\\/][^\\/]*$/, "");
 /** The name a clone gets from its address. */
 export const guessName = (url: string) => nameOf(url.trim().replace(/[\\/]+$/, "").replace(/\.git$/, "").replace(/^.*:/, "/$&"));
 
 // The home folder is the same for every path, so it only takes up space.
-export const homely = (path: string) => path.replace(/^(\/Users|\/home)\/[^/]+(?=\/)/, "~");
+export const homely = (path: string) => path.replace(/^(\/Users|\/home|[A-Z]:\\Users)[\\/][^\\/]+(?=[\\/])/, "~");
 
 export const short = (hash: string) => hash.slice(0, 7);
 
