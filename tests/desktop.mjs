@@ -882,6 +882,24 @@ for (const [status, title, text, asks] of [
   await blind.until(() => blind.$(".now h2").textContent === "Up to date");
   blind.w.close();
 }
+// The list names the branch of every repository, what there is to pull, and where nobody could look.
+{
+  const status = ({ id }) =>
+    id === 1 ? statusOf("trunk", [], { behind: 3 }) : statusOf("", [], { branch: null, detached: true, operation: conflicts.operation });
+  const sync = ({ id }) => {
+    if (id === 1) throw "[auth] Authentication failed";
+  };
+  const list = await reopen(null, ["/src/One", "/src/Two"], [{ id: 0, name: "Pair", repos: [0, 1] }], { answers: { status, sync } });
+  const texts = (selector) => list.$$(selector).map((el) => el.textContent);
+  await list.until(() => texts(".repo .branch").join() === "2 branches,topic,trunk");
+  assert.deepEqual(texts(".repo .to-pull"), ["3", "3"], "The project and the repository both say it");
+  assert.equal(list.$(".repo .missed"), null);
+  list.press("t", { metaKey: true, shiftKey: true });
+  await list.until(() => list.$('[data-repo="1"] .missed'));
+  assert.match(list.$(".repo .missed").title, /origin did not accept your sign-in/);
+  assert.equal(list.$('[data-repo="0"] .missed'), null);
+  list.w.close();
+}
 // Git asks for a name and a password in one dialog, and says when the server refused them.
 {
   const listeners = {};

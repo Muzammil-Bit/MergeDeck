@@ -1,13 +1,13 @@
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { Archive, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
+import { Archive, ArrowDown, CloudAlert, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
 import { FileName, Kind, mark } from "../ui/File";
 import Check from "../ui/Check";
 import Rows from "../ui/Rows";
 import { Dnd } from "../app/dnd";
 import { type Selection, useSelection } from "../data/selection";
-import { type Part, leftOut, sharedBranch, timeline } from "../data/together";
+import { type Part, leftOut, timeline } from "../data/together";
 import { branchOf, commitPlan, isBusy, isConflict, isLocked, isUndecided, nameOf, onGitHub, plural, short, tracking, webAddress } from "../data/repo";
 import { signsOff } from "../app/actions";
 import { listKey, showKey } from "../app/commands";
@@ -65,15 +65,40 @@ interface Props {
 // Parts of the side column that are only there once the repository was read.
 const statusOf = (repo: Repo): Status => repo.status!;
 
-function Meta({ changes = 0, ahead = 0, behind = 0 }: { changes?: number; ahead?: number; behind?: number }) {
+function Meta({ changes = 0, ahead = 0, behind = 0, missed }: { changes?: number; ahead?: number; behind?: number; missed?: string | null }) {
   return (
     <span className="meta">
-      {behind > 0 && <span title={plural(behind, "commit") + " to pull"}>↓{behind}</span>}
       {ahead > 0 && <span title={plural(ahead, "commit") + " to push"}>↑{ahead}</span>}
       {changes > 0 && <b title={plural(changes, "changed file")}>{changes}</b>}
+      {missed && (
+        <span className="missed" role="img" aria-label="Fetch failed" title={"Fetch failed, so there may be more to pull.\n" + missed}>
+          <CloudAlert />
+        </span>
+      )}
+      {behind > 0 && (
+        <span className="to-pull" title={plural(behind, "commit") + " to pull"}>
+          <ArrowDown />
+          {behind.toLocaleString()}
+        </span>
+      )}
     </span>
   );
 }
+
+function Named({ name, branch, icon = true }: { name: string; branch: string; icon?: boolean }) {
+  return (
+    <span className="named">
+      <b>{name}</b>
+      <small className="branch">
+        {icon && <GitBranch />}
+        <span>{branch}</span>
+      </small>
+    </span>
+  );
+}
+
+// A rebase detaches the branch it works on, but that is still the one people are on.
+const branchNow = (repo: Repo) => repo.switching ?? repo.status?.operation?.branch ?? branchOf(repo);
 
 function RepoList({
   repos,
@@ -86,21 +111,24 @@ function RepoList({
   openMenu,
   repoMenu,
 }: Pick<Props, "repos" | "visible" | "open" | "beside" | "all" | "setAll" | "openMenu" | "repoMenu"> & { current: number }) {
-  const shared = sharedBranch(repos)?.name;
+  const branches = [...new Set(repos.filter((r) => r.status).map(branchNow))];
   const sum = (of: (repo: Repo) => number) => repos.reduce((n, r) => n + of(r), 0);
   return (
     <div className="repos" role="group" aria-label="Repositories">
       <div className={"repo every" + (all ? " on" : "")}>
         <button aria-current={all ? "true" : undefined} onClick={() => setAll(true)}>
           <Layers />
-          <b>All repositories</b>
-          <span className="grow" />
+          <Named
+            name="All repositories"
+            branch={branches.length > 1 ? `${branches.length} branches` : (branches[0] ?? "…")}
+            icon={branches.length === 1}
+          />
           <Meta changes={sum((r) => r.status?.files.length ?? 0)} ahead={sum((r) => tracking(r).ahead)} behind={sum((r) => tracking(r).behind)} />
         </button>
       </div>
       {repos.map((repo, i) => {
-        const { ahead, behind } = tracking(repo);
-        const branch = repo.switching ?? branchOf(repo);
+        const { ahead, behind, remote } = tracking(repo);
+        const branch = branchNow(repo);
         const operation = repo.status?.operation;
         return (
           <Dnd key={repo.id} drag={{ id: "repo:" + repo.id, data: { type: "repo", id: repo.id } }}>
@@ -122,19 +150,10 @@ function RepoList({
                   title={repo.path + "\n" + branch}
                   onClick={(e) => (e.shiftKey ? beside : open)(repo.id)}
                 >
-                  <Avatar repo={repo} size={20} />
-                  <b>{repo.name}</b>
-                  {/* The branch most of them are on is in the bar above. */}
-                  <span className="branch">
-                    {branch !== shared && (
-                      <small className="chip">
-                        <GitBranch />
-                        <span>{branch}</span>
-                      </small>
-                    )}
-                  </span>
+                  <Avatar repo={repo} size={26} />
+                  <Named name={repo.name} branch={branch} icon={!!repo.status} />
                   {operation && <em className="warn">{doing[operation.kind]}</em>}
-                  <Meta changes={repo.status?.files.length} {...(!operation && { ahead, behind })} />
+                  <Meta changes={repo.status?.files.length} missed={remote && repo.unchecked} {...(!operation && { ahead, behind })} />
                   {i < 9 && <kbd>{showKey("CmdOrCtrl+" + (i + 1))}</kbd>}
                 </button>
               </div>

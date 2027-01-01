@@ -56,9 +56,10 @@ await until(() => $$("[data-repo]").length === 3 && $(".line"));
 assert.equal($(".repo kbd").textContent, "Ctrl+1");
 await until(() => row("Mobile app").querySelector(".meta b")?.textContent === "4");
 assert.equal($(".branches b").textContent, "feature/scan-history");
-// Only a branch that differs from the others is worth a word in the list.
-assert.equal(row("Admin panel").querySelector(".branch").textContent, "");
+// Every repository names its branch, also when the others are on the same one.
+assert.equal(row("Admin panel").querySelector(".branch").textContent, "feature/scan-history");
 assert.equal(row("Landing page").querySelector(".branch").textContent, "main");
+assert.equal($(".every .branch").textContent, "2 branches");
 assert.equal($(".every.on"), null, "One repository at a time is where people start");
 // Every repository has an avatar, and neighbours never share a colour.
 const tones = $$(".repo .avatar").map((el) => el.style.getPropertyValue("--tone"));

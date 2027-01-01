@@ -976,7 +976,7 @@ small {
   border-bottom: 1px solid var(--line);
 }
 .repo {
-  height: 28px;
+  height: 42px;
   border-radius: 7px;
 }
 /* Keeps a hovered row from merging with the selected one beside it. */
@@ -993,8 +993,9 @@ small {
   white-space: nowrap;
 }
 .repo > button > svg {
+  flex: none;
   width: 16px;
-  margin: 0 2px;
+  margin: 0 5px;
   color: var(--dim);
 }
 .repo b {
@@ -1002,9 +1003,26 @@ small {
   font-weight: 400;
   text-overflow: ellipsis;
 }
-.repo .branch {
+.repo .named {
+  display: grid;
   flex: 1 1 0;
+  gap: 1px;
   min-width: 0;
+}
+.repo .branch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+.repo .branch svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+.repo .branch span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1014,42 +1032,35 @@ small {
 .repo:where(:not(.on)):hover {
   background: var(--hover-row);
 }
-.repo .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  max-width: 100%;
-  vertical-align: middle;
-}
-.repo .chip svg {
-  width: 10px;
-  height: 10px;
-}
-.repo .chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Changed files have a column of their own, so they are never read as commits. */
 .repo .meta {
   align-items: center;
-  gap: 6px;
-}
-.repo .meta::after {
-  content: "";
-  width: 22px;
-}
-.repo .meta:has(b)::after {
-  content: none;
 }
 .repo .meta b {
-  min-width: 22px;
-  padding: 1px 5px;
-  border-radius: 8px;
-  background: var(--hover);
-  text-align: center;
+  color: inherit;
 }
-.repo.on .meta b {
-  background: color-mix(in srgb, var(--shade) 8%, transparent);
+.repo .missed {
+  display: grid;
+  color: var(--amber);
+}
+.repo .missed svg {
+  width: 14px;
+  height: 14px;
+}
+.repo .to-pull {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 6px 0 4px;
+  border-radius: 9px;
+  background: var(--selected);
+  color: var(--link);
+  font-weight: 600;
+}
+.repo .to-pull svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.5;
 }
 /* On screen in one of several panes. */
 .repo.shown:not(.on) {
