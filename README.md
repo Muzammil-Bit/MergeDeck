@@ -48,6 +48,12 @@ The same change in several repositories is one entry. Search, compare branches, 
 
 ![The history of a whole project, with a commit that was made in three repositories](docs/screenshots/history.webp)
 
+### Always know the next step
+
+The sidebar names the branch of every repository and shows which ones have commits to pull. With nothing left to commit, one big key pulls, pushes or publishes. The smaller ones open the repository in your editor, file manager, terminal or browser.
+
+![A repository without changes, with a large key to pull two commits and smaller ones for the editor, Finder, the terminal and GitHub](docs/screenshots/next-step.webp)
+
 ### And the rest
 
 - **Pull requests** on Azure DevOps and GitHub: open one per repository in a single step, then review and merge them in the app.
@@ -55,6 +61,7 @@ The same change in several repositories is one entry. Search, compare branches, 
 - **Merge a branch** from the branch menu. It says beforehand which files will conflict.
 - **Merge conflicts** resolved one at a time in the app, or in your own editor.
 - **Keyboard first:** <kbd>⌘K</kbd> finds any action or setting.
+- **Your own look:** light or dark, the size of everything, and the font your code is shown in.
 - **Your own Git,** with your hooks, credentials and settings.
 
 ## Signing in
