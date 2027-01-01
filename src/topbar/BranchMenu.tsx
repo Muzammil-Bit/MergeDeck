@@ -43,7 +43,6 @@ export default function BranchMenu({
   act,
   openMenu,
   menu,
-  setMenu,
   close,
   openWorktree,
 }: {
@@ -55,7 +54,6 @@ export default function BranchMenu({
   act: Act;
   openMenu: OpenMenu;
   menu: Extract<TopMenu, { name: "branch" }>;
-  setMenu: (menu: TopMenu) => void;
   close: () => void;
   openWorktree: (repo: Repo, branch: Branch) => void;
 }) {
@@ -90,9 +88,6 @@ export default function BranchMenu({
   const taken = lists && repos.some(local);
   const elsewhere = !together && text && !here.has(fresh) && lists ? group.filter((r) => r !== repo && lists.has(r.id) && local(r)) : [];
   const uses: Record<Exclude<BranchMode, "switch">, [title: string, run: (branch: Branch) => unknown]> = {
-    merge: ["Merge a branch into " + current, (b) => act.merge(repo, b)],
-    squash: [`Squash a branch into ${current}`, (b) => act.merge(repo, b, "squash")],
-    rebase: [`Rebase ${current} onto a branch`, (b) => act.merge(repo, b, "rebase")],
     compare: [`Compare ${current} with a branch`, (b) => act.compare(repo, b)],
     cherryPick: [`Copy ${plural(commits.length, "commit")} to a branch`, (b) => act.cherryPick(repo, commits, b)],
   };
@@ -249,7 +244,14 @@ export default function BranchMenu({
           </div>
           {merges && (
             <div className="menu-foot">
-              <button className="option" disabled={busy} onClick={() => setMenu({ name: "branch", mode: "merge" })}>
+              <button
+                className="option"
+                disabled={busy}
+                onClick={() => {
+                  close();
+                  act.merge(repo);
+                }}
+              >
                 <GitMerge />
                 <span className="names">Merge a branch into {current}…</span>
               </button>

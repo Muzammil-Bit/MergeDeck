@@ -224,7 +224,7 @@ export type Write = (id: number, work: () => Promise<unknown>, next?: Partial<Re
 
 // Dialogs
 export type MergeKind = "merge" | "squash" | "rebase";
-export type BranchMode = "switch" | "compare" | "cherryPick" | MergeKind;
+export type BranchMode = "switch" | "compare" | "cherryPick";
 export type PickBranch = (mode: BranchMode, commits?: Commit[]) => void;
 export type TopMenu = { name: "project" } | { name: "branch"; mode?: BranchMode; commits?: Commit[] };
 
@@ -235,7 +235,8 @@ export interface ViewArgs {
   clone: { url?: string };
   create: { path?: string; name?: string };
   config: { repo: Repo; tab?: ConfigTab };
-  merge: { repo: Repo; branch: Branch; how: MergeKind };
+  /** Without a branch it starts at the first one. */
+  merge: { repo: Repo; branch?: Branch; how: MergeKind };
   /** `starts` are the branches it can begin at, the current one first. A commit replaces them. */
   newBranch: { repo: Repo; commit?: Commit; starts: FormOption[]; taken: string[] };
   newPull: { repo: Repo };

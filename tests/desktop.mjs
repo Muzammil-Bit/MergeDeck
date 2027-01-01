@@ -1242,8 +1242,11 @@ const merging = { files: [], operation: null, head: "f".repeat(40) };
 const conflicted = (name, conflicts) => ({ name, code: "Conflict", staged: false, unstaged: true, conflicts });
 const join = await reopen(null, ["/src/One"], [], {
   answers: {
-    branches: () => ({ main: "trunk", list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }] }),
-    compare: () => ({ hash: "", ahead: 1, behind: 2, conflicts: ["b.txt", "c.bin"] }),
+    branches: () => ({
+      main: "trunk",
+      list: [{ name: "trunk", time: 2 }, { name: "topic", time: 1 }, { name: "trunk", remote: "origin", time: 2 }, { name: "topic", remote: "origin", time: 1 }],
+    }),
+    compare: ({ other }) => (/trunk/.test(other) ? { hash: "", ahead: 1, behind: 0, conflicts: [] } : { hash: "", ahead: 1, behind: 2, conflicts: ["b.txt", "c.bin"] }),
     status: () => statusOf("trunk", merging.files, { upstream: null, remotes: [], operation: merging.operation, head: merging.head }),
     merge() {
       merging.files = [{ name: "a.txt", code: "M", staged: true, unstaged: false }, conflicted("b.txt", 2), conflicted("c.bin")];
@@ -1274,10 +1277,21 @@ await join.until(() => !join.$('[role="dialog"]'));
 join.$(".segment.branch-name").click();
 await join.until(() => join.byText(".menu-foot .option", "Merge a branch into trunk…"));
 join.byText(".menu-foot .option", "Merge a branch").click();
-await join.until(() => join.$$(".popup .options .option").length === 1);
-join.byText(".popup .option", "topic").click();
-await join.until(() => /2 files will have conflicts/.test(join.$('[role="dialog"]')?.textContent));
-assert.match(join.$('[role="dialog"]').textContent, /Merge topic into trunk/);
+// A dialog has the other branches, and the outcome of the picked one.
+const branchRows = () => join.$$(".merge [role=option]").map((row) => row.title);
+await join.until(() => /2 files will have conflicts/.test(join.$(".merge")?.textContent));
+assert.match(join.$(".merge h2").textContent, /^Merge into trunk/);
+assert.deepEqual(branchRows(), ["topic", "origin/trunk", "origin/topic"]);
+const searching = join.$(".merge input");
+searching.dispatchEvent(new join.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+await join.until(() => join.$(".merge .file.on").title === "origin/trunk");
+await join.until(() => /already has everything from origin\/trunk/.test(join.$(".merge").textContent));
+assert.ok(join.$(".merge .primary").disabled);
+join.type(searching, "nothing");
+await join.until(() => /Nothing matches/.test(join.$(".merge").textContent));
+assert.ok(join.$(".merge .primary").disabled);
+join.type(searching, "topic");
+await join.until(() => join.$(".merge .file.on")?.title === "topic" && !join.$(".merge .primary").disabled);
 join.$('[role="dialog"] .primary').click();
 // The first conflict is open, not the first file.
 await join.until(() => join.$(".operation") && /b\.txt/.test(join.$(".file.on")?.textContent) && join.$(".clash"));

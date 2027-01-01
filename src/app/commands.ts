@@ -195,9 +195,9 @@ export function createCommands(app: App): CommandMenu[] {
         real(command("newPull", "New Pull Request…", "CmdOrCtrl+R", () => openView("newPull", { repo }), busy || !branch || !hostOf(repo))),
         line,
         real(command("compare", "Compare with a Branch…", "CmdOrCtrl+Shift+B", () => pickBranch("compare"), !status || status.unborn)),
-        real(command("merge", "Merge into Current Branch…", "CmdOrCtrl+Shift+M", () => pickBranch("merge"), busy || !branch)),
-        real(command("squash", "Squash and Merge into Current Branch…", "CmdOrCtrl+Shift+H", () => pickBranch("squash"), busy || !branch)),
-        real(command("rebase", "Rebase Current Branch…", "CmdOrCtrl+Shift+E", () => pickBranch("rebase"), busy || !branch)),
+        real(command("merge", "Merge into Current Branch…", "CmdOrCtrl+Shift+M", () => act.merge(repo), busy || !branch)),
+        real(command("squash", "Squash and Merge into Current Branch…", "CmdOrCtrl+Shift+H", () => act.merge(repo, undefined, "squash"), busy || !branch)),
+        real(command("rebase", "Rebase Current Branch…", "CmdOrCtrl+Shift+E", () => act.merge(repo, undefined, "rebase"), busy || !branch)),
       ],
     },
     {

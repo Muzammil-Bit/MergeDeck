@@ -270,7 +270,6 @@ function Files({
   const [name, setName] = useState(() => focus ?? memory.files.get(id));
   const [whole, setWhole] = useState(false);
   const files = value?.files ?? [];
-  const few = files.length <= FEW;
   const at = Math.max(0, files.findIndex((f) => f.name === name));
   const file: Touched | undefined = files[at];
   const setFinding = (finding: string | null) => update(repo.id, { finding });
@@ -304,7 +303,7 @@ function Files({
         ) : !value ? (
           <Loading />
         ) : (
-          <div className={"files-body" + (few ? " few" : "")}>
+          <div className="files-body">
             <Rows
               count={files.length}
               height={26}
@@ -342,7 +341,6 @@ function Files({
                     }
                   >
                     <FileName name={f.name} />
-                    {few && f.adds != null && <Counts adds={f.adds} dels={f.dels ?? 0} />}
                     <Kind code={f.code} />
                   </div>
                 );
@@ -359,9 +357,6 @@ function Files({
     </>
   );
 }
-
-/** Up to this many files stand above their diff, which then has the full width. */
-const FEW = 4;
 
 function About({ repo, commit, details, act, others, jump }: { repo: Repo; commit: Commit; details: Details; act: Act; others: Part[]; jump: (part: Part) => void }) {
   const body = details.message.split("\n").slice(1).join("\n").trim();
