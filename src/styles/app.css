@@ -2947,7 +2947,6 @@ mark {
 .adding .option .lucide-folder-git-2 {
   color: var(--link);
 }
-/* What was chosen should start at once. */
 .dialog.new-branch {
   width: min(480px, calc(100vw - 40px));
   padding: 0;
@@ -3022,9 +3021,6 @@ mark {
   flex: none;
   width: auto;
   padding: 0 14px;
-}
-.dialog.palette[data-closed] {
-  animation: none;
 }
 /* One size for every page, so nothing jumps when another one opens. */
 .dialog.prefs {
@@ -3992,63 +3988,43 @@ input[type="checkbox"].switch:checked {
 :root {
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+/* Everything that opens on top uses these two: dialogs, the shade behind them, menus, lists and messages.
+   It comes from the side it belongs to and goes back there. It moves and does not grow,
+   because WebKit misplaces the sticky buttons of a dialog that changes its size. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--from);
+  }
+}
 @keyframes leave {
   to {
     opacity: 0;
+    translate: 0 var(--from);
   }
 }
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    scale: 0.97;
-  }
-}
-/* While a dialog grows, WebKit takes it for smaller than it is and lifts its sticky buttons, which then jump at the end.
-   They get room for what is missing: 3% of a dialog, which is never taller than 80vh. */
-@keyframes dialog-buttons {
-  from {
-    bottom: calc(-18px - 3vh);
-  }
-}
-@keyframes drop-in {
-  from {
-    opacity: 0;
-    translate: 0 -4px;
-  }
-}
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    translate: 0 8px;
-  }
+.backdrop,
+.dialog,
+.popup,
+.notice {
+  --from: -6px;
+  animation: arrive 0.16s var(--ease);
 }
 .backdrop {
-  animation: appear 0.16s ease-out;
-}
-.backdrop.swap {
-  animation: none;
-}
-.dialog {
-  animation: dialog-in 0.18s var(--ease);
-}
-.dialog .buttons {
-  animation: dialog-buttons 0.18s var(--ease);
-}
-.popup {
-  animation: drop-in 0.12s var(--ease);
+  --from: 0;
 }
 .notice {
-  animation: rise-in 0.2s var(--ease);
+.popup[data-side="top"],
+  --from: 6px;
 }
-.backdrop[data-closed],
-.popup[data-closed],
+:is(.backdrop, .dialog, .popup)[data-closed],
 .notice.leaving {
   animation: leave 0.1s ease-out forwards;
   pointer-events: none;
 }
-.dialog[data-closed] {
-  animation: leave 0.12s ease-out forwards;
-  pointer-events: none;
+/* The next dialog takes over, so the page behind stays dimmed. */
+.backdrop.swap:not([data-closed]) {
+  animation: none;
 }
 .prefs-page {
   animation: appear 0.14s ease-out;
@@ -4057,10 +4033,12 @@ input[type="checkbox"].switch:checked {
 .modes.sliding::before {
   transition: translate 0.18s var(--ease);
 }
-.segment .lucide-chevron-down {
+.segment .lucide-chevron-down,
+.select .lucide-chevron-down {
   transition: rotate 0.16s var(--ease);
 }
-.segment[data-popup-open] .lucide-chevron-down {
+.segment[data-popup-open] .lucide-chevron-down,
+.select[data-popup-open] .lucide-chevron-down {
   rotate: 180deg;
 }
 /* Staging holds back commits for a moment. That is too short to turn grey for. */

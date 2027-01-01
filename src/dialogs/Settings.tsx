@@ -603,7 +603,7 @@ export default function Settings({
     if (page) turn(page);
   }
   const [title, , Section] = sections[tab];
-  const openOver = (next: NextOver) => setOver({ key: performance.now(), ...next });
+  const openOver = (next: NextOver) => setOver((now) => ({ key: performance.now(), swap: !!now, ...next }));
   const closeOver = (next: Next) =>
     next && next.title ? openOver({ config: next }) : setOver((now) => (now?.key === over?.key ? now && { ...now, closing: true } : now));
   return (
@@ -707,7 +707,7 @@ export default function Settings({
         )}
       </div>
       {over && (
-        <Presence value={{ over: true, closing: over.closing, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
+        <Presence value={{ over: true, closing: over.closing, swap: over.swap, gone: () => setOver((now) => (now?.key === over.key ? null : now)) }}>
           {over.config ? (
             <Form key={over.key} config={over.config} client={client} close={closeOver} />
           ) : (

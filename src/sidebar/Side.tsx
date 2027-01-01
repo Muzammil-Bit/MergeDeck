@@ -1,4 +1,4 @@
-import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Archive, ArrowDown, CloudAlert, Ellipsis, GitBranch, Layers, Search, SquarePen, UserPlus, X } from "lucide-react";
 import Avatar, { Person } from "../ui/Avatar";
@@ -285,6 +285,10 @@ function Message({
   const matches = people
     .filter((name) => name.toLowerCase().includes(typed) && name.toLowerCase() !== typed && !already.some((other) => other.trim() === name))
     .slice(0, 50);
+  const [suggesting, setSuggesting] = useState(false);
+  // The last names stay in the list while it fades out.
+  const listed = useRef(matches);
+  if (matches.length) listed.current = matches;
   const note = notes.filter(Boolean).join(", ");
   return (
     <div className="box">
@@ -325,6 +329,8 @@ function Message({
           <Autocomplete.Root
             mode="none"
             items={matches}
+            open={suggesting && matches.length > 0}
+            onOpenChange={setSuggesting}
             itemToStringValue={(name) => start + name}
             value={coauthors}
             onValueChange={(coauthors) => change({ coauthors })}
@@ -332,9 +338,9 @@ function Message({
             <Autocomplete.Input aria-label="Co-authors" placeholder="Name <email>, separated by commas" />
             <Autocomplete.Portal>
               <Autocomplete.Positioner className="positioner" align="start" sideOffset={6} collisionPadding={6}>
-                <Autocomplete.Popup className="popup menu floating picker" hidden={!matches.length}>
+                <Autocomplete.Popup className="popup menu floating picker">
                   <Autocomplete.List>
-                    {matches.map((name) => (
+                    {listed.current.map((name) => (
                       <Autocomplete.Item key={name} value={name} className="option">
                         {name}
                       </Autocomplete.Item>
