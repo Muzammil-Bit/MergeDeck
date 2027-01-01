@@ -1701,6 +1701,10 @@ fn saves_the_configuration_of_a_repository() {
     let error = setup::save_config(&repo, &before, &config(one)).unwrap_err();
     assert!(error.contains("The remotes changed"), "{error}");
     assert_eq!(repo.git(&["remote"]), "new\norigin");
+
+    repo.write(".gitignore", "a\r\nb\r\n");
+    save(&config(one)).unwrap();
+    assert_eq!(repo.read(".gitignore"), "dist/\r\n");
 }
 
 #[test]
