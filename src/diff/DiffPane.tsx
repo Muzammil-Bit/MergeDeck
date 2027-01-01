@@ -529,7 +529,7 @@ export default function DiffPane({
           </>,
         )}
         {picked.why ? (
-          <Vacant {...{ client, repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
+          <Vacant {...{ repo, act, update, relocate }} why={picked.why} text={picked.empty} sample={client.sample} all={all} clear={(what) => (all ? group : [repo]).forEach((r) => update(r.id, { [what]: "" }))} />
         ) : (
           <Loading />
         )}

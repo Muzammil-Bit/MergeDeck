@@ -817,12 +817,12 @@ await back.until(() => /Can't read repository/.test(back.$("[data-repo]").textCo
 assert.match(back.$(".pane").textContent, /Can’t read.*Folder is gone/);
 assert.ok(back.byText(".pane .empty button", "Locate the folder…"));
 back.press("2", { metaKey: true });
-await back.until(() => /Everything in Second is committed/.test(back.$(".pane").textContent));
-await gaps.until(() => gaps.$(".pane")?.textContent.includes("Everything in One is committed"));
+await back.until(() => back.$(".pane").getAttribute("aria-label") === "Second" && /Nothing to commit/.test(back.$(".pane").textContent));
+await gaps.until(() => gaps.$(".pane")?.textContent.includes("Nothing to commit"));
 assert.equal(gaps.$(".sync b").textContent, "No remote");
 // With nothing to commit there is still somewhere to go, but nothing that needs a remote.
 assert.deepEqual(gaps.$$(".tiles button").map((button) => button.ariaLabel).slice(2), ["Open in Terminal"]);
-assert.equal(gaps.$(".now button"), null);
+assert.equal(gaps.$(".now button:enabled"), null);
 gaps.$$(".tiles button")[1].click();
 await gaps.until(() => gaps.heard.some(([cmd]) => cmd === "reveal"));
 // The most useful step comes first: combine, pull, push or publish.
@@ -832,33 +832,17 @@ for (const [status, title, text, asks] of [
   [{ behind: 3 }, "3 commits to pull", "Pull", "pull"],
   [{ ahead: 1 }, "1 commit to push", "Push", "push"],
   [{ upstream: null }, "Not published yet", "Publish branch", "publish"],
-  [{ stashes: 2 }, "Up to date", "Fetch", "fetch"],
+  [{ stashes: 2 }, "Up to date"],
 ]) {
-  const waiting = Array.from({ length: status.behind ?? status.ahead ?? 5 }, (_, i) => ({ hash: hashOf(i), title: "Waiting " + i, time: 1700000000, author: "Sam", email: "", parents: 1, tags: [] }));
-  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status }, answers: { history: () => ({ commits: waiting, local: [], more: false }) } });
+  const calm = await reopen(null, ["/src/One"], [], { status: { ...github, ...status } });
   await calm.until(() => calm.$(".now h2")?.textContent === title);
-  assert.equal(calm.$(".now button").textContent, text);
-  // It names the commits, unless both sides have some.
-  if ((status.ahead ?? 0) !== (status.behind ?? 0) && !(status.ahead && status.behind)) {
-    await calm.until(() => calm.$$(".waiting li").filter((li) => /Waiting/.test(li.textContent)).length === waiting.length);
-    const { tip, without } = calm.heard.find(([cmd]) => cmd === "history")[1];
-    assert.deepEqual([tip, without], status.behind ? ["refs/remotes/origin/trunk", "HEAD"] : ["HEAD", "refs/remotes/origin/trunk"]);
-  }
+  assert.equal(calm.$(".now button:enabled")?.textContent, text);
   assert.ok(calm.$('.tiles [aria-label="View on GitHub"]'));
   const before = calm.heard.length;
-  calm.$(".now button").click();
+  calm.$(".now button:enabled")?.click();
   if (asks) await calm.until(() => calm.heard.slice(before).some((call) => JSON.stringify(call).includes(asks)));
-  else await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
-  if (asks === "fetch") {
-    // The answer stays, and asking again has to wait.
-    await calm.until(() => /Checked just now/.test(calm.$(".now").textContent));
-    assert.equal(calm.$(".now button"), null);
-    assert.equal(calm.$(".sync b").textContent, "Up to date");
-  }
+  else if (text) await calm.until(() => /Both sides have new commits/.test(calm.$('[role="dialog"]')?.textContent));
   if (status.stashes) {
-    // With nothing waiting it shows the latest commits, and asks for them once.
-    await calm.until(() => calm.$$(".waiting li").map((li) => li.querySelector("span:not(.person)")?.textContent).join() === "Waiting 0,Waiting 1,Waiting 2");
-    assert.equal(calm.heard.filter(([cmd]) => cmd === "history").length, 1);
     assert.equal(calm.$('.tiles [aria-label="Show stashes"] b').textContent, "2 stashes");
     calm.$('.tiles [aria-label="Show stashes"]').click();
     await calm.until(() => calm.heard.some(([cmd]) => cmd === "stashes"));
@@ -873,11 +857,12 @@ for (const [status, title, text, asks] of [
   };
   const blind = await reopen(null, ["/src/One"], [], { status: github, answers: { sync } });
   await blind.until(() => blind.$(".now h2")?.textContent === "Up to date");
-  blind.$(".now button").click();
+  blind.press("t", { metaKey: true, shiftKey: true });
   await blind.until(() => blind.$(".now h2").textContent === "Could not look for new commits");
   assert.match(blind.$(".now").textContent, /origin did not accept your sign-in/);
   assert.equal(blind.$(".sync b").textContent, "Fetch failed");
   down = false;
+  await blind.until(() => blind.$(".now button:enabled")?.textContent === "Try again");
   blind.$(".now button").click();
   await blind.until(() => blind.$(".now h2").textContent === "Up to date");
   blind.w.close();
@@ -1180,7 +1165,7 @@ const join = await reopen(null, ["/src/One"], [], {
     resolve: () => void merging.files.pop(),
   },
 });
-await join.until(() => /Everything in One/.test(join.$(".pane")?.textContent));
+await join.until(() => /Nothing to commit/.test(join.$(".pane")?.textContent));
 // The same menu creates a branch.
 join.$(".segment.branch-name").click();
 await join.until(() => join.byText(".menu-foot .option", "New branch…"));
@@ -1235,7 +1220,7 @@ for (const [cmd, item, kind] of [["revert", "Revert changes", "revert"], ["rewri
       },
     },
   });
-  await past.until(() => /Everything in One/.test(past.$(".pane")?.textContent));
+  await past.until(() => /Nothing to commit/.test(past.$(".pane")?.textContent));
   past.byText(".tabs button", "History").click();
   await past.until(() => past.$$(".entry").length === 2);
   past.$(".entry").dispatchEvent(new past.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
@@ -1259,7 +1244,7 @@ const lost = await reopen(null, ["/src/One"], [], {
     config: () => ({ ...saved, global: saved.person, lfs: { installed: false, patterns: [] } }),
   },
 });
-await lost.until(() => /Everything in One/.test(lost.$(".pane")?.textContent));
+await lost.until(() => /Nothing to commit/.test(lost.$(".pane")?.textContent));
 const refused = () => /Cannot read the branches/.test(lost.$(".notice:not(.leaving)")?.textContent);
 const topicMenu = async (text) => {
   lost.$(".segment.branch-name").click();

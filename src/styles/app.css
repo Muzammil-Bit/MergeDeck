@@ -2054,124 +2054,155 @@ mark {
   color: var(--text);
 }
 .empty.clean {
-  grid-template-columns: minmax(0, 600px);
+  grid-template-columns: minmax(0, calc(var(--tiles) * 140px));
   place-content: safe center;
-  gap: 8px;
+  gap: 20px;
   container-type: size;
   min-height: 0;
   overflow: auto;
-  text-align: left;
-}
-.now,
-.tiles button {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-.now {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  padding: 14px;
-}
-.now > div {
-  flex: 1 1 190px;
-  min-width: 0;
 }
 .now h2 {
   margin: 0;
   color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-}
-.now p {
-  margin: 1px 0 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
   text-wrap: balance;
 }
-.now .primary,
-.now .plain {
-  flex: none;
-  width: auto;
-  min-width: 72px;
-  height: 28px;
+.now p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
-.now .plain:not(:disabled) {
+.keycap {
+  --face: var(--on);
+  --rim: color-mix(in srgb, var(--line) 85%, var(--shade));
+  --lip: color-mix(in srgb, var(--raised) 84%, #000);
+  border: 1px solid var(--rim);
+  border-radius: 14px;
+  background: linear-gradient(color-mix(in srgb, var(--face) 93%, #fff), var(--face));
+  box-shadow:
+    0 6px 0 var(--lip),
+    0 12px 20px #0002;
   color: var(--text);
+  transition:
+    translate 0.09s ease-out,
+    box-shadow 0.09s ease-out;
 }
-ul.waiting {
-  display: grid;
-  flex: 1 1 100%;
-  margin: 2px -14px -8px;
-  padding: 6px 14px 0;
-  border-top: 1px solid var(--line);
-  list-style: none;
+.keycap:enabled:hover {
+  --face: color-mix(in srgb, var(--on) 93%, var(--shade));
 }
-.waiting li {
+.keycap:enabled:active,
+.keycap.running,
+.keycap.done {
+  translate: 0 5px;
+  box-shadow: 0 1px 0 var(--lip);
+}
+.step {
+  --face: var(--accent);
+  --rim: color-mix(in srgb, var(--accent) 75%, #fff);
+  --lip: color-mix(in srgb, var(--accent) 55%, #000);
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  min-width: 0;
-  height: 36px;
+  width: 100%;
+  height: 100px;
+  margin-top: 26px;
+  padding: 0 16px;
+  color: #fff;
+  font-size: 25px;
+  font-weight: 600;
 }
-.waiting span:not(.person) {
-  flex: 1;
+.step:enabled:hover {
+  --face: color-mix(in srgb, var(--accent) 92%, #fff);
+}
+.step.done {
+  --face: color-mix(in srgb, var(--green) 24%, var(--bg));
+  --rim: color-mix(in srgb, var(--green) 40%, var(--bg));
+  --lip: var(--rim);
+  color: var(--green);
+}
+.step svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.5;
+}
+.step span {
   overflow: hidden;
-  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Centered below the icon, so all words start at the same edge. */
-.waiting .person {
-  margin: 0 5px;
-}
-.waiting .rest {
-  padding-left: 48px;
+.step small {
+  color: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 12px;
+  padding-bottom: 6px;
 }
-.tiles:empty {
-  display: none;
-}
-.tiles button {
-  display: grid;
-  justify-items: start;
+.tiles .keycap {
+  flex: 1 1 112px;
   min-width: 0;
-  padding: 12px;
-  color: var(--text);
+  display: grid;
+  grid-template: auto 1fr / auto minmax(0, 1fr);
+  align-items: center;
+  height: 104px;
+  padding: 13px;
   text-align: left;
 }
-.tiles button:only-child {
-  max-width: 160px;
-}
-.tiles button:hover {
-  background: var(--hover);
-}
-.tiles b {
-  max-width: 100%;
-  margin-top: 10px;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.tiles svg {
+  width: 21px;
+  height: 21px;
 }
 .tiles kbd {
   color: var(--dim);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
 }
-/* Panes one above the other are low, so the tiles become rows. */
-@container (height < 400px) {
-  .tiles button {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 8px;
-    padding: 7px;
+.tiles b {
+  grid-column: 1 / -1;
+  align-self: end;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Panes one above the other are low, so the keys are, too. */
+@container (height < 420px) {
+  .now h2 {
+    font-size: 22px;
+  }
+  .step {
+    height: 52px;
+    margin-top: 14px;
+    font-size: 17px;
+  }
+  .step svg {
+    width: 19px;
+    height: 19px;
+  }
+  .tiles .keycap {
+    grid-template: 1fr / auto minmax(0, 1fr);
+    gap: 9px;
+    height: 42px;
+    padding: 0 12px;
+  }
+  .tiles svg {
+    width: 17px;
+    height: 17px;
   }
   .tiles b {
-    margin: 0;
+    grid-column: auto;
+    align-self: center;
   }
   .tiles kbd {
     display: none;
@@ -3751,15 +3782,6 @@ input[type="checkbox"].switch:checked {
   fill: none;
   stroke-width: 2.4;
 }
-/* Icons of actions are outlines, on the same soft square as those of repositories. */
-:is(.now, .tiles) .avatar svg {
-  width: 58%;
-  height: 58%;
-}
-:is(.now, .tiles) .avatar svg * {
-  fill: none;
-  stroke-width: 2;
-}
 .avatar img {
   width: 90%;
   height: 90%;
@@ -3782,12 +3804,9 @@ input[type="checkbox"].switch:checked {
 .head .avatar {
   margin-right: -3px;
 }
-:is(.repo, .heading, .head, .now, .tiles) .avatar:not(:has(img)) {
+:is(.repo, .heading, .head) .avatar:not(:has(img)) {
   border-radius: 6px;
   background: color-mix(in oklab, var(--tone) 20%, transparent);
-}
-.now > .avatar:not(:has(img)) {
-  border-radius: 8px;
 }
 :is(.repo, .heading, .head) .avatar > svg {
   width: 68%;
