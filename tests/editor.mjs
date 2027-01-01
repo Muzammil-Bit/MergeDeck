@@ -72,6 +72,7 @@ type($(".commit input"), "Admin draft");
 press("2", { metaKey: true });
 await until(() => panes()[0] === "Mobile app");
 assert.equal($(".commit input").value, "");
+assert.equal($(".repos").style.getPropertyValue("--at"), String($$(".repo").indexOf(row("Mobile app"))), "The highlight is behind the open repository");
 $('.file[title="lib/router.dart"]').click();
 await until(() => $(".head").textContent.includes("router.dart"));
 type($(".commit input"), "Mobile draft");

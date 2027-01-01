@@ -113,8 +113,10 @@ function RepoList({
 }: Pick<Props, "repos" | "visible" | "open" | "beside" | "all" | "setAll" | "openMenu" | "repoMenu"> & { current: number }) {
   const branches = [...new Set(repos.filter((r) => r.status).map(branchNow))];
   const sum = (of: (repo: Repo) => number) => repos.reduce((n, r) => n + of(r), 0);
+  // "All repositories" is the first row.
+  const at = all ? 0 : repos.findIndex((r) => r.id === current) + 1;
   return (
-    <div className="repos" role="group" aria-label="Repositories">
+    <div className="repos" role="group" aria-label="Repositories" style={{ "--at": at }}>
       <div className={"repo every" + (all ? " on" : "")}>
         <button aria-current={all ? "true" : undefined} onClick={() => setAll(true)}>
           <Layers />

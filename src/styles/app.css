@@ -1107,20 +1107,38 @@ small {
   padding: 4px 4px 8px 8px;
 }
 .repos {
+  position: relative;
   flex: none;
   max-height: 40%;
   margin: 0 1px 10px;
-  padding: 3px;
   overflow: auto;
+  border: 1px solid var(--well-rim);
   border-radius: 11px;
   background: var(--well);
+  box-shadow: var(--slot);
+}
+/* One band behind all rows, so it can slide from one to the other. It runs from edge to edge, so it is no card inside a card. */
+.repos::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 42px;
+  background: var(--picked);
   box-shadow:
-    var(--slot),
-    inset 0 0 0 1px var(--well-rim);
+    0 -1px 0 var(--rim),
+    inset 0 -3px 0 color-mix(in srgb, var(--on) 72%, #000);
+  translate: 0 calc((42px + var(--row-gap)) * var(--at));
+}
+/* At the ends its edge follows the corners of the list, which would cut it off. */
+.repos:has(> .on:first-child)::before {
+  border-radius: 10px 10px 0 0;
+}
+.repos:has(> .on:last-child)::before {
+  border-radius: 0 0 10px 10px;
 }
 .repo {
+  position: relative;
   height: 42px;
-  border-radius: 8px;
 }
 .repo > button {
   display: flex;
@@ -1203,7 +1221,6 @@ small {
 .repo.shown:not(.on) {
   background: var(--hover-row);
 }
-.repo.on,
 .file.on,
 .entry.on {
   background: var(--picked);
@@ -4088,9 +4105,12 @@ input[type="checkbox"].switch:checked {
   animation: appear 0.14s ease-out;
 }
 .tabs::before,
+.repos::before,
 .modes.sliding::before,
 .prefs-list::before {
-  transition: translate 0.18s var(--ease);
+  transition:
+    translate 0.18s var(--ease),
+    border-radius 0.18s var(--ease);
 }
 .segment .lucide-chevron-down,
 .select .lucide-chevron-down {
