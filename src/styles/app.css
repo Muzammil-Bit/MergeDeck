@@ -3000,23 +3000,23 @@ mark {
   width: min(480px, calc(100vw - 40px));
   padding: 0;
 }
-.new-branch header {
+:is(.new-branch, .merge) header {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 12px 12px 0 18px;
   color: var(--dim);
 }
-.new-branch header h2 {
+:is(.new-branch, .merge) header h2 {
   flex: 1;
   margin: 0;
   color: var(--text);
 }
-.new-branch header > svg {
+:is(.new-branch, .merge) header > svg {
   width: 15px;
   height: 15px;
 }
-.new-branch form {
+:is(.new-branch, .merge) form {
   gap: 0;
 }
 .new-branch form > input {
@@ -3034,7 +3034,7 @@ mark {
   color: var(--red);
   overflow-wrap: anywhere;
 }
-.new-branch footer {
+:is(.new-branch, .merge) footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3066,10 +3066,99 @@ mark {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.new-branch .primary {
+:is(.new-branch, .merge) .primary {
   flex: none;
   width: auto;
   padding: 0 14px;
+}
+/* One height, so nothing jumps when the outcome of another branch is longer. */
+.dialog.merge {
+  width: min(540px, calc(100vw - 40px));
+  height: min(540px, 80vh);
+  padding: 0;
+  overflow: hidden;
+}
+.merge header {
+  padding-bottom: 12px;
+}
+.merge h2 small {
+  margin-left: 8px;
+}
+.dialog.merge form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.merge form > :not(.list) {
+  flex: none;
+}
+.merge .filter {
+  margin: 0 12px 8px;
+}
+.merge .list {
+  padding-left: 12px;
+  border-top: 1px solid var(--line);
+}
+.merge .list > p {
+  margin: 0;
+  padding: 12px 8px;
+  color: var(--dim);
+}
+.merge .file {
+  gap: 8px;
+  height: calc(32px - var(--row-gap));
+  padding-left: 8px;
+}
+.merge .file > svg {
+  flex: none;
+  width: 14px;
+  color: var(--dim);
+}
+.merge .file > small {
+  flex: none;
+}
+.merge .outcome {
+  display: grid;
+  align-content: safe center;
+  gap: 4px;
+  min-height: 62px;
+  max-height: 45%;
+  padding: 10px 18px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.outcome p {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+.outcome svg {
+  flex: none;
+  width: 15px;
+  height: 1.4em;
+}
+.outcome .fine {
+  color: var(--text);
+}
+.outcome .fine svg {
+  color: var(--green);
+}
+.outcome .warn {
+  color: var(--amber);
+}
+.outcome [role="alert"] {
+  color: var(--red);
+}
+.outcome .names-list {
+  margin: 0;
+}
+:is(.fine, .warn, .names-list) ~ small,
+.outcome .names-list {
+  padding-left: 23px;
 }
 /* One size for every page, so nothing jumps when another one opens. */
 .dialog.prefs {
@@ -3538,9 +3627,6 @@ input[type="checkbox"].switch:checked {
 }
 .dialog-text p {
   margin: 0 0 6px;
-}
-.dialog-text.preview {
-  min-height: 40px;
 }
 .question {
   color: var(--text);

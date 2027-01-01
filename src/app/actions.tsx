@@ -828,7 +828,7 @@ export function createActions(ctx: Context) {
         },
       });
     },
-    merge: (repo: Repo, branch: Branch, how: MergeKind = "merge"): void => ctx.openView("merge", { repo, branch, how }),
+    merge: (repo: Repo, branch?: Branch, how: MergeKind = "merge"): void => ctx.openView("merge", { repo, branch, how }),
     async mergeNamed(repo: Repo, { ref }: Compared) {
       const found = await quietly(git("branches", { id: repo.id }));
       const branch = found?.list.find((b) => refOf(b) === ref);
