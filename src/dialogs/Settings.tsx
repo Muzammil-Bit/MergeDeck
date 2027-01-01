@@ -5,6 +5,7 @@ import Projects from "./Projects";
 import { useSaving } from "./saving";
 import Shown from "./Shown";
 import { Target, useTarget } from "./target";
+import { icons } from "../app/icons";
 import { keysOf } from "../data/keys";
 import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
@@ -441,18 +442,46 @@ function Tools({ client }: SectionProps) {
   );
 }
 
-function Confirmations() {
+const askIcons = {
+  "ask-force": icons.force,
+  "ask-reset": icons.undoCommit,
+  "ask-rewrite": icons.rebase,
+  "ask-amendPushed": icons.amend,
+  "ask-checkout": icons.commit,
+  "ask-hidden": icons.filter,
+};
+
+function AskKey({ name }: { name: keyof typeof askIcons }) {
   const { silent } = useSettings();
+  const { id, label } = about(name);
+  const Icon = askIcons[name];
+  const key = name.slice(4);
   return (
-    <Group title="Ask before">
-      {names.map((name) => {
-        if (!name.startsWith("ask-")) return;
-        const key = name.slice(4);
-        return (
-          <Flip key={key} {...about(name)} checked={!silent[key]} onChange={(on) => setSettings({ silent: { ...silent, [key]: !on } })} />
-        );
-      })}
-    </Group>
+    <label className={"keycap" + useTarget(id)}>
+      <Icon />
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={!silent[key]}
+        onChange={(e) => setSettings({ silent: { ...silent, [key]: !e.target.checked } })}
+      />
+      <b>{label}</b>
+    </label>
+  );
+}
+
+function Confirmations() {
+  return (
+    <section>
+      <h3 id="ask-before">Ask before</h3>
+      <div className="ask-keys" role="group" aria-labelledby="ask-before">
+        {keysOf(askIcons).map((name) => (
+          <AskKey key={name} name={name} />
+        ))}
+      </div>
+    </section>
   );
 }
 

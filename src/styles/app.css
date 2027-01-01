@@ -3348,6 +3348,44 @@ input[type="checkbox"].switch:checked {
 .switch:focus-visible {
   outline-offset: 2px;
 }
+/* One key for each question. The whole key turns it on or off. */
+.ask-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 18px 12px;
+  margin-top: 10px;
+  padding-bottom: 6px;
+}
+.ask-keys .keycap {
+  height: 108px;
+  padding: 13px;
+  cursor: pointer;
+}
+.ask-keys .keycap:hover {
+  --face: color-mix(in srgb, var(--on) 93%, var(--shade));
+}
+.ask-keys .keycap:active {
+  translate: 0 calc(var(--depth) - 1px);
+  box-shadow: 0 1px 0 var(--lip);
+}
+.ask-keys .keycap:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ask-keys .switch {
+  justify-self: end;
+  outline: none;
+}
+.ask-keys svg {
+  width: 21px;
+  height: 21px;
+}
+.ask-keys :not(:has(:checked)) > :is(svg, b) {
+  color: var(--dim);
+}
+.ask-keys b {
+  white-space: normal;
+}
 .themes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
