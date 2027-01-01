@@ -236,7 +236,12 @@ pub fn save_config(root: &Path, opened: &NewConfig, new: &NewConfig) -> R {
         save_remotes(root, &old, new)?;
     }
     if ignored {
-        write(path, &new.ignore)?;
+        // A text field turns every line ending into \n.
+        let mut text = new.ignore.replace("\r\n", "\n");
+        if ignore.contains("\r\n") {
+            text = text.replace('\n', "\r\n");
+        }
+        write(path, &text)?;
     }
     if named {
         save_setting(root, "--local", "user.name", &new.person.name)?;
