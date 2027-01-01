@@ -11,8 +11,9 @@ import { NoMatch } from "../ui/Empty";
 import { Presence } from "../ui/presence";
 import Picker from "../ui/Select";
 import { findFonts, fontFamily, foundFonts, standardFont } from "../data/fonts";
-import { homely } from "../data/repo";
+import { homely, problem } from "../data/repo";
 import { type Settings as Values, codeSizes, resetSettings, setSettings, useSettings } from "../data/settings";
+import { version } from "../../src-tauri/tauri.conf.json";
 import type { Identity } from "../data/api";
 import type { Client, Next, NextOver, OpenDialog, OverName, ViewArgs, ViewProps } from "../types";
 
@@ -20,9 +21,11 @@ import type { Client, Next, NextOver, OpenDialog, OverName, ViewArgs, ViewProps 
 type Named<T> = { [K in keyof Values]: Values[K] extends T ? K : never }[keyof Values];
 type Options<K extends keyof Values> = [value: Values[K], label: string][];
 
-interface SectionProps extends Pick<ViewProps, "client" | "act" | "openMenu" | "manage"> {
+interface SectionProps extends Pick<ViewProps, "client" | "act" | "openMenu" | "manage" | "updates"> {
   openOver: (next: NextOver) => void;
   leave: () => void;
+  /** Git's own settings are not written yet while the dialog is open. */
+  save: () => Promise<void>;
   /** Missing until Git answered. */
   identity: Identity | null;
   change: (changes: Partial<Identity>) => void;
@@ -80,6 +83,7 @@ const catalog = {
   editor: { tab: "tools", label: "Editor", words: "open in app command code ide" },
   terminal: { tab: "tools", label: "Terminal", words: "open in app command shell console" },
   cloneFolder: { tab: "tools", label: "Folder", hint: "Clone and create start here", words: "new repositories directory path" },
+  version: { tab: "tools", label: `Merge Deck ${version}`, words: "updates check version upgrade release notes what's new about" },
   updates: {
     tab: "tools",
     label: "Update automatically",
@@ -147,7 +151,7 @@ function Group({ title, note, children }: { title?: string; note?: string; child
 }
 
 // The name on the left, the control on the right. `picks` says that the control is a `Select`.
-function Row({ id, label, hint, picks, children }: { id: string; label: string; hint?: string; picks?: boolean; children: ReactNode }) {
+function Row({ id, label, hint, picks, children }: { id: string; label: string; hint?: ReactNode; picks?: boolean; children: ReactNode }) {
   return (
     <div className={"setting" + useTarget(id)}>
       <label id={id + "-label"} htmlFor={picks ? undefined : id}>
@@ -427,7 +431,50 @@ function AppPick({ client, name }: { client: Client; name: "editor" | "terminal"
   );
 }
 
-function Tools({ client }: SectionProps) {
+function Version({ client, updates, openOver, save }: SectionProps) {
+  const { newVersion, restarting, findUpdate, restartWith } = updates;
+  const [looking, setLooking] = useState(false);
+  const [latest, setLatest] = useState(false);
+  const [error, setError] = useState("");
+  const row = about("version");
+  const attempt = (work: Promise<unknown>) => work.catch((e) => setError(problem(e).text));
+  const look = async () => {
+    setLooking(true);
+    setLatest(false);
+    setError("");
+    await attempt(findUpdate().then((found) => setLatest(!found)));
+    setLooking(false);
+  };
+  const restart = () => {
+    setError("");
+    void attempt(restartWith((config) => openOver({ config }), save));
+  };
+  const page = `https://github.com/Muzammil-Bit/MergeDeck/releases/tag/v${newVersion ?? version}`;
+  const text = looking ? "Looking for updates…" : error || (newVersion ? `${newVersion} is ready` : latest && "Up to date");
+  return (
+    <Row {...row} picks hint={<span role="status">{text}</span>}>
+      {!client.sample && (
+        <div id={row.id} className="with-buttons">
+          <button type="button" className="plain" onClick={() => void attempt(client.git("browse", { url: page }))}>
+            What’s new
+          </button>
+          {newVersion ? (
+            <button type="button" className="plain" disabled={restarting} onClick={restart}>
+              {restarting ? "Restarting…" : "Restart to update"}
+            </button>
+          ) : (
+            <button type="button" className="plain" disabled={looking} onClick={look}>
+              Check for updates
+            </button>
+          )}
+        </div>
+      )}
+    </Row>
+  );
+}
+
+function Tools(props: SectionProps) {
+  const { client } = props;
   const { cloneFolder } = useSettings();
   return (
     <>
@@ -457,7 +504,8 @@ function Tools({ client }: SectionProps) {
           )}
         </Write>
       </Group>
-      <Group title="Merge Deck">
+      <Group title="Updates">
+        <Version {...props} />
         <Switch name="updates" />
       </Group>
     </>
@@ -566,10 +614,11 @@ export default function Settings({
   act,
   openMenu,
   manage,
+  updates,
   close,
   tab: first,
   setting,
-}: Pick<ViewProps, "client" | "act" | "openMenu" | "manage" | "close"> & ViewArgs["settings"]) {
+}: Pick<ViewProps, "client" | "act" | "openMenu" | "manage" | "updates" | "close"> & ViewArgs["settings"]) {
   const [tab, setTab] = useState(setting ? catalog[setting].tab : (first ?? last));
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [touched, setTouched] = useState(false);
@@ -602,8 +651,8 @@ export default function Settings({
     clear();
     setIdentity((now) => now && { ...now, ...changes });
   };
-  const { busy, error, clear, submit } = useSaving(async () => {
-    if (!identity) return;
+  const save = async () => {
+    if (!touched || !identity) return;
     await client.git("saveIdentity", {
       identity: {
         ...identity,
@@ -612,7 +661,8 @@ export default function Settings({
         defaultBranch: identity.defaultBranch.trim(),
       },
     });
-  }, close);
+  };
+  const { busy, error, clear, submit } = useSaving(save, close);
   function finish() {
     if (busy) return;
     // What cannot be saved must not lock anybody in.
@@ -750,7 +800,7 @@ export default function Settings({
         </header>
         <div className={"prefs-page" + (lit ? " lit" : "")} role="tabpanel" aria-label={title} key={tab}>
           <Target value={target?.id ?? null}>
-            <Section {...{ client, act, openMenu, manage, openOver, identity, change }} leave={finish} />
+            <Section {...{ client, act, openMenu, manage, updates, openOver, save, identity, change }} leave={finish} />
           </Target>
         </div>
         {error && (

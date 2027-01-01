@@ -410,7 +410,8 @@ export default function App({ client, initial, onExitSample }: { client: Client;
       clearInterval(timer);
     };
   }, [settings.fetchEvery]);
-  const { newVersion, restarting, restart, checkForUpdate } = useUpdates(client, settings.updates, () => live.current, notify, ask);
+  const updates = useUpdates(client, settings.updates, () => live.current, notify, ask);
+  const { newVersion, restarting, restart, checkForUpdate } = updates;
   const { question, asking, ...questions } = useQuestions(client, load);
   const dropsTo = useRef<((paths: string[]) => void) | null>(null);
   const latest = useRef({ addPath, single, movedFolder, removedFolder });
@@ -660,6 +661,7 @@ export default function App({ client, initial, onExitSample }: { client: Client;
                 added,
                 commands,
                 manage,
+                updates,
                 openFolder: addPath,
                 statusOf: (id: number) => repoOf(id).status,
                 close: (next?: Next) => closeDialog(dialog.key, next),
