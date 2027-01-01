@@ -127,6 +127,10 @@
   --lip: color-mix(in srgb, var(--raised) 84%, #000);
   --depth: 3px;
   --thumb-lip: color-mix(in srgb, var(--thumb) 70%, #000);
+  /* Text has four sizes: a screen's one big thing, titles, everything else at 13px, and notes. */
+  --size-big: 22px;
+  --size-title: 16px;
+  --size-note: 12px;
   --slot: inset 0 1px 3px #00000030, 0 1px 0 var(--glint);
   --plate-rim: color-mix(in srgb, var(--line) 92%, var(--shade));
   --plate-lip: color-mix(in srgb, var(--line) 82%, #000);
@@ -315,9 +319,57 @@ label:has(> :disabled),
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* The weight tells the role: 600 heads something, 500 is a name or a key, and 400 is read. */
+h1,
+h2,
+.dialog-title {
+  font-size: var(--size-title);
+  font-weight: 600;
+}
+h3,
+legend,
+.field > label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.names > :first-child:not(small),
+.named > b,
+.path > span,
+.setting > label,
+.option b,
+.pick b,
+.from b,
+.clone-step b,
+.operation li b,
+.primary,
+.plain,
+.select,
+.segment,
+.segment b,
+.keycap b,
+.clash > header button,
+.about .also > :is(.chosen, button),
+.repo-chips label,
+.tabs button,
+.modes button,
+.segments label,
+.prefs [role="tab"] {
+  font-weight: 500;
+}
+/* Heads a part of a list. */
+.popup h3,
+.day {
+  color: var(--dim);
+  font-size: var(--size-note);
+  font-weight: 600;
+}
+small,
+.chip,
+.link {
+  font-size: var(--size-note);
+}
 small {
   color: var(--dim);
-  font-size: 11px;
 }
 .keycap,
 .primary,
@@ -372,7 +424,6 @@ small {
   height: 30px;
   padding: 0 10px;
   color: #fff;
-  font-weight: 600;
 }
 .primary,
 .step {
@@ -451,7 +502,6 @@ small {
   border-radius: 9px;
   background: var(--hover);
   color: var(--dim);
-  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -638,9 +688,6 @@ small {
 .branch-name {
   max-width: 460px;
 }
-.branch-name b {
-  font-weight: 500;
-}
 .branches.target .segment {
   --face: var(--selected);
   --rim: var(--accent);
@@ -655,9 +702,6 @@ small {
 }
 .sync .segment {
   height: 26px;
-}
-.sync b {
-  font-weight: 500;
 }
 .sync small {
   max-width: 110px;
@@ -749,8 +793,6 @@ small {
 .popup h3 {
   margin: 10px 8px 3px;
   color: var(--dim);
-  font-size: 11px;
-  font-weight: 500;
 }
 .popup hr {
   margin: 6px 0;
@@ -801,12 +843,6 @@ small {
   min-height: 32px;
   padding: 5px 8px;
   border-radius: 7px;
-}
-.option b {
-  font-weight: 500;
-}
-.option.current b {
-  font-weight: 600;
 }
 .option:not(:disabled):hover,
 .option[data-highlighted],
@@ -942,7 +978,6 @@ small {
   display: none;
   flex: none;
   color: var(--dim);
-  font-size: 11px;
 }
 .option:hover > .open-all,
 .option:focus-visible > .open-all {
@@ -966,7 +1001,6 @@ small {
   padding: 5px 8px;
   border-radius: 6px;
   color: var(--link);
-  font-size: 12px;
 }
 .link:hover {
   background: var(--selected);
@@ -1032,9 +1066,6 @@ small {
   align-items: baseline;
   gap: 8px;
 }
-.pick b {
-  font-weight: 500;
-}
 .pick .homes {
   flex: none;
   max-width: 40%;
@@ -1098,7 +1129,6 @@ small {
 }
 .repo b {
   overflow: hidden;
-  font-weight: 400;
   text-overflow: ellipsis;
 }
 .repo .named {
@@ -1113,7 +1143,6 @@ small {
   gap: 4px;
   min-width: 0;
   color: var(--dim);
-  font-size: 12px;
 }
 .repo .branch svg {
   flex: none;
@@ -1125,7 +1154,7 @@ small {
   text-overflow: ellipsis;
 }
 .repo em {
-  font-size: 12px;
+  font-size: var(--size-note);
 }
 .repo:where(:not(.on)):hover {
   background: var(--hover-row);
@@ -1175,7 +1204,7 @@ small {
   flex: none;
   gap: 7px;
   color: var(--dim);
-  font-size: 12px;
+  font-size: var(--size-note);
   font-variant-numeric: tabular-nums;
 }
 .meta b {
@@ -1186,7 +1215,7 @@ small {
   display: none;
   color: var(--dim);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--size-note);
 }
 .keys .repo kbd {
   display: block;
@@ -1272,7 +1301,7 @@ small {
   right: 9px;
   color: var(--dim);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--size-note);
   pointer-events: none;
 }
 .keys .filter:not(:focus-within) kbd {
@@ -1427,7 +1456,7 @@ mark {
 .path.first i {
   flex: 1 1 0;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--size-note);
 }
 /* Folders above the last one wrap onto a second line, which is hidden, when they don't fit. */
 .path.first i {
@@ -1479,8 +1508,6 @@ mark {
   margin: 0;
   padding: 7px 8px 0;
   color: var(--dim);
-  font-size: 12px;
-  font-weight: 600;
 }
 .heading:hover {
   background: none;
@@ -1516,7 +1543,7 @@ mark {
   width: 14px;
   margin-left: 8px;
   color: var(--amber);
-  font-size: 12px;
+  font-size: var(--size-note);
   font-weight: 600;
   text-align: center;
 }
@@ -1603,7 +1630,6 @@ mark {
 }
 .commit > small {
   padding: 0 8px;
-  font-size: 12px;
 }
 .commit > [role="alert"],
 .operation {
@@ -1686,7 +1712,7 @@ mark {
 }
 .box .state {
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--size-note);
 }
 .summary,
 .coauthors {
@@ -1745,7 +1771,6 @@ mark {
 .operation li b {
   flex: 1;
   overflow: hidden;
-  font-weight: 400;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -1765,9 +1790,6 @@ mark {
 }
 .last {
   margin-top: 4px;
-}
-.last .names small {
-  font-size: 12px;
 }
 .last {
   padding-right: 1px;
@@ -2150,8 +2172,6 @@ mark {
 .empty.card h2 {
   margin: 0;
   color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
 }
 .empty.card p {
   max-width: 360px;
@@ -2177,8 +2197,6 @@ mark {
 .now h2 {
   margin: 0;
   color: var(--text);
-  font-size: 17px;
-  font-weight: 600;
   text-wrap: balance;
 }
 .now p {
@@ -2202,7 +2220,6 @@ mark {
   grid-column: 1 / -1;
   align-self: end;
   overflow: hidden;
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2211,7 +2228,7 @@ mark {
   height: 112px;
   padding: 15px 17px;
   color: #fff;
-  font-size: 25px;
+  font-size: var(--size-big);
 }
 .step.done {
   --face: color-mix(in srgb, var(--green) 24%, var(--bg));
@@ -2223,14 +2240,17 @@ mark {
   width: 26px;
   height: 26px;
 }
+.step b {
+  font-weight: 600;
+}
 .step small {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 5px;
   color: inherit;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--size-title);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2261,7 +2281,7 @@ mark {
 .tiles kbd {
   color: var(--dim);
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--size-note);
   text-align: right;
   white-space: nowrap;
 }
@@ -2278,7 +2298,7 @@ mark {
   .step {
     height: 52px;
     padding: 0 15px;
-    font-size: 17px;
+    font-size: var(--size-title);
   }
   .step > svg {
     width: 19px;
@@ -2286,7 +2306,7 @@ mark {
   }
   .step small {
     grid-area: 1 / 3;
-    font-size: 14px;
+    font-size: 13px;
   }
   .tiles .keycap {
     height: 42px;
@@ -2493,7 +2513,6 @@ mark {
   display: flex;
   gap: 8px;
   padding: 5px 10px 2px 9px;
-  font-size: 12px;
 }
 .clash-side > small span {
   flex: 1;
@@ -2705,7 +2724,6 @@ mark {
 .pictures figcaption,
 .captions {
   color: var(--dim);
-  font-size: 11px;
 }
 .pictures img {
   display: block;
@@ -2790,8 +2808,6 @@ mark {
 }
 .dialog-title {
   margin: 0 0 12px;
-  font-size: 15px;
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .dialog form,
@@ -2900,8 +2916,6 @@ mark {
 }
 .adding h2 {
   margin: 0;
-  font-size: 13px;
-  font-weight: 600;
 }
 .adding .link {
   display: flex;
@@ -2948,8 +2962,7 @@ mark {
 .new-branch header h2 {
   flex: 1;
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--text);
 }
 .new-branch header > svg {
   width: 15px;
@@ -2962,7 +2975,7 @@ mark {
   width: calc(100% - 36px);
   margin: 14px 18px 18px;
   padding: 9px 12px;
-  font-size: 18px;
+  font-size: var(--size-title);
   font-weight: 500;
 }
 .new-branch form > input::placeholder {
@@ -2991,7 +3004,6 @@ mark {
 .new-branch .from b {
   overflow: hidden;
   color: var(--text);
-  font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -3029,7 +3041,7 @@ mark {
   flex: none;
   flex-direction: column;
   width: 200px;
-  padding: 16px 0 12px 12px;
+  padding: 14px 0 12px 12px;
 }
 .prefs .dialog-title {
   margin-bottom: 12px;
@@ -3069,7 +3081,6 @@ mark {
   background: var(--picked);
   box-shadow: var(--picked-edge);
   color: var(--text);
-  font-weight: 500;
 }
 .hit {
   display: block;
@@ -3119,8 +3130,6 @@ mark {
 }
 .prefs-main h2 {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
 }
 .prefs-main > [role="alert"] {
   padding: 10px 24px;
@@ -3142,7 +3151,6 @@ mark {
 }
 .prefs h3 {
   margin: 0 0 4px;
-  font-size: 13px;
 }
 .prefs section > small {
   display: block;
@@ -3259,9 +3267,6 @@ mark {
   min-width: 0;
   height: 100%;
 }
-.manage-main b {
-  font-weight: 500;
-}
 .manage-main .warn {
   color: var(--amber);
 }
@@ -3279,7 +3284,7 @@ mark {
   background: var(--hover);
   border-radius: 10px;
   color: var(--dim);
-  font-size: 12px;
+  font-size: var(--size-note);
   line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -3647,7 +3652,6 @@ input[type="checkbox"].switch:checked {
 .clone-step b {
   overflow: hidden;
   color: var(--text);
-  font-weight: 500;
   text-overflow: ellipsis;
 }
 .clone-percent {
@@ -3686,7 +3690,6 @@ input[type="checkbox"].switch:checked {
 }
 .shortcuts h3 {
   margin: 0 0 4px;
-  font-size: 13px;
 }
 .shortcuts p {
   display: flex;
@@ -3706,7 +3709,7 @@ input[type="checkbox"].switch:checked {
   box-shadow: 0 2px 0 var(--lip);
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--size-note);
   text-align: center;
 }
 
@@ -3810,7 +3813,7 @@ input[type="checkbox"].switch:checked {
 }
 .welcome h1 {
   margin: 0;
-  font-size: 22px;
+  font-size: var(--size-big);
 }
 .welcome p {
   max-width: 380px;
@@ -3935,9 +3938,6 @@ input[type="checkbox"].switch:checked {
   display: block;
   overflow-wrap: anywhere;
 }
-.avatar-now strong {
-  font-size: 15px;
-}
 .avatar-picker fieldset {
   min-width: 0;
   margin: 0;
@@ -3947,8 +3947,6 @@ input[type="checkbox"].switch:checked {
 .avatar-picker legend {
   margin-bottom: 8px;
   padding: 0;
-  color: var(--dim);
-  font-size: 12px;
 }
 .avatar-picker label {
   position: relative;
