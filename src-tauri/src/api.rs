@@ -445,6 +445,10 @@ pub fn dispatch(store: &Repositories, call: Call) -> R<String> {
         } => json(shell::open(&app, &inside(id, file.as_ref())?, terminal)?),
         Call::Launch { id, file } => {
             let path = inside(id, Some(&file))?;
+            // Windows runs these instead of opening them, and a repository can come from anybody.
+            if cfg!(windows) && shell::runs(&path) {
+                return json(shell::reveal(&path)?);
+            }
             json(shell::launch(&path.to_string_lossy())?)
         }
         Call::Reveal { id, file } => json(shell::reveal(&inside(id, file.as_ref())?)?),
