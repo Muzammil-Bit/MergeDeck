@@ -3343,6 +3343,8 @@ mark {
   gap: 6px 16px;
   min-height: 38px;
   padding: 5px 8px;
+  /* Without this, WebKit draws a switch in the wrong place for a moment while a list opens in the row above. */
+  isolation: isolate;
 }
 .setting small {
   display: block;
